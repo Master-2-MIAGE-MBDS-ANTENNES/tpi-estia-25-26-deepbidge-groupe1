@@ -27,3 +27,5 @@ Chaque dossier correspond à une composante spécifique du système, et dispose 
 | 👤 RABEMIARINTSOA Christy Jedidiah        | n°17   |
 | 👤 RANDRIAMAROSAINA Sombiniaina Fitahiana | n°43   |
 | 👤 RANDRIANIFANANA Petit Jean Clavel      | n°46   |
+
+Lien Présentation video: https://drive.google.com/drive/folders/1JkS24axC1h7ax3t7RxoCfkvFjip7jtNO?usp=drive_link
