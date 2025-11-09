@@ -1,0 +1,15 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="DeepBridge.Cross.Views.NeckDetectionDialog"
+        Width="400" Height="150"
+        Title="Analyse en cours..."
+        CanResize="False"
+        WindowStartupLocation="CenterOwner">
+    
+    <StackPanel Margin="20" Spacing="10" HorizontalAlignment="Center">
+        <TextBlock Text="Analyse des images DICOM..." FontSize="16" HorizontalAlignment="Center"/>
+        <ProgressBar x:Name="ProgressBar" Width="350" Height="25" Minimum="0" Maximum="100" Value="0"/>
+        <TextBlock x:Name="ProgressText" HorizontalAlignment="Center" FontSize="13"/>
+        <Button x:Name="CancelButton" Content="Annuler" Width="100" HorizontalAlignment="Center"/>
+    </StackPanel>
+</Window>
