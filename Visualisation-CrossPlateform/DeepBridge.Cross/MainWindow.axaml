@@ -1,0 +1,84 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+        xmlns:vm="using:DeepBridge.Cross.ViewModels"
+        x:Class="DeepBridge.Cross.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Width="1000" Height="800"
+        MinWidth="800" MinHeight="600"
+        Title="DICOM Viewer - Main">
+    <DockPanel Margin="10">
+        <!-- Top bar -->
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Height="40" Spacing="10">
+            <TextBox x:Name="DirectoryTextBox"
+                     Text="{Binding DefaultDirectory}"
+                     VerticalAlignment="Center"
+                     HorizontalAlignment="Stretch"
+                     Width="800"/>
+            <Button x:Name="BrowseButton"
+                    Content="Browse"
+                    Width="100"
+                    Click="BrowseButton_Click"/>
+        </StackPanel>
+        
+        <!-- Main content -->
+        <Grid ColumnDefinitions="2*,*" Margin="0,10,0,0">
+            
+            <!-- Left list view -->
+            <DockPanel Margin="10">
+                <!-- Tableau -->
+                <DataGrid x:Name="ContentDataGrid"
+                          AutoGenerateColumns="False"
+                          ItemsSource="{Binding Folders}"
+                          SelectionMode="Single"
+                          GridLinesVisibility="All"
+                          IsReadOnly="True"
+                          DockPanel.Dock="Top"
+                          Height="400"
+                          SelectionChanged="DataGrid_SelectionChanged"
+                          >
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*"/>
+                        <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="*"/>
+                        <DataGridTextColumn Header="DICOM Files" Binding="{Binding FileCount}" Width="*"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </DockPanel>
+
+            <!-- Right panel -->
+            <Border Grid.Column="1" Margin="10,0,0,0" BorderThickness="1" BorderBrush="Gray" Padding="10">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/> <!-- Texte occupe tout l'espace disponible -->
+                        <RowDefinition Height="Auto"/> <!-- Bouton en bas -->
+                    </Grid.RowDefinitions>
+
+                    <!-- Informations DICOM -->
+                    <StackPanel Grid.Row="0" Spacing="5">
+                        <TextBlock x:Name="PathInfo" Text="No Item Selected" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="DicomFilesCountInfo" Text="" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="FolderSizeInfo" Text="" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="PatientIdInfo" Text="" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="PatientNameInfo" Text="" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="PatientSexInfo" Text="" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="ModalityInfo" Text="" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="ResolutionInfo" Text="" TextWrapping="Wrap"/>
+                        <Image x:Name="ImageInfo" Stretch="Uniform" Width="256" Height="256"/>
+
+                    </StackPanel>
+
+                    <Button x:Name="ViewDicomButton"
+                            Grid.Row="1"
+                            Content="View DICOM Images"
+                            IsEnabled="False"
+                            Height="30"
+                            Margin="0,10,0,0"
+                            Click="ViewDicomButton_Click"/>
+                </Grid>
+            </Border>
+
+        </Grid>
+    </DockPanel>
+</Window>
