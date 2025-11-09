@@ -8,7 +8,7 @@ Chaque dossier correspond à une composante spécifique du système, et dispose 
 ## 📁 Structure du projet
 
 ```
-/
+/=
 │
 ├── StenoseDetection_U-Net/      # Projet contenant la détection de sténose
 │
@@ -28,4 +28,9 @@ Chaque dossier correspond à une composante spécifique du système, et dispose 
 | 👤 RANDRIAMAROSAINA Sombiniaina Fitahiana | n°43   |
 | 👤 RANDRIANIFANANA Petit Jean Clavel      | n°46   |
 
-[Présentation vidéo](https://drive.google.com/drive/folders/1JkS24axC1h7ax3t7RxoCfkvFjip7jtNO?usp=drive_link)
+```
+
+###
+Présentation vidéo : [Lien vers la vidéo](https://drive.google.com/drive/folders/1JkS24axC1h7ax3t7RxoCfkvFjip7jtNO?usp=drive_link)
+
+
