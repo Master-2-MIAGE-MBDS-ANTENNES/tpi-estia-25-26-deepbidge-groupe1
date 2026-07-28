@@ -10,7 +10,7 @@ Ce document décrit l'état actuel des trois projets présents dans le dépôt. 
 |---|---|---|---|
 | `StenoseDetection_U-Net/` | Segmentation des carotides et estimation expérimentale de la sténose | Python, Jupyter, TensorFlow, OpenCV | Prototype fonctionnant sur des images PNG |
 | `tpi-deepbridge-24-25-itu-groupe1/` | Visualisation DICOM 2D/3D et intégration de l'API Python | C#, .NET 8, WinForms, OpenTK | Version historique limitée à Windows |
-| `Visualisation-CrossPlateform/` | Évolution multiplateforme du visualiseur | C#, .NET 8, Avalonia | Migration en cours, visualisation 2D disponible |
+| `Visualisation-CrossPlateform/` | Évolution multiplateforme du visualiseur | C#, .NET 10, Avalonia | Migration en cours, visualisation 2D disponible |
 
 ## 1. StenoseDetection U-Net
 
@@ -106,7 +106,7 @@ Proposer une interface DICOM utilisable sur Windows, Linux et macOS, en séparan
 
 ### Prérequis
 
-- .NET SDK 8 ou une version plus récente capable de cibler .NET 8
+- .NET SDK 10
 - Un environnement graphique Windows, Linux ou macOS
 - Un dossier parent contenant des sous-dossiers de séries DICOM
 
@@ -136,7 +136,7 @@ Il faut cibler directement `DeepBridge.Cross/DeepBridge.Cross.csproj`. La soluti
 - Le réglage du window center/window width est présent
 - La localisation heuristique du cou est présente
 - L'intégration U-Net et le rendu 3D de l'ancienne version restent à porter
-- EvilDICOM produit un avertissement de compatibilité, car cette version du paquet cible .NET Framework plutôt que .NET 8
+- EvilDICOM produit un avertissement de compatibilité, car cette version du paquet cible .NET Framework plutôt que .NET 10
 
 ## Objectif général proposé
 

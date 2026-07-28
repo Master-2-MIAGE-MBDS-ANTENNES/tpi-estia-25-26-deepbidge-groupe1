@@ -31,7 +31,7 @@ Malgré ces éléments en attente, le projet est déjà fonctionnel et peut êtr
 
 ## Prérequis
 
-- .NET SDK : version 8.0 ou supérieure
+- .NET SDK : version 10.0 ou supérieure
 - Visual Studio : 2022 ou version ultérieure
 - Packages NuGet (installés automatiquement via le fichier projet) :
   - EvilDICOM (version 3.0.8998.340)

@@ -1,4 +1,5 @@
 ﻿using System;
+using System.ComponentModel;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -10,6 +11,7 @@ public class DoubleTrackBar : TrackBar
     private bool isMaxThumbDragging;
     private const int padding = 15; // Padding for left and right
 
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public int MinValue
     {
         get => minValue;
@@ -22,6 +24,7 @@ public class DoubleTrackBar : TrackBar
         }
     }
 
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public int MaxValue
     {
         get => maxValue;
