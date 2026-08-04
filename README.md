@@ -1,30 +1,268 @@
-[![Review Assignment Due Date](https://classroom.github.com/assets/deadline-readme-button-22041afd0340ce965d47ae6ef1cefeee28c7c493a6346c4f15d667ab976d596c.svg)](https://classroom.github.com/a/yRqVBKGz)
+# DeepBridge
 
-## Membres 
+DeepBridge est un prototype académique d'aide à l'analyse des **sténoses carotidiennes**
+(rétrécissement des artères carotides, facteur de risque majeur d'AVC) à partir de séries
+DICOM (angioscanner cervical).
 
-- Xan BRION
-- Valentin TEXIER
-- Félix CABANEL
+> **DeepBridge n'est pas un dispositif médical.** Il ne pose aucun diagnostic. Toute sortie
+> de l'application est une proposition soumise à la validation d'un médecin. Voir
+> [Avertissement](#avertissement).
 
-### Attendu 
+Master 2 MBDS — TPI 2025/2026. Membres : Xan BRION, Valentin TEXIER, Félix CABANEL.
 
+## État actuel
 
-    Durée totale du créneau : 45 minutes
-    Présentation : 20 minutes (veillez à respecter strictement ce temps de parole)
-    Questions / Réponses : 20 minutes
-    Délibération du jury : 5 minutes
+Le dépôt a été entièrement refondu à partir d'un premier prototype (WinForms + Flask,
+dupliqué en plusieurs projets). Le détail de cette refonte — audit de l'existant, décisions
+prises, mapping ancien → nouveau — est conservé dans
+[`DEEPBRIDGE_ARCHITECTURE_V2.md`](DEEPBRIDGE_ARCHITECTURE_V2.md) à titre de trace historique.
+L'état d'origine complet (WinForms x2, ancienne version de l'API) reste accessible via le tag
+Git `legacy-pre-refactor`.
 
-- Votre projet, vos codes et documents devront être mis sur le dépôt associé à cet assignment : https://classroom.github.com/a/yRqVBKGz
-Très important : Github classroom ferme ses portes bientôt et vous ne serez plus en mesure de créer de nouveau projet sur l'assignment, vous devez donc impérativement l'accepter dès maintenant afin que votre dépôt soit créé 
+| Module | Rôle | Techno | État |
+|---|---|---|---|
+| [`apps/desktop/`](apps/desktop/) (`DeepBridge.Desktop`) | Visualiseur DICOM 2D/3D multiplateforme | C#, .NET 8, Avalonia | Lecture, aperçu, fenêtrage, détection heuristique du cou, rendu 3D (OpenGL) |
+| [`packages/dicom-core/`](packages/dicom-core/) (`DeepBridge.DicomCore`) | Moteur DICOM partagé, zéro dépendance UI | C#, .NET 8 | Lecture de série, fenêtrage, détection du cou, reconstruction volumique — testé (xUnit) |
+| [`services/ai-api/`](services/ai-api/) | Segmentation des carotides (U-Net) + heuristique de sténose | Python (Poetry), FastAPI, TensorFlow, OpenCV | API contractualisée (OpenAPI), testée (pytest) |
+| [`packages/contracts/`](packages/contracts/) | Contrat HTTP entre `apps/desktop` et `services/ai-api` | OpenAPI (NSwag) | Source de vérité, client C# généré |
 
-- Vous accompagnerez votre projet d'un rapport de 20 pages (maximum) à ajouter dans le dépôt, qui détaillera
+**Ce qui fonctionne de bout en bout aujourd'hui :** ouvrir une série DICOM dans le
+visualiseur, la parcourir en 2D, ajuster le fenêtrage, localiser le cou par heuristique,
+visualiser un rendu 3D du volume.
 
-    Votre sujet
-    Votre organisation
-    L'état de l'art / les résultats des recherches que vous avez fait pour mener à bien votre projet
-    Les réalisations
-    ... le tout dans une structure de rapport construit
+**Ce qui n'est pas encore câblé :** le visualiseur n'appelle pas encore `services/ai-api` —
+le client C# généré (`StenosisApiClient.Generated.cs`) existe mais n'est pas utilisé. Le
+calcul de sténose exposé par l'API est une heuristique en pixels (`pixel_area_ratio_v1`),
+pas une mesure clinique (NASCET/ECST). Il n'y a pas encore de moteur de recommandation
+patient. Ces trois points sont l'objet des objectifs cliniques O1/O2/O3, suivis dans les
+[issues GitHub](../../issues) du dépôt plutôt que dans ce README.
 
-- Vous concevrez un support de présentation pour la soutenance et ce dernier devra lui aussi être ajouté au dépôt de votre projet.
+## Structure du dépôt
 
-- Enfin, la soutenance devra être construite et maîtrisée, tous les membres du groupe doivent participer à la présentation.
+```
+deepbridge/
+├── apps/desktop/            # Client lourd Avalonia — UI + ViewModels (MVVM)
+├── packages/
+│   ├── dicom-core/          # Lib C# — lecture DICOM, fenêtrage, détection du cou, volume 3D
+│   └── contracts/           # openapi.yaml (source de vérité) + CHANGELOG.md des ruptures
+├── services/ai-api/         # Service Python FastAPI — segmentation U-Net + heuristique
+├── models/                  # Poids du modèle (Git LFS)
+├── data/                    # Dataset local, jamais commité (voir ci-dessous)
+├── DeepBridge.slnx          # Solution .NET (apps/desktop + packages/dicom-core)
+└── DEEPBRIDGE_ARCHITECTURE_V2.md  # Trace historique de la refonte
+```
+
+## Démarrage rapide
+
+### Visualiseur desktop (`apps/desktop`)
+
+Prérequis : .NET SDK 8+, environnement graphique (Windows/Linux/macOS).
+
+```bash
+dotnet run --project apps/desktop/DeepBridge.Desktop.csproj
+```
+
+Ou en ciblant la solution complète (inclut `packages/dicom-core`) :
+
+```bash
+dotnet build DeepBridge.slnx
+dotnet test DeepBridge.slnx
+```
+
+Dans l'application : sélectionner un dossier parent contenant des sous-dossiers de séries
+DICOM (`*.dcm`), choisir une série, ouvrir le visualiseur, parcourir les coupes, ajuster le
+fenêtrage, lancer la localisation heuristique du cou ou le rendu 3D.
+
+### Service IA (`services/ai-api`)
+
+Prérequis : [Poetry](https://python-poetry.org/), Python 3.12.
+
+```bash
+cd services/ai-api
+poetry install
+poetry run uvicorn api.main:create_app --factory --reload
+```
+
+L'API écoute par défaut sur `http://127.0.0.1:8000` (docs interactives sur `/docs`).
+
+Endpoints (v1, cf. [`packages/contracts/openapi.yaml`](packages/contracts/openapi.yaml)) :
+
+- `GET /api/v1/health` — vivacité + état du modèle
+- `POST /api/v1/detect-stenosis` — coupes (PNG base64) → masques de segmentation +
+  `stenosis_{left,right}_heuristic_percent`
+
+Qualité :
+
+```bash
+poetry run ruff check .
+poetry run ruff format .
+poetry run mypy
+poetry run pytest --cov
+```
+
+## Dataset CHU Nice (optionnel, pour tester avec de vraies séries)
+
+Le dataset anonymisé (~35 Go) n'est **pas** dans le dépôt Git — ni en clair ni via Git LFS,
+son poids dépasserait largement les quotas gratuits. Il est partagé par Gregory Galli sur
+OneDrive (compte Microsoft 365 unice.fr) :
+
+[Lien de partage OneDrive — dataset_chu_nice_2020_2021.zip](https://unice-my.sharepoint.com/shared?listurl=https%3A%2F%2Funice-my.sharepoint.com%2Fpersonal%2Fgregory_galli_unice_fr%2FDocuments&id=%2Fpersonal%2Fgregory_galli_unice_fr%2FDocuments%2FMBDS_DATASETS_PROJETS%2FDatasets%2Fdataset_chu_nice_2020_2021.zip&parent=%2Fpersonal%2Fgregory_galli_unice_fr%2FDocuments%2FMBDS_DATASETS_PROJETS%2FDatasets&shareLink=1%2C1&ga=1)
+
+Marche à suivre (une fois par personne, aucun outil à installer) :
+
+1. Ouvrir le lien ci-dessus et télécharger `dataset_chu_nice_2020_2021.zip`.
+2. Extraire l'archive dans `data/chu-nice-2020-2021/` à la racine du dépôt (créer le dossier
+   s'il n'existe pas).
+
+Le dossier `data/` est entièrement ignoré par Git (cf. `.gitignore`) : rien de ce qui y est
+extrait ne peut être commité par erreur.
+
+## Principes d'architecture
+
+1. **Une responsabilité, un module.** Un module fait une chose. Un fichier de 1000 lignes
+   est un bug de conception.
+2. **Le contrat avant le code.** `packages/contracts/openapi.yaml` fait foi. Le client C#
+   (`apps/desktop/src/Services/StenosisApiClient.Generated.cs`) est généré (NSwag), jamais
+   écrit à la main.
+3. **Le domaine ne dépend de rien.** Les règles cliniques (`services/ai-api/domain/`)
+   n'importent ni FastAPI, ni TensorFlow, ni le système de fichiers. Elles sont testables en
+   microsecondes.
+4. **Les dépendances pointent vers l'intérieur.** UI → Core → Domaine. Jamais l'inverse.
+5. **Aucune logique métier dans l'UI.** Un `.axaml.cs` orchestre, il ne calcule pas ; c'est
+   le rôle du ViewModel et des services `dicom-core`.
+6. **Zéro duplication entre C# et Python.** Une règle métier vit à un seul endroit — le crop
+   cervical se fait en C# (le client détient déjà la série), NASCET/ECST et la recommandation
+   vivent en Python (c'est là que sont les masques de segmentation).
+
+## Outillage
+
+| Domaine | Outil | Rôle |
+|---|---|---|
+| Python — lint + format | **Ruff** | Remplace black, isort, flake8, pyupgrade |
+| Python — types | **mypy** (`strict` sur `domain/`) | Les règles cliniques ne tolèrent pas un `None` surprise |
+| Python — tests | **pytest** + `pytest-cov` | — |
+| Python — dépendances | **Poetry** + `pyproject.toml` | Choix explicite de l'équipe (pas `uv`) |
+| C# — format | **`.editorconfig`** + `dotnet format` | Natif, rien à installer |
+| C# — qualité | Analyzers Roslyn + `TreatWarningsAsErrors` (Release) | Un warning ignoré est permanent |
+| C# — tests | **xUnit** | — |
+| C# — client API | **NSwag** depuis `openapi.yaml` | Pas de client HTTP écrit à la main |
+| Hooks Git | **pre-commit** (`.pre-commit-config.yaml`) | Un seul outil pour les deux langages |
+| Secrets | **gitleaks** (via pre-commit) | — |
+| CI | **GitHub Actions** (`.github/workflows/ci.yml`) | Jobs `python` et `dotnet` sur PR vers `main` |
+| Gros fichiers | **Git LFS** (`.gitattributes`) | `models/*.h5` |
+
+Installer les hooks une fois après clone :
+
+```bash
+pip install pre-commit
+pre-commit install
+```
+
+## Standards de code
+
+**Transversal**
+
+- Nommage explicite.
+- Un fichier > 400 lignes ⇒ justification en revue, ou découpage.
+- Une fonction > 50 lignes ⇒ découpage.
+- Aucun secret, aucun chemin absolu, aucune donnée patient dans le code ou les logs.
+- Erreurs explicites. `except Exception: pass` et `catch { }` sont refusés en revue.
+- Pas de fichier `.bak` : c'est à ça que sert Git.
+- Toute constante clinique (seuil, pourcentage) est nommée et documentée. Aucun nombre magique.
+
+**Python**
+
+- Ruff avec la configuration du dépôt, aucune exception locale sans commentaire justificatif.
+- Annotations de type sur toute fonction publique. `domain/` en mypy strict.
+- `domain/` n'importe ni FastAPI, ni TensorFlow, ni `os.path`. Fonctions pures.
+- Docstrings sur tout ce qui touche au calcul clinique, avec la référence de la méthode.
+
+**C#**
+
+- `Nullable` activé sur tous les projets. `TreatWarningsAsErrors` en Release.
+- `dicom-core` ne référence aucun paquet UI (Avalonia, WinForms, System.Drawing).
+- Les ViewModels orchestrent, ils ne calculent pas.
+- `async`/`await` de bout en bout, jamais de `.Result` ni de `.Wait()`.
+
+**Tests — exigence minimale**
+
+| Zone | Exigence |
+|---|---|
+| `services/ai-api/domain/` | Tests exhaustifs, cas limites inclus (division par zéro, entrée manquante, masque vide) |
+| `packages/dicom-core/src/Neck/` | Tests sur séries réelles anonymisées |
+| `packages/dicom-core/src/Reading/` | Tests sur DICOM malformés |
+| UI (`apps/desktop/src/Views/`) | Non requis |
+
+Une PR qui touche `domain/` sans test est refusée.
+
+## Git et CI
+
+**Branches** — `main` protégée, aucun push direct. `feat/<sujet>`, `fix/<sujet>`,
+`refactor/<sujet>`, `docs/<sujet>`.
+
+**Commits** — [Conventional Commits](https://www.conventionalcommits.org/).
+
+```
+feat(stenosis): calcul NASCET et ECST en millimètres
+fix(api): rejeter les requêtes sans pixel_spacing
+refactor(dicom-core): extraire la reconstruction volumique de Dicom3D
+```
+
+**Pull requests** — 1 approbation minimum, aucun auto-merge, CI verte obligatoire, périmètre
+unique (une PR qui refactore *et* ajoute une fonctionnalité est renvoyée). Contrat OpenAPI à
+jour ? Tests ajoutés ? Secret ou donnée patient introduit ?
+
+**Hooks pre-commit** — bloquants : Ruff (lint + format), `dotnet format --verify-no-changes`,
+gitleaks, fin de fichier / espaces en fin de ligne, blocage des gros fichiers hors LFS.
+
+**CI** (`.github/workflows/ci.yml`) — deux jobs sur PR vers `main` :
+
+| Job | Étapes |
+|---|---|
+| `python` | `poetry install` → `ruff check` → `ruff format --check` → `mypy` → `pytest --cov` |
+| `dotnet` | `dotnet restore` → `dotnet format --verify-no-changes` → `dotnet build -warnaserror` → `dotnet test` |
+
+Un job rouge bloque le merge. Aucun contournement.
+
+## Contrat HTTP (`packages/contracts/openapi.yaml`)
+
+`openapi.yaml` est la source de vérité du transport entre `apps/desktop` et
+`services/ai-api`. Le client C# en est généré (NSwag), jamais écrit à la main.
+
+Règles non négociables :
+
+- Tout pourcentage est nommé (`nascet_`, `ecst_`, `_heuristic_`). Jamais de `stenosis_percent` nu.
+- Un calcul impossible produit une erreur explicite, jamais `0.0` en silence.
+- `warnings[]` remonte les dégradations non bloquantes (coupes ignorées, confiance basse).
+- Toute rupture de compatibilité ⇒ nouvelle version d'URL + entrée dans
+  [`packages/contracts/CHANGELOG.md`](packages/contracts/CHANGELOG.md).
+- Une fois `PixelSpacing` utilisé (objectif O2, voir issues) : obligatoire en entrée, absent
+  ⇒ `422`, jamais de repli silencieux sur des pixels.
+
+## Sécurité du service `ai-api`
+
+| Point | Règle |
+|---|---|
+| Aucun chemin serveur exposé | Le client n'envoie que des images. Jamais de chemin. |
+| CORS | Origines explicites en configuration (`AI_API_ALLOWED_ORIGINS`). Jamais `*`. |
+| Taille de requête | Plafond en octets et en nombre de coupes. |
+| Mode debug | `debug` jamais activé hors machine locale. Serveur ASGI de production. |
+| Erreurs | Message générique au client, stack complète dans les logs serveur. |
+| Logs | Aucune donnée identifiante patient (nom, ID, date de naissance). |
+| Secrets | Variables d'environnement. `gitleaks` en pre-commit. |
+
+## Documentation complémentaire
+
+- [`DEEPBRIDGE_ARCHITECTURE_V2.md`](DEEPBRIDGE_ARCHITECTURE_V2.md) — trace historique de la
+  refonte (audit de l'existant, décisions prises, mapping ancien → nouveau).
+- [`packages/contracts/CHANGELOG.md`](packages/contracts/CHANGELOG.md) — historique des
+  ruptures de compatibilité du contrat HTTP.
+- [Issues GitHub](../../issues) — objectifs cliniques restants (O1 crop cervical, O2
+  NASCET/ECST, O3 recommandation) et dette technique connue.
+
+## Avertissement
+
+DeepBridge est un projet académique. Il n'est ni certifié dispositif médical, ni validé
+cliniquement, et ne doit pas être utilisé pour une décision thérapeutique réelle. Les seuils
+et règles présentés dans la documentation du dépôt sont des hypothèses de travail destinées à
+être revues par un référent médical.

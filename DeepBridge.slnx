@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="apps/desktop/DeepBridge.Desktop.csproj" />
+  <Project Path="apps/desktop/tests/DeepBridge.Desktop.Tests.csproj" />
+  <Project Path="packages/dicom-core/DeepBridge.DicomCore.csproj" />
+  <Project Path="packages/dicom-core/tests/DeepBridge.DicomCore.Tests.csproj" />
+</Solution>

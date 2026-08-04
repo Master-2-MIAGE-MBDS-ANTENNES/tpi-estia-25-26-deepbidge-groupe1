@@ -1,0 +1,48 @@
+exclude: |
+  (?x)^(
+    .*/\.venv/.*|
+    .*/(bin|obj)/.*|
+    .*\.h5
+  )$
+
+repos:
+  # Hygiene generale
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: mixed-line-ending
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: [--maxkb=1000]
+        # Les fichiers *.h5 sont trackes via Git LFS (cf. .gitattributes) : ce hook attrape
+        # tout gros fichier binaire qui ne serait pas passe par LFS par erreur.
+
+  # Python (services/ai-api/) : lint + format
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.12.10
+    hooks:
+      - id: ruff
+        name: ruff check (ai-api)
+        files: ^services/ai-api/
+        args: [--fix]
+      - id: ruff-format
+        name: ruff format (ai-api)
+        files: ^services/ai-api/
+
+  # Secrets
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.21.2
+    hooks:
+      - id: gitleaks
+
+  # C# (apps/desktop, packages/dicom-core) : formatage via la solution racine
+  - repo: local
+    hooks:
+      - id: dotnet-format
+        name: dotnet format (DeepBridge.slnx)
+        entry: dotnet format DeepBridge.slnx --verify-no-changes
+        language: system
+        files: ^(apps/desktop/(src|tests|DeepBridge\.Desktop(\.Tests)?\.csproj)|packages/dicom-core/(src|tests|DeepBridge\.DicomCore(\.Tests)?\.csproj)|DeepBridge\.slnx)
+        pass_filenames: false

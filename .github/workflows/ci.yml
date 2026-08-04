@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  python:
+    name: Python (ai-api)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/ai-api
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true # models/carotide_detector_v2.h5 : les tests chargent le vrai modele U-Net
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Poetry
+        run: pip install poetry
+
+      - name: Install dependencies
+        run: poetry install
+
+      - name: Ruff check
+        run: poetry run ruff check .
+
+      - name: Ruff format check
+        run: poetry run ruff format --check .
+
+      - name: mypy
+        run: poetry run mypy
+
+      - name: pytest
+        run: poetry run pytest --cov
+
+  dotnet:
+    name: .NET (DeepBridge.slnx)
+    # windows-latest : seule plateforme validee manuellement pendant ce refactor (risque de
+    # divergence de casse de fichiers non teste sous Linux). A reevaluer si Avalonia doit
+    # tourner en CI multiplateforme.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Restore
+        run: dotnet restore DeepBridge.slnx
+
+      - name: Format check
+        run: dotnet format DeepBridge.slnx --verify-no-changes
+
+      - name: Build (warnings as errors)
+        run: dotnet build DeepBridge.slnx --no-restore -warnaserror
+
+      - name: Test
+        run: dotnet test DeepBridge.slnx --no-build

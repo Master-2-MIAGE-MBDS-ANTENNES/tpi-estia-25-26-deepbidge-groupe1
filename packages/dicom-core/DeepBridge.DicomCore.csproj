@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net8.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <!-- EvilDICOM ne publie qu'un binaire .NET Framework ; il tourne en compatibilite sous net8.0.
+             NU1701 est connu et accepte (cf. DEEPBRIDGE_ARCHITECTURE_V2.md, etat actuel), pas fixable
+             sans changer de librairie DICOM. -->
+        <NoWarn>NU1701</NoWarn>
+        <!-- src/ et tests/ sont deux assemblies distinctes (voir DeepBridge.DicomCore.Tests.csproj) :
+             on scope explicitement la compilation a src/ pour eviter que le glob par defaut
+             n'embarque aussi les fichiers de tests xUnit. -->
+        <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Include="src/**/*.cs" />
+    </ItemGroup>
+
+    <PropertyGroup Condition="'$(Configuration)'=='Release'">
+        <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <PackageReference Include="EvilDICOM" Version="3.0.8998.340" />
+    </ItemGroup>
+
+</Project>

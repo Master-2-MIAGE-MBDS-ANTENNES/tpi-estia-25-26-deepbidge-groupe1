@@ -1,0 +1,35 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Desktop (Avalonia)",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "dotnet: build desktop",
+            "program": "${workspaceFolder}/apps/desktop/bin/Debug/net8.0/DeepBridge.Desktop.dll",
+            "args": [],
+            "cwd": "${workspaceFolder}/apps/desktop",
+            "stopAtEntry": false,
+            "console": "internalConsole"
+        },
+        {
+            "name": "AI API (FastAPI)",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "uvicorn",
+            "args": ["api.main:create_app", "--factory"],
+            "cwd": "${workspaceFolder}/services/ai-api",
+            "justMyCode": true
+        }
+    ],
+    "compounds": [
+        {
+            "name": "Launch All",
+            "configurations": [
+                "AI API (FastAPI)",
+                "Desktop (Avalonia)"
+            ],
+            "stopAll": true
+        }
+    ]
+}

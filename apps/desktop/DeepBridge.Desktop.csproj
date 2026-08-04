@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <OutputType>WinExe</OutputType>
+        <TargetFramework>net8.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <!-- Requis par Rendering/Volume3DControl.cs : interop OpenGL par pointeurs (upload de
+             buffers, UniformMatrix4fv). Scope volontairement large (pas de <Compile> cible) car
+             AllowUnsafeBlocks ne se scope qu'au niveau projet en MSBuild. -->
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+        <ApplicationManifest>src\app.manifest</ApplicationManifest>
+        <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+        <!-- EvilDICOM (reference transitive via DeepBridge.Core) ne publie qu'un binaire .NET Framework.
+             NU1701 est connu et accepte (cf. DEEPBRIDGE_ARCHITECTURE_V2.md, etat actuel). -->
+        <NoWarn>NU1701</NoWarn>
+    </PropertyGroup>
+
+    <PropertyGroup Condition="'$(Configuration)'=='Release'">
+        <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Avalonia" Version="11.3.8" />
+        <PackageReference Include="Avalonia.Controls.DataGrid" Version="11.3.8" />
+        <PackageReference Include="Avalonia.Desktop" Version="11.3.8" />
+        <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.8" />
+        <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.8" />
+        <!--Condition below is needed to remove Avalonia.Diagnostics package from build output in Release configuration.-->
+        <PackageReference Include="Avalonia.Diagnostics" Version="11.3.8">
+            <IncludeAssets Condition="'$(Configuration)' != 'Debug'">None</IncludeAssets>
+            <PrivateAssets Condition="'$(Configuration)' != 'Debug'">All</PrivateAssets>
+        </PackageReference>
+        <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <ProjectReference Include="..\..\packages\dicom-core\DeepBridge.DicomCore.csproj" />
+    </ItemGroup>
+
+    <!-- tests/ est un projet xUnit distinct (DeepBridge.Desktop.Tests.csproj) : sans cette
+         exclusion, le glob par defaut du SDK l'embarquerait aussi dans cet assembly. -->
+    <ItemGroup>
+      <Compile Remove="tests/**/*.cs" />
+    </ItemGroup>
+</Project>

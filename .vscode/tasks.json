@@ -1,0 +1,13 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "dotnet: build desktop",
+            "type": "shell",
+            "command": "dotnet build apps/desktop/DeepBridge.Desktop.csproj",
+            "problemMatcher": "$msCompile",
+            "group": "build",
+            "detail": "Build DeepBridge.Desktop (prealable au lancement en debug, cf. launch.json)."
+        }
+    ]
+}

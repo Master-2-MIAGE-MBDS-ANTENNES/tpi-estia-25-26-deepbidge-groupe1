@@ -1,0 +1,177 @@
+openapi: 3.0.3
+
+info:
+  title: DeepBridge AI API
+  version: 1.0.0
+  description: |
+    Contrat de `services/ai-api` (segmentation U-Net des carotides). Source de vérité
+    unique du transport HTTP entre `apps/desktop` et `services/ai-api` — voir
+    `DEEPBRIDGE_ARCHITECTURE_V2.md` (décision D3) et `README.md` (règles de contrat).
+
+    **État V1 (2026-08-03) : contrat intermédiaire, pré-O2.** Le pourcentage retourné
+    est une heuristique en pixels (`1 - sqrt(aire / aire_max)`), pas NASCET ni ECST —
+    voir `stenosis_heuristic_percent` ci-dessous. Le calcul clinique en millimètres
+    (NASCET/ECST, Objectif O2, Phase 6) n'est pas implémenté. Quand il le sera,
+    `nascet_percent` / `ecst_percent` remplaceront ce champ : rupture de compatibilité
+    documentée dans `CHANGELOG.md`, pas une évolution silencieuse du même nom.
+  license:
+    name: Proprietary / academic use only
+
+servers:
+  - url: http://localhost:8000
+    description: Développement local (poetry run uvicorn api.main:create_app --factory --reload)
+
+paths:
+  /api/v1/health:
+    get:
+      operationId: getHealth
+      summary: Vivacité du service et état du modèle
+      responses:
+        "200":
+          description: Service opérationnel (modèle chargé ou non)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+
+  /api/v1/detect-stenosis:
+    post:
+      operationId: detectStenosis
+      summary: Segmente les carotides sur une série de coupes et calcule une heuristique de sténose
+      description: |
+        Reçoit des coupes déjà cadrées côté client (D1 — le crop cervical se fait en C#,
+        jamais en Python : cet endpoint ne connaît aucun chemin serveur, uniquement des
+        images encodées).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DetectStenosisRequest"
+      responses:
+        "200":
+          description: Segmentation et heuristique calculées
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DetectStenosisResponse"
+        "400":
+          description: Requête invalide (aucune image, format non décodable)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Requête trop volumineuse
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Corps de requête ne respectant pas le schéma
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Erreur interne (modèle non chargé, échec d'inférence)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      required: [status, model_loaded, version]
+      properties:
+        status:
+          type: string
+          example: healthy
+        model_loaded:
+          type: boolean
+        version:
+          type: string
+          example: "1.0.0"
+
+    DetectStenosisRequest:
+      type: object
+      required: [images]
+      properties:
+        images:
+          type: array
+          minItems: 1
+          description: Coupes cervicales déjà cadrées côté client, encodées en base64 (PNG/JPEG).
+          items:
+            type: string
+            format: byte
+
+    DetectStenosisResponse:
+      type: object
+      required:
+        - method
+        - stenosis_left_heuristic_percent
+        - stenosis_right_heuristic_percent
+        - processed_images
+        - areas_left_px2
+        - areas_right_px2
+        - masks
+        - warnings
+        - disclaimer
+      properties:
+        method:
+          type: string
+          enum: [pixel_area_ratio_v1]
+          description: >-
+            Identifie explicitement la méthode de calcul. Ni NASCET ni ECST — voir O2
+            dans DEEPBRIDGE_ARCHITECTURE_V2.md. N'affichez jamais ce champ comme un
+            pourcentage clinique sans le nommer.
+        stenosis_left_heuristic_percent:
+          type: number
+          format: float
+        stenosis_right_heuristic_percent:
+          type: number
+          format: float
+        processed_images:
+          type: integer
+        areas_left_px2:
+          type: array
+          items:
+            type: number
+            format: float
+          description: Aires en pixels carrés (pas en mm — PixelSpacing non utilisé par cette heuristique).
+        areas_right_px2:
+          type: array
+          items:
+            type: number
+            format: float
+        masks:
+          type: array
+          description: Masques binaires de segmentation, un par coupe traitée, PNG encodé en base64.
+          items:
+            type: string
+            format: byte
+        warnings:
+          type: array
+          items:
+            type: string
+          description: Dégradations non bloquantes (coupe ignorée, format inattendu).
+        disclaimer:
+          type: string
+          example: "Aide à la décision. Ne constitue pas un diagnostic."
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              example: NO_IMAGE_PROVIDED
+            message:
+              type: string
+              example: "Aucune image valide trouvée."
