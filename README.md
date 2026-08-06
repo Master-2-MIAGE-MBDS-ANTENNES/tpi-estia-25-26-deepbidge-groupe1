@@ -110,12 +110,64 @@ OneDrive (compte Microsoft 365 unice.fr) :
 
 Marche à suivre (une fois par personne, aucun outil à installer) :
 
-1. Ouvrir le lien ci-dessus et télécharger `dataset_chu_nice_2020_2021.zip`.
-2. Extraire l'archive dans `data/chu-nice-2020-2021/` à la racine du dépôt (créer le dossier
-   s'il n'existe pas).
+1. Ouvrir le lien ci-dessus et télécharger `dataset_chu_nice_2020_2021.zip` (~37 Go).
+2. Extraire l'archive dans `data/` à la racine du dépôt.
+3. **L'archive en contient d'autres.** Chaque étude est un `.cab` séparé, que le `.zip` ne
+   déplie pas. Sans cette seconde extraction, seules 9 études sur 150 sont exploitables :
+
+   ```powershell
+   Get-ChildItem data\dataset_chu_nice_2020_2021\scan\*.cab | ForEach-Object {
+     $dest = $_.FullName -replace '\.cab$',''
+     New-Item -ItemType Directory -Force $dest | Out-Null
+     expand.exe $_.FullName -F:* $dest | Out-Null
+   }
+   ```
+
+Prévoir **~65 Go libres** après extraction complète (le `.zip` peut être supprimé ensuite).
 
 Le dossier `data/` est entièrement ignoré par Git (cf. `.gitignore`) : rien de ce qui y est
 extrait ne peut être commité par erreur.
+
+### Ce qu'il y a dedans
+
+```
+data/dataset_chu_nice_2020_2021/
+├── BaseCarotideAnonymisée.xlsx     # table clinique anonymisée (une ligne par patient)
+└── scan/
+    ├── <étude>_CT.cab              # l'archive
+    └── <étude>_CT/                 # son contenu, une fois dépliée
+        └── <étude>/
+            └── <UID de série>/
+                └── *.dcm
+```
+
+**150 études**, 158 séries d'au moins 40 coupes, 138 008 fichiers DICOM au total.
+
+Une étude contient plusieurs séries (crâne, reformats MIP, comptes rendus). **La seule qui
+porte les carotides est celle dont le `SeriesDescription` (0008,103E) commence par `TSA`**
+— troncs supra-aortiques. Les autres sont à ignorer : un crâne ou un thorax n'a pas de
+bifurcation carotidienne.
+
+Caractéristiques typiques d'une série TSA : 500 à 1 400 coupes de 512×512, épaisseur
+0,625 mm, `PixelSpacing` de 0,41 à 0,55 mm (carré sur toutes les séries observées), du haut
+du crâne à la crosse aortique.
+
+### Outil de validation (`tools/neck-validation.cs`)
+
+Application .NET « file-based » (pas de `.csproj`, hors solution — elle dépend du dataset,
+qui n'est pas dans le dépôt) :
+
+```bash
+dotnet run tools/neck-validation.cs -- survey  <racine scan>              # inventaire des séries
+dotnet run tools/neck-validation.cs -- profile <racine scan> <sortie> [n] [saut]
+dotnet run tools/neck-validation.cs -- sweep   <sortie> <annotations.csv>
+```
+
+`profile` ne lit les pixels qu'une fois et met en cache, par coupe, un histogramme des
+niveaux de gris (n'importe quel seuil d'air se recalcule ensuite par somme préfixe) plus une
+reconstruction coronale graduée servant de support d'annotation. `sweep` rejoue ces courbes
+à travers `NeckDetectionService.SelectNeckRange` — le vrai code, pas une réimplémentation —
+pour toutes les combinaisons de seuils. Voir `HISTORY.md` pour la calibration retenue.
 
 ## Principes d'architecture
 
