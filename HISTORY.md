@@ -11,6 +11,49 @@ L'état d'origine du dépôt, avant la refonte, reste accessible via le tag Git
 
 ---
 
+## 2026-08-07 — Détection du cou : les seuils sortent du code (issue #2, O1)
+
+### Le problème
+
+Trois nombres magiques pilotaient `NeckDetectionService`, sans nom ni justification :
+`0.35` (fraction de la série explorée de part et d'autre de la coupe médiane), `0.9`
+(seuil de sortie de plage, en fraction du pic de ratio d'air) et `10` (niveau de gris
+sous lequel un pixel compte comme vide). Interdit par les standards de code du dépôt
+(« toute constante clinique est nommée et documentée »), et surtout : **impossible de
+calibrer ce qu'on ne peut pas faire varier sans recompiler.**
+
+### Fait
+
+`NeckDetectionSettings` (record, `Models/`) porte les trois seuils, nommés et commentés.
+`DetectNeckAsync` prend un paramètre optionnel ; sans lui, le comportement est **identique
+à celui d'avant** — les valeurs par défaut sont exactement les anciennes constantes.
+
+Deux gardes ajoutées au passage, parce que les seuils deviennent modifiables de
+l'extérieur : série vide ⇒ `ArgumentException` (au lieu d'un `KeyNotFoundException`
+opaque plus loin), et fraction de recherche négative ramenée à 0.
+
+### Calibration : non faite, et c'est le point important
+
+**Les valeurs par défaut ne sont calibrées sur rien.** Ce sont celles du prototype
+d'origine, sans trace de la façon dont elles ont été choisies. Les sortir du code ne les
+valide pas — ça rend seulement la validation possible.
+
+Ce qui reste, et qui suppose le dataset CHU Nice (~35 Go, hors dépôt, cf. `README.md`) :
+annoter manuellement la plage cervicale sur un échantillon de dossiers, mesurer le taux de
+plages contenant la bifurcation carotidienne, ajuster les seuils, documenter le choix. Le
+critère d'acceptation de l'issue (≥ 95 %) porte sur cette mesure, pas sur ce commit.
+
+### Vérifié
+
+`dotnet test DeepBridge.slnx` : 36 tests verts (33 avant). Trois cas ajoutés — la fraction
+de recherche restreint bien les coupes analysées, le seuil d'air décide bien de ce qui
+compte comme vide (coupe grise à ~128 : vide à 200, pleine à 10), série vide rejetée.
+
+**Non vérifié :** aucune série réelle. Les tests utilisent des coupes synthétiques
+binaires ; ils prouvent que les seuils sont câblés, pas qu'ils sont bons.
+
+---
+
 ## 2026-08-07 — .NET 8 → .NET 10 et mise à jour des dépendances
 
 ### Pourquoi c'était obsolète

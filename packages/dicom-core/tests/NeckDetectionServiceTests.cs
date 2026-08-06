@@ -13,9 +13,15 @@ public class NeckDetectionServiceTests
     private const ushort AirRawValue = 0;
     private const ushort TissueRawValue = 1300;
 
-    private static DicomMetadata CreateSlice(bool isAir, int rows = 2, int columns = 2)
+    // Renders to mid-gray (~128) under the window above, so it is neither air nor tissue
+    // for the default threshold.
+    private const ushort MidGrayRawValue = 1065;
+
+    private static DicomMetadata CreateSlice(bool isAir, int rows = 2, int columns = 2) =>
+        CreateSlice(isAir ? AirRawValue : TissueRawValue, rows, columns);
+
+    private static DicomMetadata CreateSlice(ushort rawValue, int rows = 2, int columns = 2)
     {
-        ushort rawValue = isAir ? AirRawValue : TissueRawValue;
         var pixelData = new List<byte>(rows * columns * 2);
         for (int i = 0; i < rows * columns; i++)
         {
@@ -57,9 +63,41 @@ public class NeckDetectionServiceTests
         var dicoms = isAirBySlice.Select(isAir => CreateSlice(isAir)).ToArray();
         var progress = new SynchronousProgress<(int current, int total)>();
 
-        await NeckDetectionService.DetectNeckAsync(dicoms, WindowWidth, WindowCenter, progress);
+        await NeckDetectionService.DetectNeckAsync(dicoms, WindowWidth, WindowCenter, progress: progress);
 
         Assert.NotEmpty(progress.Reports);
+    }
+
+    [Fact]
+    public async Task DetectNeckAsync_SearchRangeFraction_NarrowsTheSearchedSlices()
+    {
+        var dicoms = Enumerable.Range(0, 10).Select(_ => CreateSlice(isAir: true)).ToArray();
+        var settings = new NeckDetectionSettings { SearchRangeFraction = 0.1 };
+
+        var result = await NeckDetectionService.DetectNeckAsync(dicoms, WindowWidth, WindowCenter, settings);
+
+        // 10 slices, center 5, range 1 -> [4, 6] instead of the default [2, 8].
+        Assert.Equal([4, 5, 6], result.SliceRatios.Keys.Order());
+    }
+
+    [Fact]
+    public async Task DetectNeckAsync_AirIntensityThreshold_DecidesWhatCountsAsEmpty()
+    {
+        var dicoms = Enumerable.Range(0, 10).Select(_ => CreateSlice(MidGrayRawValue)).ToArray();
+
+        var withDefault = await NeckDetectionService.DetectNeckAsync(dicoms, WindowWidth, WindowCenter);
+        var withHigh = await NeckDetectionService.DetectNeckAsync(
+            dicoms, WindowWidth, WindowCenter, new NeckDetectionSettings { AirIntensityThreshold = 200 });
+
+        Assert.Equal(0d, withDefault.SliceRatios[withDefault.BestSlice]);
+        Assert.Equal(1d, withHigh.SliceRatios[withHigh.BestSlice]);
+    }
+
+    [Fact]
+    public async Task DetectNeckAsync_Throws_WhenSeriesIsEmpty()
+    {
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => NeckDetectionService.DetectNeckAsync([], WindowWidth, WindowCenter));
     }
 
     [Fact]

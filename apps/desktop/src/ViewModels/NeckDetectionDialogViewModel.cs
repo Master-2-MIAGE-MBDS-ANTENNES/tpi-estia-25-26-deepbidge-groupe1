@@ -40,7 +40,8 @@ public partial class NeckDetectionDialogViewModel : ObservableObject
 
         try
         {
-            Result = await NeckDetectionService.DetectNeckAsync(dicoms, windowWidth, windowCenter, progress, _cts.Token);
+            Result = await NeckDetectionService.DetectNeckAsync(
+                dicoms, windowWidth, windowCenter, progress: progress, cancellationToken: _cts.Token);
             StatusText = "Analyse terminée";
             CanCancel = false;
             onFinished(true);
