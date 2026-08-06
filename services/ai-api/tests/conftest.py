@@ -1,6 +1,3 @@
-"""Fixtures partagees. L'app FastAPI (avec le vrai modele U-Net) est chargee une seule fois
-par session de tests : le chargement TensorFlow prend plusieurs secondes."""
-
 from collections.abc import Iterator
 
 import pytest

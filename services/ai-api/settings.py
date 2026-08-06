@@ -1,6 +1,3 @@
-"""Configuration du service : variables d'environnement uniquement (plus de config.ini a
-chemin relatif, cf. DEEPBRIDGE_ARCHITECTURE_V2.md Phase 4)."""
-
 from typing import Annotated
 
 from pydantic import field_validator
@@ -14,10 +11,10 @@ class Settings(BaseSettings):
     img_height: int = 256
     class_weight: float = 70.0
     threshold: float = 0.5
-    # Chemin relatif au repertoire de lancement du process (services/ai-api/ en local).
+    # Relative to the process working directory (services/ai-api/ locally).
     model_path: str = "../../models/carotide_detector_v2.h5"
-    # NoDecode : desactive le decodage JSON par defaut de pydantic-settings pour les types
-    # complexes, pour que le validateur ci-dessous recoive la chaine brute "a, b" telle quelle.
+    # NoDecode disables pydantic-settings JSON decoding so the validator below
+    # receives the raw "a, b" string.
     allowed_origins: Annotated[list[str], NoDecode] = []
     max_content_length_bytes: int = 20 * 1024 * 1024
     host: str = "127.0.0.1"

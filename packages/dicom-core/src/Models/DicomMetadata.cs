@@ -1,7 +1,7 @@
 namespace DeepBridge.DicomCore.Models;
 
-// DTO pure : le parsing d'un DICOMObject brut vit dans Reading/DicomMetadataMapper.cs,
-// pour que ce type reste sans dependance EvilDICOM ni comportement d'I/O.
+// Pure DTO. Parsing lives in Reading/DicomMetadataMapper.cs so this type
+// stays free of EvilDICOM and I/O.
 public class DicomMetadata
 {
     public string PatientID { get; set; } = string.Empty;

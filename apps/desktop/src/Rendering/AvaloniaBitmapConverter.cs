@@ -8,8 +8,8 @@ using DeepBridge.DicomCore.Models;
 
 namespace DeepBridge.Desktop.Rendering;
 
-// Convertit une coupe DICOM fenetree (DicomWindowRenderer) en Bitmap Avalonia affichable.
-// Isole la dependance a Avalonia hors de dicom-core (qui reste zero-UI).
+// Turns a windowed DICOM slice into an Avalonia Bitmap.
+// Keeps the Avalonia dependency out of dicom-core, which stays UI-free.
 public class AvaloniaBitmapConverter
 {
     public static Bitmap ConvertToAvaloniaBitmap(DicomMetadata metadata, int windowWidth = -1, int windowCenter = -1)

@@ -1,0 +1,262 @@
+# DeepBridge — Journal des décisions
+
+Ce fichier garde la trace des **décisions techniques** : pourquoi on a changé quelque chose,
+ce qu'on a écarté, et comment on l'a vérifié. Il sert de base au rapport de projet.
+
+État actuel du dépôt et démarrage : `README.md`. Ruptures du contrat HTTP :
+`packages/contracts/CHANGELOG.md`. Travail clinique restant (O1/O2/O3) : issues GitHub.
+
+L'état d'origine du dépôt, avant la refonte, reste accessible via le tag Git
+`legacy-pre-refactor`.
+
+---
+
+## 2026-08-07 — .NET 8 → .NET 10 et mise à jour des dépendances
+
+### Pourquoi c'était obsolète
+
+**.NET 8 sort de support le 10 novembre 2026.** Au-delà, plus aucun correctif de sécurité.
+
+**`pyproject.toml` n'avait pas bougé depuis la Phase 1.** Le plafond `python <3.13` venait
+de TensorFlow 2.16, qui ne supportait pas encore 3.13 ; TF 2.21 le supporte, la contrainte
+n'avait plus de raison d'être. `numpy` était bloqué en 1.x alors que l'écosystème est passé
+en 2.x.
+
+### Pourquoi on a changé
+
+**Aucun besoin fonctionnel.** Le projet n'utilise aucune API .NET 9 ou 10 : la migration
+n'apporte ni fonctionnalité ni performance. Le seul enjeu est de ne pas tourner sur un
+runtime qui ne reçoit plus de correctifs.
+
+À formuler tel quel dans le rapport : migrer « parce que c'est plus récent » n'est pas un
+argument d'ingénieur ; migrer pour rester sur une version supportée en est un.
+
+### Comment
+
+| | Avant | Après |
+|---|---|---|
+| **.NET** (4 `.csproj`) | net8.0 | **net10.0** (LTS jusqu'à nov. 2028) |
+| Avalonia (×6 paquets) | 11.3.8 | 11.3.13 |
+| Microsoft.NET.Test.Sdk | 17.14 | 18.8 |
+| coverlet.collector | 6.0 | 10.0 |
+| **python** | `>=3.10,<3.13` | **`>=3.12,<3.14`** |
+| tensorflow | 2.16 | **2.21** |
+| numpy | 1.26 | **2.5** |
+| opencv-python | 4.11 | 5.0 |
+| pillow | 10 | 12.3 |
+| fastapi / uvicorn | 0.115 / 0.32 | 0.141 / 0.52 |
+| pydantic | 2.6 | 2.13 |
+| ruff / mypy | 0.12 / 1.13 | 0.16 / 2.3 |
+| pytest | 8.3 | 9.1 |
+
+**Écarté volontairement :** Avalonia 12 (ruptures d'API pour zéro besoin) et xunit v3
+(migration de code des tests, non justifiée).
+
+**Plancher Python relevé de 3.10 à 3.12.** `matplotlib` 3.11 exige ≥ 3.11, ce qui a forcé
+l'arbitrage. Mais le plancher `>=3.10` était de toute façon **une déclaration sans preuve** :
+la CI ne testait que 3.12, personne n'avait jamais lancé le projet sur 3.10. La CI est
+passée en matrice `[3.12, 3.13]` pour que la plage déclarée soit la plage testée.
+
+### Ce que la migration a révélé
+
+Trois problèmes qui n'étaient pas visibles avant de compiler. C'est la partie intéressante
+pour le rapport.
+
+**1. Une version qui n'existe pas.** Premier essai : aligner les 6 paquets Avalonia sur
+11.3.19. Or `Avalonia.Controls.DataGrid` s'arrête à 11.3.13 — la version suivante est
+12.0.0. NuGet a donc résolu DataGrid en 12.0.0, qui exige Avalonia ≥ 12, d'où une erreur
+`NU1605` (*package downgrade*).
+→ *Dans une famille de paquets, la version cible est l'intersection des versions
+disponibles, pas le maximum de l'un d'eux.*
+
+**2. Une faille de sécurité préexistante, jusque-là invisible.** `Avalonia.Desktop` tire
+`Tmds.DBus.Protocol` 0.21.2, affecté par
+[GHSA-xrw6-gwf8-vvr9](https://github.com/advisories/GHSA-xrw6-gwf8-vvr9) (high :
+usurpation de signaux D-Bus, déni de service). L'audit NuGet du SDK 10 la remonte, et
+`TreatWarningsAsErrors` en fait une **erreur de build** : la CI aurait cassé au premier PR.
+Corrigé en 0.21.3.
+→ *La migration n'a pas créé la faille, elle l'a rendue visible. Argument en faveur d'un
+outillage strict.*
+
+**3. La CI mentait sur les fins de ligne.** `dotnet format` échouait en local sur tous les
+`.cs` et passait en CI. Cause : `.editorconfig` impose CRLF, mais rien ne garantissait la
+conversion — les runners Windows GitHub utilisent `core.autocrlf=true`, les postes de dev
+`input`. Le résultat dépendait donc de la config Git de chacun.
+Corrigé par `*.cs text eol=crlf` dans `.gitattributes` : l'attribut `eol` prime sur
+`core.autocrlf`, contrairement à `text=auto` qui n'aurait rien changé sur un poste en
+`input`.
+→ *Une CI verte ne prouve rien si elle teste une configuration que personne n'utilise.*
+
+### Le risque réel, et comment il a été levé
+
+Le seul vrai danger était `models/carotide_detector_v2.h5` : un modèle Keras au format H5
+hérité, alors que TensorFlow 2.16+ tourne sur Keras 3, dont les règles de chargement des
+`.h5` ont changé.
+
+Ce risque a d'abord bloqué la mise à jour, non parce qu'il était élevé, mais parce
+qu'**aucun environnement Python n'était installé sur le poste** : il n'était pas mesurable.
+Une fois Python 3.12 et Poetry en place, `pytest` charge le vrai modèle et le risque devient
+vérifiable en une commande.
+
+*Point de méthode : ce n'était pas le risque qui interdisait la mise à jour, c'était
+l'impossibilité de le mesurer.*
+
+Le chargement a été contrôlé **explicitement**, et non déduit du vert des tests :
+`StenosisModel._load` capture toute exception et renvoie `None`, donc un modèle illisible
+produirait un service qui démarre quand même. `is_loaded` et le nombre de paramètres ont
+été affichés directement.
+
+### Vérifié
+
+| Contrôle | Résultat |
+|---|---|
+| `dotnet build -warnaserror` | 0 warning, 0 erreur |
+| `dotnet test` | 33/33 |
+| `dotnet format --verify-no-changes` | OK |
+| Chargement du `.h5` (1 946 305 paramètres) + prédiction | OK sur Python **3.12 et 3.13** |
+| `pytest` | 31/31, 91 % de couverture |
+| `ruff` / `mypy` | verts |
+| `pre-commit run --all-files` | 9/9 hooks |
+
+**Non vérifié :** le rendu OpenGL et les dialogues Avalonia (aucun environnement graphique
+disponible), et la matrice CI, qui ne s'exécute que sur GitHub Actions.
+
+### À corriger un jour
+
+`StenosisModel._load` fait `except Exception: return None`. Un modèle illisible donne donc
+un service qui démarre et répond 500 sur chaque requête. Pour un outil d'aide au diagnostic,
+échouer au démarrage serait plus sûr que dégrader en silence. Hors périmètre ici, à traiter
+avec O2.
+
+---
+
+## 2026-08-04 — Les Views court-circuitaient les ViewModels
+
+**Le problème.** Le découpage en dossiers avait l'air propre, mais les Views Avalonia
+(`.axaml.cs`) appelaient directement les services métier de `packages/dicom-core`, sautant
+la couche ViewModel. Plus un ViewModel mort et dupliqué, un `Model` qui faisait de l'I/O,
+et ~250 lignes de `INotifyPropertyChanged` écrites à la main.
+
+L'architecture était respectée dans l'arborescence, pas dans le flux d'appels — un défaut
+qu'une revue de dossiers ne voit pas.
+
+**Corrigé.** Adoption de CommunityToolkit.Mvvm ; chaque fenêtre a un ViewModel qui possède
+l'état et appelle les services, le code-behind ne fait plus que relayer les événements UI.
+Le parsing DICOM sort de `DicomMetadata` (qui redevient une DTO) vers
+`Reading/DicomMetadataMapper.cs`.
+
+**Trois bugs trouvés en passant :**
+1. `ReadAllDicomFiles` **excluait la première coupe de chaque série** (`Skip(1)` après
+   l'avoir lue pour valider le numéro de série) — N fichiers donnaient N-1 coupes.
+2. Le bouton Annuler de la détection du cou n'annulait rien : `CancellationToken` créé mais
+   jamais transmis au service.
+3. « Patient Sexe » affichait `PatientName`, par copier-coller.
+
+**Vérifié :** build, format et 33 tests verts.
+
+---
+
+## 2026-08-03 — Phase 4 : le contrat avant le code
+
+**Le problème.** Un service Flask et un client C# écrit à la main : deux représentations du
+même contrat HTTP, désynchronisables en silence.
+
+**Décision.** `packages/contracts/openapi.yaml` devient la source de vérité, le client C#
+est **généré** par NSwag. Un changement d'API qui casse le client casse maintenant la
+compilation, pas la démo.
+
+**L'arbitrage important — le calcul de sténose reste une heuristique en pixels.** Une
+version antérieure du contrat annonçait `nascet_percent`/`ecst_percent`. Ce calcul dépend de
+O2, non implémenté. Publier `nascet_percent` pour un chiffre qui n'en est pas un serait
+malhonnête, et dangereux dans un contexte médical. Le contrat V1 expose donc l'heuristique
+sous son vrai nom : `stenosis_{left,right}_heuristic_percent`, `method: "pixel_area_ratio_v1"`.
+Le jour où O2 est fait, ce sera une rupture de compatibilité versionnée, pas un renommage
+silencieux.
+
+**Aussi :** `/api/process-single` abandonné plutôt que migré (aucun consommateur).
+`config.ini` → `settings.py` (variables d'environnement, plus de chemin relatif). Le modèle
+`.h5` passe sous Git LFS. Le `Dockerfile` produit à cette étape n'a **jamais été buildé**
+faute de démon Docker — supprimé le 2026-08-04 : du code livré non exécuté est une dette,
+pas un livrable.
+
+---
+
+## 2026-08-03 — La vue 3D avait disparu
+
+**Le problème.** La Phase 3 annonçait « Fait », mais la suppression des projets WinForms
+avait emporté `Dicom3D.cs` (542 lignes, nuage de points + OpenGL) sans le migrer.
+
+Nuance qui compte pour le rapport : **ce n'est pas une régression du produit**. Ce fichier
+n'était utilisé que par un formulaire WinForms ; l'app Avalonia n'avait jamais exposé la 3D.
+C'est un écart entre le plan et l'exécution.
+
+**Décision :** reconstruire, en séparant ce que l'original mélangeait.
+- `VolumePointCloudBuilder` (dicom-core) — reconstruction volumique **pure**, sans GL.
+- `Volume3DControl` (apps/desktop) — rendu sur `Avalonia.OpenGL`, déjà inclus dans le
+  paquet Avalonia, au lieu d'`OpenTK.GLControl` qui est WinForms-only.
+
+Le point structurant : **le volume est calculable et testable sans GPU ni fenêtre.** C'est
+ce qui rend les tests xUnit possibles.
+
+**Laissé de côté** par rapport à l'original (1259 lignes) : coupe oblique, sliders de plan
+de coupe, sauvegarde sur disque. À rouvrir seulement si un besoin réel apparaît.
+
+**Reste à valider manuellement :** le rendu GL réel (rotation/zoom sur un vrai dossier
+DICOM) n'a jamais pu être testé, faute d'environnement graphique.
+
+---
+
+## 2026-07-30 — Réduire le périmètre plutôt que bâcler
+
+**Le problème.** 8 phases planifiées, un mois, 3 personnes, et un rapport à écrire en
+parallèle. Tenir le plan complet supposait de livrer sans vérifier.
+
+**Décision.** Périmètre réduit aux phases 0 à 4 (assainissement, sécurité de l'API,
+outillage/CI, monorepo, contrat OpenAPI). Les objectifs cliniques O1/O2/O3 sortent du
+document et passent en issues GitHub.
+
+Ce n'est **pas une régression** : aucune version validée de O1/O2/O3 n'a jamais existé. On
+ne perd rien, on cesse de prétendre qu'ils étaient en cours.
+
+Un tag `legacy-pre-refactor` a été posé avant toute suppression de code.
+
+---
+
+## Phases 0 à 2 — L'état de départ
+
+Ce qui justifiait la refonte, mesuré avant de commencer :
+
+- **Duplication.** Cinq fichiers identiques à la ligne près entre les deux projets C#.
+  `DicomViewerForm.cs` avait divergé de 365 lignes — fork silencieux, personne ne savait
+  laquelle des deux versions faisait foi. Le modèle de 23 Mo était présent deux fois.
+- **Structure.** Deux fichiers de plus de 1250 lignes mélangeant UI, parsing DICOM, rendu
+  OpenGL et appels HTTP. Un dossier `Misc/` contenant `DicomProcessor.cs` **et**
+  `DicomProcessor2.cs`.
+- **Git.** 91 fichiers `bin/`, `obj/`, `.vs/` versionnés, des `.bak` committés (versioning
+  manuel par copie de fichier, dans un dépôt Git), `.gitignore` de 7 lignes. `.git` pesait
+  43 Mo.
+- **Sécurité, côté API Flask.** `debug=True` avec `host='0.0.0.0'` (console Werkzeug
+  exposée → RCE), un chemin de dossier fourni par le client et lu sur le serveur (path
+  traversal), `CORS(app)` sans origine, les exceptions renvoyées telles quelles au client,
+  aucune limite de taille d'upload. **Les cinq failles ont été fermées en Phase 1.**
+- **Dépendances.** Un `requirements.txt` de 4 lignes non pinnées qui ne permettait même pas
+  de démarrer l'API, et un second fichier ailleurs — deux sources de vérité.
+- **Rien d'automatisé.** Aucun test, aucune CI, aucun linter, aucun formateur.
+
+**Livré :** dépôt assaini, failles fermées, dépendances unifiées sous Poetry, et
+l'outillage qui manquait (Ruff, mypy, pytest, xUnit, `.editorconfig`, pre-commit, gitleaks,
+GitHub Actions).
+
+---
+
+## Décisions structurantes
+
+**D1 — Le crop du cou se fait en C#, jamais en Python.** Le client détient déjà la série en
+mémoire ; transférer 500 coupes pour en garder 60 est absurde. L'API ne reçoit que des
+coupes déjà cadrées. *Conséquence :* l'endpoint qui prenait un chemin de dossier a été
+supprimé plutôt que corrigé.
+
+**D2 — NASCET/ECST et la recommandation vivront en Python.** C'est là que sont les masques
+et les contours. Une seule implémentation, testée en pytest, sans build .NET dans la boucle.
+
+**D3 — Le client C# est généré depuis `openapi.yaml`.** Pas de client HTTP écrit à la main.

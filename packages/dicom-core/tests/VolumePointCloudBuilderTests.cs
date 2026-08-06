@@ -8,7 +8,7 @@ public class VolumePointCloudBuilderTests
     private const int WindowWidth = 400;
     private const int WindowCenter = 40;
 
-    // hounsfield = raw - 1024. "Air" reste sous la fenetre (intensite 0), "tissu" au-dessus (255).
+    // hounsfield = raw - 1024. Air stays below the window (0), tissue above it (255).
     private static DicomMetadata CreateSlice(bool[,] tissueMask, double pixelSpacing = 1.0, double sliceThickness = 1.0)
     {
         int rows = tissueMask.GetLength(0);

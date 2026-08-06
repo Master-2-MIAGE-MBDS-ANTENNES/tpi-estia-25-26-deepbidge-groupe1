@@ -10,10 +10,10 @@ public class WindowingPresetService
         {
             return new WindowingPreset[]
             {
-                // Préréglage spécifique pour carotides
+                // Carotid-specific preset
                 new WindowingPreset("Angiographie (Carotides)", 300, 120),
 
-                // Préréglages pour différents types de tissus
+                // Per-tissue presets
                 new WindowingPreset("Tissus mous du cou", 350, 70),
                 new WindowingPreset("Cerveau", 80, 40),
                 new WindowingPreset("Poumon", 1500, -600),
@@ -37,14 +37,14 @@ public class WindowingPresetService
         int minValue = maxHU;
         int maxValue = 0;
 
-        // Construire histogramme
+        // Build histogram
         for (int i = 0; i < metadata.PixelData.Count; i++)
         {
             int intensity = metadata.PixelData[i];
 
             if (intensity == 0)
             {
-                continue; // ignorer le noir
+                continue; // skip black
             }
 
             if (intensity > maxHU)
@@ -66,7 +66,7 @@ public class WindowingPresetService
             }
         }
 
-        // Calcul des percentiles 5% et 95%
+        // 5th and 95th percentiles
         int minPixelCount = (int)(totalPixels * 0.05);
         int maxPixelCount = (int)(totalPixels * 0.95);
         int pixelSum = 0;
@@ -93,7 +93,7 @@ public class WindowingPresetService
         int windowWidth = effectiveMax - effectiveMin;
         int windowCenter = effectiveMin + windowWidth / 2;
 
-        // Limites raisonnables
+        // Clamp to sane bounds
         windowWidth = Math.Max(50, Math.Min(4000, windowWidth));
         windowCenter = Math.Max(0, Math.Min(4000, windowCenter));
 

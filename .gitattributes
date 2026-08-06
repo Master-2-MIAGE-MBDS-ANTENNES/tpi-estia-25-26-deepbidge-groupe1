@@ -1,1 +1,9 @@
+# LF in the index, whatever the contributor's core.autocrlf.
+* text=auto
+
+# eol overrides core.autocrlf, unlike text=auto. Matches .editorconfig,
+# which wants CRLF on *.cs, so dotnet format agrees locally and in CI.
+*.cs text eol=crlf
+
+# Must stay below: last matching rule wins.
 *.h5 filter=lfs diff=lfs merge=lfs -text

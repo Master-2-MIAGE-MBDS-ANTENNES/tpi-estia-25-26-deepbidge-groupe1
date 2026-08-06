@@ -1,11 +1,3 @@
-"""Heuristique de stenose en pixels (methode `pixel_area_ratio_v1` du contrat).
-
-Ce n'est ni NASCET ni ECST (Objectif O2, Phase 6 de DEEPBRIDGE_ARCHITECTURE_V2.md,
-stretch) : aucune conversion en millimetres, PixelSpacing jamais utilise. Fonction
-pure sans dependance IO malgre son statut provisoire, elle vit donc dans domain/
-au meme titre que la future implementation clinique qui la remplacera.
-"""
-
 import numpy as np
 
 

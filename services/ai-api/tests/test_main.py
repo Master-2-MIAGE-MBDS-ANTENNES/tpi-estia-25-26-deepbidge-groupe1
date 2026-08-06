@@ -1,5 +1,3 @@
-"""Tests bout-en-bout via TestClient, sur le vrai modele U-Net (fixture session)."""
-
 import base64
 from pathlib import Path
 
@@ -32,7 +30,7 @@ def test_detect_stenosis_with_real_image_matches_known_result(client: TestClient
     assert data["processed_images"] == 1
     assert data["areas_left_px2"] == [145.5]
     assert data["areas_right_px2"] == [134.0]
-    # Une seule coupe : chaque aire egale son propre maximum, l'heuristique donne 0%.
+    # Single slice: each area equals its own maximum, so the heuristic yields 0%.
     assert data["stenosis_left_heuristic_percent"] == 0.0
     assert data["stenosis_right_heuristic_percent"] == 0.0
     assert data["masks"]
@@ -68,14 +66,14 @@ def test_oversized_request_is_rejected(client: TestClient, settings: Settings) -
 
 
 def test_process_single_endpoint_no_longer_exists(client: TestClient) -> None:
-    """Endpoint abandonne en Phase 4 : aucun consommateur (cf. packages/contracts/CHANGELOG.md)."""
+    """Dropped in Phase 4: it had no consumer."""
     response = client.post("/api/process-single", json={})
 
     assert response.status_code == 404
 
 
 def test_center_crop_endpoint_no_longer_exists(client: TestClient) -> None:
-    """D1 : le crop se fait cote client, cet endpoint n'a jamais existe dans ce service."""
+    """D1: cropping happens client-side, this endpoint never existed here."""
     response = client.post("/api/detect-stenosis-center", json={})
 
     assert response.status_code == 404

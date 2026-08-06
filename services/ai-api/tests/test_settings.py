@@ -1,6 +1,3 @@
-"""Plus de config.ini a chemin relatif (Phase 4) : tout vient des variables d'environnement,
-prefixees AI_API_."""
-
 from settings import load_settings
 
 

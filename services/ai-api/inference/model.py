@@ -1,5 +1,3 @@
-"""Chargement et inference du modele U-Net de segmentation carotidienne."""
-
 import logging
 from collections.abc import Callable
 from typing import Any, cast
@@ -12,13 +10,12 @@ from tensorflow.keras.optimizers import Adam
 
 logger = logging.getLogger("ai_api")
 
-# TensorFlow/Keras ne fournit pas de stubs types exploitables pour les tenseurs :
-# Any est utilise deliberement ici plutot que de se battre contre des types absents.
+# TensorFlow ships no usable type stubs for tensors, hence the deliberate Any.
 Tensor = Any
 
 
 class StenosisModel:
-    """Encapsule le modele U-Net : chargement et prediction de masque binaire."""
+    """Wraps the U-Net model: loading and binary mask prediction."""
 
     def __init__(self, model_path: str, threshold: float, class_weight: float = 70.0):
         self._threshold = threshold
@@ -52,10 +49,10 @@ class StenosisModel:
                 loss=self._weighted_binary_crossentropy(class_weight),
                 metrics=["accuracy", self._dice_coefficient],
             )
-            logger.info("Modele %s charge avec succes", model_path)
+            logger.info("Model %s loaded", model_path)
             return model
         except Exception:
-            logger.exception("Erreur lors du chargement du modele %s", model_path)
+            logger.exception("Failed to load model %s", model_path)
             return None
 
     @property
@@ -63,9 +60,9 @@ class StenosisModel:
         return self._model is not None
 
     def predict_mask(self, preprocessed_image: NDArray[Any], width: int, height: int) -> NDArray[Any]:
-        """Predit le masque binaire (0/1) pour une image deja pretraitee (width x height)."""
+        """Predict the binary mask (0/1) for an already preprocessed image."""
         if self._model is None:
-            raise RuntimeError("Le modele n'est pas charge : verifier is_loaded avant predict_mask.")
+            raise RuntimeError("Model not loaded: check is_loaded before predict_mask.")
         input_img = preprocessed_image.reshape(1, height, width, 1)
         prediction = self._model.predict(input_img, verbose=0)[0]
         return cast(NDArray[Any], (prediction > self._threshold).astype(np.uint8))

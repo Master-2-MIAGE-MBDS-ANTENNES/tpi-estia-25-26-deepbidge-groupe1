@@ -13,7 +13,7 @@ public partial class NeckDetectionDialog : Window
 
     public NeckDetectionResult? Result => ((NeckDetectionDialogViewModel)DataContext!).Result;
 
-    // Constructeur sans parametre requis par le chargeur XAML d'Avalonia (previewer/hot reload).
+    // Parameterless constructor required by the Avalonia XAML loader.
     public NeckDetectionDialog()
     {
         InitializeComponent();

@@ -15,14 +15,14 @@ Master 2 MBDS — TPI 2025/2026. Membres : Xan BRION, Valentin TEXIER, Félix CA
 Le dépôt a été entièrement refondu à partir d'un premier prototype (WinForms + Flask,
 dupliqué en plusieurs projets). Le détail de cette refonte — audit de l'existant, décisions
 prises, mapping ancien → nouveau — est conservé dans
-[`DEEPBRIDGE_ARCHITECTURE_V2.md`](DEEPBRIDGE_ARCHITECTURE_V2.md) à titre de trace historique.
+[`HISTORY.md`](HISTORY.md) à titre de trace historique.
 L'état d'origine complet (WinForms x2, ancienne version de l'API) reste accessible via le tag
 Git `legacy-pre-refactor`.
 
 | Module | Rôle | Techno | État |
 |---|---|---|---|
-| [`apps/desktop/`](apps/desktop/) (`DeepBridge.Desktop`) | Visualiseur DICOM 2D/3D multiplateforme | C#, .NET 8, Avalonia | Lecture, aperçu, fenêtrage, détection heuristique du cou, rendu 3D (OpenGL) |
-| [`packages/dicom-core/`](packages/dicom-core/) (`DeepBridge.DicomCore`) | Moteur DICOM partagé, zéro dépendance UI | C#, .NET 8 | Lecture de série, fenêtrage, détection du cou, reconstruction volumique — testé (xUnit) |
+| [`apps/desktop/`](apps/desktop/) (`DeepBridge.Desktop`) | Visualiseur DICOM 2D/3D multiplateforme | C#, .NET 10, Avalonia | Lecture, aperçu, fenêtrage, détection heuristique du cou, rendu 3D (OpenGL) |
+| [`packages/dicom-core/`](packages/dicom-core/) (`DeepBridge.DicomCore`) | Moteur DICOM partagé, zéro dépendance UI | C#, .NET 10 | Lecture de série, fenêtrage, détection du cou, reconstruction volumique — testé (xUnit) |
 | [`services/ai-api/`](services/ai-api/) | Segmentation des carotides (U-Net) + heuristique de sténose | Python (Poetry), FastAPI, TensorFlow, OpenCV | API contractualisée (OpenAPI), testée (pytest) |
 | [`packages/contracts/`](packages/contracts/) | Contrat HTTP entre `apps/desktop` et `services/ai-api` | OpenAPI (NSwag) | Source de vérité, client C# généré |
 
@@ -49,14 +49,14 @@ deepbridge/
 ├── models/                  # Poids du modèle (Git LFS)
 ├── data/                    # Dataset local, jamais commité (voir ci-dessous)
 ├── DeepBridge.slnx          # Solution .NET (apps/desktop + packages/dicom-core)
-└── DEEPBRIDGE_ARCHITECTURE_V2.md  # Trace historique de la refonte
+└── HISTORY.md  # Trace historique de la refonte
 ```
 
 ## Démarrage rapide
 
 ### Visualiseur desktop (`apps/desktop`)
 
-Prérequis : .NET SDK 8+, environnement graphique (Windows/Linux/macOS).
+Prérequis : .NET SDK 10+, environnement graphique (Windows/Linux/macOS).
 
 ```bash
 dotnet run --project apps/desktop/DeepBridge.Desktop.csproj
@@ -75,7 +75,7 @@ fenêtrage, lancer la localisation heuristique du cou ou le rendu 3D.
 
 ### Service IA (`services/ai-api`)
 
-Prérequis : [Poetry](https://python-poetry.org/), Python 3.12.
+Prérequis : [Poetry](https://python-poetry.org/), Python 3.12 ou 3.13.
 
 ```bash
 cd services/ai-api
@@ -253,7 +253,7 @@ Règles non négociables :
 
 ## Documentation complémentaire
 
-- [`DEEPBRIDGE_ARCHITECTURE_V2.md`](DEEPBRIDGE_ARCHITECTURE_V2.md) — trace historique de la
+- [`HISTORY.md`](HISTORY.md) — trace historique de la
   refonte (audit de l'existant, décisions prises, mapping ancien → nouveau).
 - [`packages/contracts/CHANGELOG.md`](packages/contracts/CHANGELOG.md) — historique des
   ruptures de compatibilité du contrat HTTP.

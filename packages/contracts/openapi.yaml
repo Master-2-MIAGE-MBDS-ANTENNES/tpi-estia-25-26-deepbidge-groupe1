@@ -6,7 +6,7 @@ info:
   description: |
     Contrat de `services/ai-api` (segmentation U-Net des carotides). Source de vérité
     unique du transport HTTP entre `apps/desktop` et `services/ai-api` — voir
-    `DEEPBRIDGE_ARCHITECTURE_V2.md` (décision D3) et `README.md` (règles de contrat).
+    `HISTORY.md` (décision D3) et `README.md` (règles de contrat).
 
     **État V1 (2026-08-03) : contrat intermédiaire, pré-O2.** Le pourcentage retourné
     est une heuristique en pixels (`1 - sqrt(aire / aire_max)`), pas NASCET ni ECST —
@@ -125,7 +125,7 @@ components:
           enum: [pixel_area_ratio_v1]
           description: >-
             Identifie explicitement la méthode de calcul. Ni NASCET ni ECST — voir O2
-            dans DEEPBRIDGE_ARCHITECTURE_V2.md. N'affichez jamais ce champ comme un
+            dans HISTORY.md. N'affichez jamais ce champ comme un
             pourcentage clinique sans le nommer.
         stenosis_left_heuristic_percent:
           type: number

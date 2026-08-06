@@ -1,5 +1,3 @@
-"""Endpoints /api/v1/*. I/O uniquement : decode -> preprocess -> inference -> postprocess -> heuristique."""
-
 from fastapi import APIRouter, HTTPException, Request
 
 from domain.stenosis_heuristic import calculate_stenosis

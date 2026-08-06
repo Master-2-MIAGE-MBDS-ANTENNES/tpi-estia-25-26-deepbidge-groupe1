@@ -484,7 +484,7 @@ namespace DeepBridge.Desktop.Services.Generated
     {
 
         /// <summary>
-        /// Identifie explicitement la méthode de calcul. Ni NASCET ni ECST — voir O2 dans DEEPBRIDGE_ARCHITECTURE_V2.md. N'affichez jamais ce champ comme un pourcentage clinique sans le nommer.
+        /// Identifie explicitement la méthode de calcul. Ni NASCET ni ECST — voir O2 dans HISTORY.md. N'affichez jamais ce champ comme un pourcentage clinique sans le nommer.
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("method")]
         [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]

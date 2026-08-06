@@ -33,8 +33,7 @@ public partial class DicomViewerViewModel : ObservableObject
 
     public void LoadSeries(string folder) => Initialize(DicomSeriesReader.ReadAllDicomFiles(folder));
 
-    // Separee de LoadSeries pour rester testable avec des DicomMetadata synthetiques, sans
-    // dependre d'un fichier DICOM reel (meme raisonnement que DicomSeriesReader.OrderAsValidatedSeries).
+    // Split from LoadSeries so tests can pass synthetic slices, no real file needed.
     public void Initialize(DicomMetadata[] dicoms)
     {
         Dicoms = dicoms;

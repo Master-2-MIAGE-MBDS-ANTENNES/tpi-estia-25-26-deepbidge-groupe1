@@ -6,7 +6,7 @@ exclude: |
   )$
 
 repos:
-  # Hygiene generale
+  # General hygiene
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0
     hooks:
@@ -16,10 +16,9 @@ repos:
       - id: check-merge-conflict
       - id: check-added-large-files
         args: [--maxkb=1000]
-        # Les fichiers *.h5 sont trackes via Git LFS (cf. .gitattributes) : ce hook attrape
-        # tout gros fichier binaire qui ne serait pas passe par LFS par erreur.
+        # *.h5 goes through Git LFS; this catches any large binary that did not.
 
-  # Python (services/ai-api/) : lint + format
+  # Python (services/ai-api/): lint + format
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.12.10
     hooks:
@@ -37,7 +36,7 @@ repos:
     hooks:
       - id: gitleaks
 
-  # C# (apps/desktop, packages/dicom-core) : formatage via la solution racine
+  # C# (apps/desktop, packages/dicom-core): format via the root solution
   - repo: local
     hooks:
       - id: dotnet-format

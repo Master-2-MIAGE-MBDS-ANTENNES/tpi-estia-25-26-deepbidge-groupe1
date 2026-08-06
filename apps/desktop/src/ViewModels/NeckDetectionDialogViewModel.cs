@@ -26,9 +26,8 @@ public partial class NeckDetectionDialogViewModel : ObservableObject
     [RelayCommand]
     private void Cancel() => _cts?.Cancel();
 
-    // onFinished(true) : analyse reussie, Result exploitable. onFinished(false) : annulee.
-    // Erreur inattendue : ne ferme pas le dialogue, affiche le message pour que l'utilisateur
-    // comprenne l'echec (comportement d'origine de ce ViewModel).
+    // onFinished(true): Result is usable. onFinished(false): cancelled.
+    // On unexpected error the dialog stays open and shows the message.
     public async Task StartDetectionAsync(DicomMetadata[] dicoms, int windowWidth, int windowCenter, Action<bool> onFinished)
     {
         _cts = new CancellationTokenSource();

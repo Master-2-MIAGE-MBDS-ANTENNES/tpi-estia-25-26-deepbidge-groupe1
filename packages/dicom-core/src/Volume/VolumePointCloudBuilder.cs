@@ -3,10 +3,8 @@ using DeepBridge.DicomCore.Models;
 
 namespace DeepBridge.DicomCore.Volume;
 
-// Reconstruction volumique a partir d'une serie de coupes DICOM fenetrees : un point par
-// pixel dont l'intensite depasse le seuil. Volonte du decoupage (cf. DEEPBRIDGE_ARCHITECTURE_V2.md,
-// D1/principe "une responsabilite, un module") : cette classe ne connait ni GL ni System.Drawing,
-// donc testable sans contexte graphique. Le rendu (VBO, shaders, camera) vit dans apps/desktop.
+// One point per pixel above the threshold, from windowed DICOM slices.
+// Knows nothing about GL: testable headless. Rendering lives in apps/desktop.
 public static class VolumePointCloudBuilder
 {
     public static VolumePointCloud Build(
@@ -20,7 +18,7 @@ public static class VolumePointCloudBuilder
     {
         if (slices.Length == 0)
         {
-            throw new ArgumentException("slices ne doit pas etre vide.", nameof(slices));
+            throw new ArgumentException("slices must not be empty.", nameof(slices));
         }
 
         minSlice = Math.Clamp(minSlice, 0, slices.Length - 1);

@@ -10,7 +10,7 @@ public partial class Volume3DWindow : Window
     private int _minSlice;
     private int _maxSlice;
 
-    // Constructeur sans parametre requis par le chargeur XAML d'Avalonia (previewer/hot reload).
+    // Parameterless constructor required by the Avalonia XAML loader.
     public Volume3DWindow()
     {
         InitializeComponent();

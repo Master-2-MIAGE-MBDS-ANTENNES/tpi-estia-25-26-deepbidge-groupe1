@@ -1,8 +1,7 @@
 namespace DeepBridge.DicomCore.Volume;
 
-// Nuage de points 3D issu d'une serie DICOM : positions normalisees dans [-0.5, 0.5]
-// sur chaque axe, une intensite (0..1) par point. Pas de dependance graphique : c'est
-// au renderer (apps/desktop) de charger ces tableaux dans des buffers GPU.
+// Positions normalized to [-0.5, 0.5] per axis, one intensity (0..1) per point.
+// The renderer uploads these arrays to GPU buffers.
 public class VolumePointCloud
 {
     public float[] Positions { get; }
@@ -13,7 +12,7 @@ public class VolumePointCloud
     {
         if (positions.Length != intensities.Length * 3)
         {
-            throw new ArgumentException("positions doit contenir exactement 3 flottants (x, y, z) par intensite.", nameof(positions));
+            throw new ArgumentException("positions must hold exactly 3 floats (x, y, z) per intensity.", nameof(positions));
         }
 
         Positions = positions;

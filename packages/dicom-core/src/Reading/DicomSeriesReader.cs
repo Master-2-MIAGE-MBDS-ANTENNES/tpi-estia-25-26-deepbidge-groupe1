@@ -35,9 +35,8 @@ public class DicomSeriesReader
         return OrderAsValidatedSeries(slices);
     }
 
-    // Separee de ReadAllDicomFiles pour rester testable sans fichier DICOM reel (pure, prend des
-    // DicomMetadata deja mappes). Valide que toutes les coupes appartiennent a la meme serie
-    // (Series, deja mappe depuis SeriesNumber) puis trie par position physique.
+    // Split from ReadAllDicomFiles to stay testable without real DICOM files.
+    // Rejects slices from another series, then sorts by physical position.
     public static DicomMetadata[] OrderAsValidatedSeries(IEnumerable<DicomMetadata> slices)
     {
         var array = slices.ToArray();
@@ -58,8 +57,8 @@ public class DicomSeriesReader
         return array.OrderBy(slice => slice.SliceLocation).ToArray();
     }
 
-    // Ignore les dossiers avec peu de fichiers .dcm (ex. dossiers de rapport/annexes) : une vraie
-    // serie DICOM cervicale compte typiquement plusieurs dizaines de coupes.
+    // Skips folders with few .dcm files (reports, annexes): a real cervical
+    // series has dozens of slices.
     public static DicomItem[] ListDicomFolders(string rootPath, int minDicomFileCount = 10)
     {
         var items = new List<DicomItem>();

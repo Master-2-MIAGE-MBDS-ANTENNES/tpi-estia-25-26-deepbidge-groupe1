@@ -13,9 +13,8 @@ public class DicomSeriesReaderTests
         [Fact]
         public void ReturnsOneEntryPerInput_IncludingTheFirstSlice()
         {
-            // Regression : ReadAllDicomFiles ne lisait auparavant que dicomFiles[0] pour valider le
-            // numero de serie, puis excluait cette coupe du tableau retourne via Skip(1) — N fichiers
-            // produisaient N-1 metadonnees. La coupe 0 doit etre presente dans le resultat.
+            // Regression: Skip(1) used to drop slice 0 after reading it for series
+            // validation, so N files yielded N-1 slices.
             var slices = new[] { Slice(1, 30), Slice(1, 10), Slice(1, 20) };
 
             var result = DicomSeriesReader.OrderAsValidatedSeries(slices);

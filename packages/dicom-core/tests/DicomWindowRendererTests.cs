@@ -23,7 +23,7 @@ public class DicomWindowRendererTests
     [Fact]
     public void ConvertToGrayscaleBytes_ClampsBelowWindow_ToZero()
     {
-        // hounsfield = -1024 (air), fenetre centree sur 40 de largeur 400 => borne basse a -159
+        // hounsfield = -1024 (air); window 40/400 has its lower bound at -159
         var metadata = CreateSinglePixelDicom(rawPixelValue: 0, rescaleIntercept: -1024);
 
         var result = DicomWindowRenderer.ConvertToGrayscaleBytes(metadata, windowWidth: 400, windowCenter: 40);
@@ -34,7 +34,7 @@ public class DicomWindowRendererTests
     [Fact]
     public void ConvertToGrayscaleBytes_ClampsAboveWindow_To255()
     {
-        // hounsfield = 276, au-dessus de la borne haute (239) de la fenetre 40/400
+        // hounsfield = 276, above the upper bound (239) of window 40/400
         var metadata = CreateSinglePixelDicom(rawPixelValue: 1300, rescaleIntercept: -1024);
 
         var result = DicomWindowRenderer.ConvertToGrayscaleBytes(metadata, windowWidth: 400, windowCenter: 40);

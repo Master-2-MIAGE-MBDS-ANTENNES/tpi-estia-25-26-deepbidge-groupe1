@@ -28,7 +28,7 @@
 
             <!-- Left list view -->
             <DockPanel Margin="10">
-                <!-- Tableau -->
+                <!-- Table -->
                 <DataGrid x:Name="ContentDataGrid"
                           AutoGenerateColumns="False"
                           ItemsSource="{Binding Folders}"
@@ -51,11 +51,11 @@
             <Border Grid.Column="1" Margin="10,0,0,0" BorderThickness="1" BorderBrush="Gray" Padding="10">
                 <Grid>
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="*"/> <!-- Texte occupe tout l'espace disponible -->
-                        <RowDefinition Height="Auto"/> <!-- Bouton en bas -->
+                        <RowDefinition Height="*"/> <!-- Text fills available space -->
+                        <RowDefinition Height="Auto"/> <!-- Button pinned to bottom -->
                     </Grid.RowDefinitions>
 
-                    <!-- Informations DICOM -->
+                    <!-- DICOM information -->
                     <StackPanel Grid.Row="0" Spacing="5">
                         <TextBlock Text="{Binding SelectedFolderSummary.Path, FallbackValue='No Item Selected'}" TextWrapping="Wrap"/>
                         <TextBlock Text="{Binding SelectedFolderSummary.DicomFilesCount, StringFormat='{}{0} MB'}" TextWrapping="Wrap"/>

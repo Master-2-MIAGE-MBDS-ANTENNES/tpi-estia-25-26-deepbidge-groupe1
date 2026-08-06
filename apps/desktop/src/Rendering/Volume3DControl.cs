@@ -8,11 +8,8 @@ using DeepBridge.DicomCore.Volume;
 
 namespace DeepBridge.Desktop.Rendering;
 
-// Rendu OpenGL du nuage de points 3D construit par VolumePointCloudBuilder (dicom-core).
-// Remplace l'ancien RenderDicomForm.cs (WinForms + OpenTK.GLControl, cf. tag git
-// legacy-pre-refactor) : meme principe visuel (nuage de points colore par intensite),
-// porte sur OpenGlControlBase (Avalonia.OpenGL, deja inclus dans le paquet Avalonia de
-// base -- aucune dependance supplementaire) avec une camera orbitale a la souris.
+// OpenGL rendering of the point cloud built by VolumePointCloudBuilder.
+// Uses Avalonia.OpenGL, already in the base Avalonia package: no extra dependency.
 public class Volume3DControl : OpenGlControlBase
 {
     private const int GlPoints = 0;
@@ -90,14 +87,14 @@ public class Volume3DControl : OpenGlControlBase
         var vertexError = gl.CompileShaderAndGetError(vertexShader, vertexShaderSource);
         if (vertexError is not null)
         {
-            throw new InvalidOperationException($"Erreur de compilation du vertex shader 3D : {vertexError}");
+            throw new InvalidOperationException($"3D vertex shader compilation failed: {vertexError}");
         }
 
         int fragmentShader = gl.CreateShader(GlConsts.GL_FRAGMENT_SHADER);
         var fragmentError = gl.CompileShaderAndGetError(fragmentShader, fragmentShaderSource);
         if (fragmentError is not null)
         {
-            throw new InvalidOperationException($"Erreur de compilation du fragment shader 3D : {fragmentError}");
+            throw new InvalidOperationException($"3D fragment shader compilation failed: {fragmentError}");
         }
 
         _program = gl.CreateProgram();
@@ -108,7 +105,7 @@ public class Volume3DControl : OpenGlControlBase
         var linkError = gl.LinkProgramAndGetError(_program);
         if (linkError is not null)
         {
-            throw new InvalidOperationException($"Erreur d'edition de liens du shader 3D : {linkError}");
+            throw new InvalidOperationException($"3D shader link failed: {linkError}");
         }
 
         _modelLocation = gl.GetUniformLocationString(_program, "uModel");
@@ -204,9 +201,8 @@ public class Volume3DControl : OpenGlControlBase
         }
     }
 
-    // System.Numerics.Matrix4x4 est stocke ligne-major (convention v*M) ; GLSL attend une
-    // matrice colonne-major (convention M*v). transpose=true delegue la conversion a GL
-    // plutot que de la faire a la main a chaque frame.
+    // Matrix4x4 is row-major, GLSL expects column-major.
+    // transpose=true lets GL convert instead of doing it per frame.
     private static unsafe void SetUniformMatrix(GlInterface gl, int location, Matrix4x4 matrix)
     {
         float* values = stackalloc float[16];

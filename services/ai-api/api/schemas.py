@@ -1,6 +1,3 @@
-"""Modeles Pydantic des requetes/reponses. Doit rester synchronise avec
-packages/contracts/openapi.yaml (source de verite du contrat, cf. README.md)."""
-
 from typing import Literal
 
 from pydantic import BaseModel, Field

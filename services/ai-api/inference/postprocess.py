@@ -1,5 +1,3 @@
-"""Masque de segmentation -> contours -> aires, et encodage du masque en PNG base64."""
-
 import base64
 from typing import Any
 
@@ -9,7 +7,7 @@ from numpy.typing import NDArray
 
 
 def extract_carotid_areas(mask: NDArray[Any]) -> tuple[float, float]:
-    """Extrait les aires (en pixels^2) des deux plus grands contours, tries gauche->droite."""
+    """Areas (px^2) of the two largest contours, sorted left to right."""
     _, thresh = cv2.threshold((mask * 255).astype(np.uint8), 127, 255, cv2.THRESH_BINARY)
     contours, _ = cv2.findContours(thresh, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
 

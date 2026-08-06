@@ -8,9 +8,8 @@ public class NeckDetectionServiceTests
     private const int WindowWidth = 400;
     private const int WindowCenter = 40;
 
-    // hounsfield = raw - 1024 (convention CT standard). "Air" tombe sous la fenetre (intensite 0,
-    // "vide"). "Tissu" tombe au-dessus (intensite 255, "plein"). Cf. DicomWindowRendererTests pour
-    // le detail du calcul de fenetrage.
+    // hounsfield = raw - 1024. Air falls below the window (0, "empty"),
+    // tissue above it (255, "full"). See DicomWindowRendererTests for the math.
     private const ushort AirRawValue = 0;
     private const ushort TissueRawValue = 1300;
 
@@ -40,7 +39,7 @@ public class NeckDetectionServiceTests
     [Fact]
     public async Task DetectNeckAsync_FindsAirPocket_BetweenTissueSlices()
     {
-        // 10 coupes : tissu (0-2), air/cou (3-6), tissu (7-9).
+        // 10 slices: tissue (0-2), air/neck (3-6), tissue (7-9).
         bool[] isAirBySlice = [false, false, false, true, true, true, true, false, false, false];
         var dicoms = isAirBySlice.Select(isAir => CreateSlice(isAir)).ToArray();
 
@@ -75,8 +74,8 @@ public class NeckDetectionServiceTests
             () => NeckDetectionService.DetectNeckAsync(dicoms, WindowWidth, WindowCenter, cancellationToken: cts.Token));
     }
 
-    // Progress<T> poste ses rapports via le SynchronizationContext capture, de facon asynchrone :
-    // non fiable en test. Ce double invoque Report(...) de facon synchrone et deterministe.
+    // Progress<T> posts asynchronously via the captured SynchronizationContext,
+    // which is unreliable in tests. This double reports synchronously.
     private sealed class SynchronousProgress<T> : IProgress<T>
     {
         public List<T> Reports { get; } = [];

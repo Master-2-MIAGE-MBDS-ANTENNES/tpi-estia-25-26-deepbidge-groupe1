@@ -30,9 +30,9 @@ htmlcov/
 .mypy_cache/
 .ruff_cache/
 
-# Backups manuels
+# Manual backups
 *.bak
 *.bak.*
 
-# Le dataset
+# Dataset
 data/*

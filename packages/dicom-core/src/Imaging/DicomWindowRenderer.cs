@@ -2,8 +2,7 @@ using DeepBridge.DicomCore.Models;
 
 namespace DeepBridge.DicomCore.Imaging;
 
-// Applique le fenetrage (window width/center) sur les pixels bruts d'une coupe DICOM
-// pour produire une image en niveaux de gris (0-255).
+// Applies windowing (width/center) to raw DICOM pixels, producing 8-bit grayscale.
 public class DicomWindowRenderer
 {
     public static byte[] ConvertToGrayscaleBytes(DicomMetadata metadata, int windowWidth = -1, int windowCenter = -1)

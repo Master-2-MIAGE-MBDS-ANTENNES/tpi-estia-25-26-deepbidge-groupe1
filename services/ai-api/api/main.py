@@ -1,5 +1,3 @@
-"""Assemblage de l'application FastAPI : middlewares, gestion d'erreurs, cycle de vie du modele."""
-
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -35,7 +33,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         if not app.state.model.is_loaded:
             logger.error(
-                "Le modele %s n'a pas pu etre charge : /api/v1/detect-stenosis repondra 500.",
+                "Model %s failed to load: /api/v1/detect-stenosis will return 500.",
                 settings.model_path,
             )
         yield
@@ -50,10 +48,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             allow_headers=["*"],
         )
     else:
-        logger.warning(
-            "AI_API_ALLOWED_ORIGINS non defini : CORS desactive, aucune origine navigateur ne pourra "
-            "appeler l'API."
-        )
+        logger.warning("AI_API_ALLOWED_ORIGINS unset: CORS disabled, no browser origin can call the API.")
 
     @app.middleware("http")
     async def limit_request_size(

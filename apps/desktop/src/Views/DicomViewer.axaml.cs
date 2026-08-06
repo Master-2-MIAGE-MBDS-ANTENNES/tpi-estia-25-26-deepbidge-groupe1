@@ -9,7 +9,7 @@ namespace DeepBridge.Desktop.Views;
 
 public partial class DicomViewer : Window
 {
-    // Constructeur sans parametre requis par le chargeur XAML d'Avalonia (previewer/hot reload).
+    // Parameterless constructor required by the Avalonia XAML loader.
     public DicomViewer()
     {
         InitializeComponent();
@@ -105,9 +105,7 @@ public partial class DicomViewer : Window
             return;
         }
 
-        // Utilise le cadrage courant (par defaut la serie entiere, ou la plage cervicale
-        // si "Localiser le cou" a deja ete lance) : evite d'envoyer des coupes hors sujet
-        // (cf. DEEPBRIDGE_ARCHITECTURE_V2.md, D1) au nuage de points.
+        // Use the current slice range, narrowed to the neck if it was located.
         int minSlice = Math.Max(0, ctx.MinSlice - 1);
         int maxSlice = Math.Min(ctx.Dicoms.Length - 1, ctx.MaxSlice - 1);
 

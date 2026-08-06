@@ -1,6 +1,3 @@
-"""Point d'entree du service. Lancement local : poetry run python main.py
-(ou poetry run uvicorn api.main:create_app --factory pour le rechargement a chaud)."""
-
 import uvicorn
 
 from api.main import create_app
