@@ -36,3 +36,7 @@ htmlcov/
 
 # Dataset
 data/*
+
+# Claude Code (local, machine-specific)
+.claude/settings.local.json
+.vscode/settings.json

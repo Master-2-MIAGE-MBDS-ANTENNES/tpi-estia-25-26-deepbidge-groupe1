@@ -20,45 +20,68 @@ public class NeckDetectionService
 
         settings ??= NeckDetectionSettings.Default;
 
-        int totalSlices = dicoms.Length;
-        int centerSlice = totalSlices / 2;
-        // Negative fraction would leave the ratio map empty, hence the floor at 0.
-        int searchRange = Math.Max(0, (int)(totalSlices * settings.SearchRangeFraction));
-        int startSlice = Math.Max(0, centerSlice - searchRange);
-        int endSlice = Math.Min(totalSlices - 1, centerSlice + searchRange);
+        var (centerSlice, startSlice, endSlice) = SearchWindow(dicoms.Length, settings.SearchRangeFraction);
 
         var sliceEmptyRatios = new Dictionary<int, double>();
-        int bestSlice = centerSlice;
-        double maxEmptyRatio = 0;
 
         for (int i = startSlice; i <= endSlice; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
             var sliceData = DicomWindowRenderer.ConvertToGrayscaleBytes(dicoms[i], windowWidthValue, windowCenterValue);
-
-            double emptyRatio = CalculateEmptyRatio(sliceData, settings.AirIntensityThreshold);
-            sliceEmptyRatios[i] = emptyRatio;
-
-            if (emptyRatio > maxEmptyRatio)
-            {
-                maxEmptyRatio = emptyRatio;
-                bestSlice = i;
-            }
+            sliceEmptyRatios[i] = CalculateEmptyRatio(sliceData, settings.AirIntensityThreshold);
 
             progress?.Report((i - startSlice, endSlice - startSlice));
             await Task.Yield();
         }
 
-        double threshold = maxEmptyRatio * settings.BoundaryRatioOfPeak;
+        return SelectNeckRange(sliceEmptyRatios, centerSlice, settings.BoundaryRatioOfPeak, settings.MarginSlices);
+    }
+
+    // Slices searched around the middle of the series. Public so calibration searches the
+    // same window as the viewer instead of a copy of this arithmetic.
+    // A negative fraction would leave the ratio map empty, hence the floor at 0.
+    public static (int Center, int Start, int End) SearchWindow(int totalSlices, double searchRangeFraction)
+    {
+        int center = totalSlices / 2;
+        int range = Math.Max(0, (int)(totalSlices * searchRangeFraction));
+        return (center, Math.Max(0, center - range), Math.Min(totalSlices - 1, center + range));
+    }
+
+    // Split from DetectNeckAsync so calibration can replay a cached ratio curve through
+    // the real selection logic, instead of re-reading the whole series per parameter set.
+    // Keys must be contiguous. fallbackSlice is kept when every ratio is zero.
+    public static NeckDetectionResult SelectNeckRange(
+        Dictionary<int, double> sliceEmptyRatios,
+        int fallbackSlice,
+        double boundaryRatioOfPeak,
+        int marginSlices = 0)
+    {
+        int startSlice = sliceEmptyRatios.Keys.Min();
+        int endSlice = sliceEmptyRatios.Keys.Max();
+
+        int bestSlice = fallbackSlice;
+        double maxEmptyRatio = 0;
+
+        for (int i = startSlice; i <= endSlice; i++)
+        {
+            if (sliceEmptyRatios[i] > maxEmptyRatio)
+            {
+                maxEmptyRatio = sliceEmptyRatios[i];
+                bestSlice = i;
+            }
+        }
+
+        double threshold = maxEmptyRatio * boundaryRatioOfPeak;
         int neckTop = FindBoundary(sliceEmptyRatios, bestSlice, startSlice, -1, threshold);
         int neckBottom = FindBoundary(sliceEmptyRatios, bestSlice, endSlice, +1, threshold);
+        marginSlices = Math.Max(0, marginSlices);
 
         return new NeckDetectionResult
         {
-            NeckTop = neckTop,
+            NeckTop = Math.Max(startSlice, neckTop - marginSlices),
             BestSlice = bestSlice,
-            NeckBottom = neckBottom,
+            NeckBottom = Math.Min(endSlice, neckBottom + marginSlices),
             SliceRatios = sliceEmptyRatios
         };
     }

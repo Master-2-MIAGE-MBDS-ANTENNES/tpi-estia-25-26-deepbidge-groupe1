@@ -1,0 +1,46 @@
+# Carotid bifurcation slice, read off the coronal reconstruction at the
+# mandibular angle (C3-C4). Sample: 42 series used to choose the thresholds.
+# studyKey = first 12 hex chars of sha256(study folder name), see tools/neck-validation.cs.
+studyKey;bifurcationSlice
+2afa22d8f940;689
+5e6613e78cd2;794
+da4d9b0448ea;478
+0546b7454617;335
+fd9d4bf7d1fd;652
+d08d4ca79552;211
+3606d4bb4b7a;544
+cfdf1f763c87;525
+7366617b0667;614
+20abf2ac6edf;635
+d65ee0a8cbca;668
+e8df8d9e3e9d;579
+b0e19c9f2587;689
+1ae5213e61ca;556
+501c3c8c82ca;664
+327cdef4ce7d;497
+386217e1ee8c;296
+38eb0159a2e7;270
+1689ee2cbe04;543
+b6b6696ac62a;534
+d95b2acd8981;583
+752f26071cdb;520
+20351b28efe8;627
+373a3b84f504;480
+44480d6e605c;268
+1eb5b5e7b4fb;588
+ba58c3bac3c9;266
+c558ce3b0b59;285
+570aa7d23d52;465
+ddcbfa4cfd2d;551
+075318538b63;577
+102e85c92309;289
+e6b66d558e25;542
+0376e78b9587;629
+f6e1bed56e77;631
+4aceda741485;291
+f9f9b3e3953d;248
+681b74d1e799;253
+729220a2c320;574
+87064c67e45a;573
+823f65c40709;594
+1975412d4083;220

@@ -49,11 +49,42 @@ public class NeckDetectionServiceTests
         bool[] isAirBySlice = [false, false, false, true, true, true, true, false, false, false];
         var dicoms = isAirBySlice.Select(isAir => CreateSlice(isAir)).ToArray();
 
-        var result = await NeckDetectionService.DetectNeckAsync(dicoms, WindowWidth, WindowCenter);
+        // Margin off: this test pins where the ratio curve puts the boundary, which the
+        // calibrated margin would otherwise widen to the whole searched window.
+        var settings = new NeckDetectionSettings { MarginSlices = 0 };
+
+        var result = await NeckDetectionService.DetectNeckAsync(dicoms, WindowWidth, WindowCenter, settings);
 
         Assert.Equal(3, result.BestSlice);
         Assert.Equal(3, result.NeckTop);
         Assert.Equal(6, result.NeckBottom);
+    }
+
+    [Fact]
+    public async Task DetectNeckAsync_MarginSlices_WidensTheRange_WithoutLeavingTheSearchedWindow()
+    {
+        bool[] isAirBySlice = [false, false, false, true, true, true, true, false, false, false];
+        var dicoms = isAirBySlice.Select(isAir => CreateSlice(isAir)).ToArray();
+        var settings = new NeckDetectionSettings { SearchRangeFraction = 0.35, MarginSlices = 100 };
+
+        var result = await NeckDetectionService.DetectNeckAsync(dicoms, WindowWidth, WindowCenter, settings);
+
+        // Searched window is [2, 8]; a 100-slice margin cannot reach past it.
+        Assert.Equal(2, result.NeckTop);
+        Assert.Equal(8, result.NeckBottom);
+    }
+
+    // Canary: these numbers are a measurement, not a preference. Changing one means
+    // re-running tools/neck-validation.cs and updating HISTORY.md.
+    [Fact]
+    public void Defaults_MatchTheCalibrationRecordedInHistory()
+    {
+        var settings = NeckDetectionSettings.Default;
+
+        Assert.Equal(0.25, settings.SearchRangeFraction);
+        Assert.Equal(0.90, settings.BoundaryRatioOfPeak);
+        Assert.Equal(40, settings.AirIntensityThreshold);
+        Assert.Equal(60, settings.MarginSlices);
     }
 
     [Fact]
