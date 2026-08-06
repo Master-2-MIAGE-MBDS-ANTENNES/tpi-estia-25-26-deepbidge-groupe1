@@ -11,6 +11,47 @@ L'état d'origine du dépôt, avant la refonte, reste accessible via le tag Git
 
 ---
 
+## 2026-08-07 — `DicomMetadata` : PixelSpacing complet, âge et date de naissance (issue #1)
+
+### Le problème
+
+`PixelSpacing` (0028,0030) porte **deux** décimales — espacement entre lignes et entre
+colonnes. Le mapper n'en gardait que la première (`Split('\\')[0]`) : correct tant que les
+pixels sont carrés, faux dès qu'ils ne le sont pas, et invérifiable puisque l'information
+était perdue au parsing. `PatientAge` (0010,1010) et `PatientBirthDate` (0010,0030)
+n'étaient pas lus du tout. O2 (pixels → mm) et O3 (l'âge module la recommandation) en
+dépendent.
+
+### Décision
+
+**Absent ⇒ `null`, jamais une valeur inventée.** `PixelSpacingRow` / `PixelSpacingColumn`
+et `PatientAgeYears` sont nullables. Une paire incomplète ou non positive est traitée comme
+absente : mieux vaut pas de spacing du tout qu'un demi-spacing qu'un appelant croira
+complet. Cohérent avec la règle du contrat HTTP (« un calcul impossible produit une erreur
+explicite, jamais `0.0` en silence »).
+
+**L'âge vient du tag s'il existe, sinon du calcul.** `PatientAge` est souvent vide dans les
+exports anonymisés ; on retombe sur `PatientBirthDate` + `StudyDate` (d'où l'ajout de
+`StudyDate`). Si aucune des deux informations n'est là, `null`.
+
+**Le seul consommateur actuel, `VolumePointCloudBuilder`, garde un repli à 1 mm** — sa
+sortie est normalisée, la géométrie relative suffit pour un aperçu. Le repli est marqué
+`ponytail:` dans le code : il ne doit pas être recopié dans le calcul O2, qui devra refuser
+`null`.
+
+### Vérifié
+
+`DicomMetadataMapperTests` (9 cas) construit des `DICOMObject` en mémoire : tags présents,
+tags absents, paire `PixelSpacing` incomplète, `AgeString` en années/mois/jours, âge dérivé
+avec anniversaire non atteint. `dotnet test DeepBridge.slnx` : 42 tests verts, aucune
+régression sur les champs déjà lus.
+
+**Non vérifié :** aucun fichier DICOM réel du CHU n'a été relu avec ce mapper (pas de
+dataset sur la machine de dev). Le format des tags est couvert par des objets synthétiques,
+pas par les exports du scanner.
+
+---
+
 ## 2026-08-07 — .NET 8 → .NET 10 et mise à jour des dépendances
 
 ### Pourquoi c'était obsolète
