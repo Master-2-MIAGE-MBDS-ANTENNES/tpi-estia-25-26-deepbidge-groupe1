@@ -2,13 +2,14 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
+from domain.recommendation import Recommendation
 from domain.stenosis import METHOD, SideMeasurement
 
 
 class HealthResponse(BaseModel):
     status: str
     model_loaded: bool
-    version: str = "2.0.0"
+    version: str = "2.1.0"
 
 
 class DetectStenosisRequest(BaseModel):
@@ -23,6 +24,19 @@ class DetectStenosisRequest(BaseModel):
             )
         )
     )
+    symptomatic: bool | None = Field(
+        default=None,
+        description=(
+            "Evenement neurologique homolateral recent. Absent : aucune regle "
+            "symptomatique ne s'applique, la recommandation sera 'avis specialise requis'."
+        ),
+    )
+    patient_age_years: int | None = Field(
+        default=None, ge=0, le=130, description="Age du patient (PatientAge 0010,1010), en annees."
+    )
+    patient_sex: Literal["M", "F", "O"] | None = Field(
+        default=None, description="Sexe du patient (PatientSex 0010,0040)."
+    )
 
 
 class DetectStenosisResponse(BaseModel):
@@ -33,6 +47,12 @@ class DetectStenosisResponse(BaseModel):
     )
     right: SideMeasurement | None = Field(
         default=None, description="null si non mesurable ; le motif est dans warnings."
+    )
+    recommendation_left: Recommendation | None = Field(
+        default=None, description="Conduite a tenir pour la carotide gauche, null si non mesuree."
+    )
+    recommendation_right: Recommendation | None = Field(
+        default=None, description="Conduite a tenir pour la carotide droite, null si non mesuree."
     )
     processed_images: int
     areas_left_px2: list[float]

@@ -1,5 +1,6 @@
 from fastapi import APIRouter, HTTPException, Request
 
+from domain.recommendation import Recommendation, RuleTable, recommend
 from domain.stenosis import SideMeasurement, StenosisMeasurementError, measure_stenosis
 from inference.postprocess import encode_mask_png_base64, extract_carotid_areas
 from inference.preprocess import decode_base64_image, preprocess_image
@@ -27,6 +28,21 @@ def _measure_side(
     except StenosisMeasurementError as error:
         warnings.append(f"Carotide {side} non mesurable ({error.code}) : {error.message}")
         return None
+
+
+def _recommend_side(
+    rules: RuleTable, measurement: SideMeasurement | None, payload: DetectStenosisRequest
+) -> Recommendation | None:
+    """NASCET only: the table's thresholds are NASCET thresholds, ECST is always higher."""
+    if measurement is None:
+        return None
+    return recommend(
+        rules,
+        measurement.nascet_percent,
+        symptomatic=payload.symptomatic,
+        age_years=payload.patient_age_years,
+        sex=payload.patient_sex,
+    )
 
 
 @router.post("/detect-stenosis", response_model=DetectStenosisResponse)
@@ -79,9 +95,12 @@ def detect_stenosis(payload: DetectStenosisRequest, request: Request) -> DetectS
             },
         )
 
+    rules = request.app.state.rules
     return DetectStenosisResponse(
         left=left,
         right=right,
+        recommendation_left=_recommend_side(rules, left, payload),
+        recommendation_right=_recommend_side(rules, right, payload),
         processed_images=len(images),
         areas_left_px2=areas_left,
         areas_right_px2=areas_right,

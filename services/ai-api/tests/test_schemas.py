@@ -30,7 +30,7 @@ class TestResponseSchemas:
     def test_health_response_default_version(self) -> None:
         response = HealthResponse(status="healthy", model_loaded=True)
 
-        assert response.version == "2.0.0"
+        assert response.version == "2.1.0"
 
     def test_error_response_carries_code_and_message(self) -> None:
         response = ErrorResponse(error=ErrorDetail(code="NO_IMAGE_PROVIDED", message="boom"))
