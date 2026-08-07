@@ -2,18 +2,22 @@ openapi: 3.0.3
 
 info:
   title: DeepBridge AI API
-  version: 1.0.0
+  version: 2.0.0
   description: |
     Contrat de `services/ai-api` (segmentation U-Net des carotides). Source de vérité
     unique du transport HTTP entre `apps/desktop` et `services/ai-api` — voir
     `HISTORY.md` (décision D3) et `README.md` (règles de contrat).
 
-    **État V1 (2026-08-03) : contrat intermédiaire, pré-O2.** Le pourcentage retourné
-    est une heuristique en pixels (`1 - sqrt(aire / aire_max)`), pas NASCET ni ECST —
-    voir `stenosis_heuristic_percent` ci-dessous. Le calcul clinique en millimètres
-    (NASCET/ECST, Objectif O2, Phase 6) n'est pas implémenté. Quand il le sera,
-    `nascet_percent` / `ecst_percent` remplaceront ce champ : rupture de compatibilité
-    documentée dans `CHANGELOG.md`, pas une évolution silencieuse du même nom.
+    **État V2 (2026-08-07) : degrés de sténose NASCET et ECST, en millimètres.**
+    L'heuristique en pixels de la V1 (`1 - sqrt(aire / aire_max)`,
+    `pixel_area_ratio_v1`) est **abandonnée** — elle n'était ni NASCET ni ECST et
+    n'utilisait jamais `PixelSpacing`. `/api/v1/*` n'existe plus : rupture documentée
+    dans `CHANGELOG.md`.
+
+    `pixel_spacing_mm` est désormais **obligatoire en entrée** : sans échelle, aucune
+    mesure clinique n'est possible et il n'y a aucun repli silencieux sur les pixels.
+    Les deux ratios sont toujours rapportés côte à côte (pour une même lésion, ECST
+    donne systématiquement une valeur plus élevée que NASCET).
   license:
     name: Proprietary / academic use only
 
@@ -22,7 +26,7 @@ servers:
     description: Développement local (poetry run uvicorn api.main:create_app --factory --reload)
 
 paths:
-  /api/v1/health:
+  /api/v2/health:
     get:
       operationId: getHealth
       summary: Vivacité du service et état du modèle
@@ -34,14 +38,18 @@ paths:
               schema:
                 $ref: "#/components/schemas/HealthResponse"
 
-  /api/v1/detect-stenosis:
+  /api/v2/detect-stenosis:
     post:
       operationId: detectStenosis
-      summary: Segmente les carotides sur une série de coupes et calcule une heuristique de sténose
+      summary: Segmente les carotides et calcule les degrés de sténose NASCET et ECST
       description: |
         Reçoit des coupes déjà cadrées côté client (D1 — le crop cervical se fait en C#,
         jamais en Python : cet endpoint ne connaît aucun chemin serveur, uniquement des
-        images encodées).
+        images encodées), plus le `PixelSpacing` de la série.
+
+        Une carotide non mesurable (rien de segmenté, calibre de référence absent d'un
+        côté de la lésion) est retournée à `null`, avec le motif nommé dans `warnings` —
+        jamais `0.0`. Si aucune des deux carotides n'est mesurable : `422`.
       requestBody:
         required: true
         content:
@@ -50,13 +58,13 @@ paths:
               $ref: "#/components/schemas/DetectStenosisRequest"
       responses:
         "200":
-          description: Segmentation et heuristique calculées
+          description: Segmentation faite, au moins une carotide mesurée
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/DetectStenosisResponse"
         "400":
-          description: Requête invalide (aucune image, format non décodable)
+          description: Requête invalide (aucune image décodable)
           content:
             application/json:
               schema:
@@ -68,7 +76,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "422":
-          description: Corps de requête ne respectant pas le schéma
+          description: >-
+            Corps de requête hors schéma (`pixel_spacing_mm` absent ou non positif) ou
+            aucune carotide mesurable (`STENOSIS_NOT_MEASURABLE`).
           content:
             application/json:
               schema:
@@ -93,11 +103,11 @@ components:
           type: boolean
         version:
           type: string
-          example: "1.0.0"
+          example: "2.0.0"
 
     DetectStenosisRequest:
       type: object
-      required: [images]
+      required: [images, pixel_spacing_mm]
       properties:
         images:
           type: array
@@ -106,13 +116,75 @@ components:
           items:
             type: string
             format: byte
+        pixel_spacing_mm:
+          type: array
+          minItems: 2
+          maxItems: 2
+          description: >-
+            `PixelSpacing` DICOM (0028,0030), `[ligne, colonne]` en mm. Obligatoire, les
+            deux composantes. Absent ou non positif ⇒ `422`, jamais de repli sur les pixels.
+          items:
+            type: number
+            format: double
+            exclusiveMinimum: true
+            minimum: 0
+
+    SideMeasurement:
+      type: object
+      description: Degrés de sténose d'une carotide et diamètres dont ils sont issus.
+      required:
+        - nascet_percent
+        - ecst_percent
+        - d_stenosis_mm
+        - d_distal_mm
+        - d_bulb_mm
+        - stenosis_slice_index
+        - slices_measured
+        - confidence
+      properties:
+        nascet_percent:
+          type: number
+          format: double
+          description: >-
+            `(1 - D_sténose / D_distale) × 100` (NASCET, N Engl J Med 1991;325:445-453).
+            Borné à 0 : une valeur négative n'a pas de sens clinique.
+        ecst_percent:
+          type: number
+          format: double
+          description: >-
+            `(1 - D_sténose / D_bulbe) × 100` (ECST, Lancet 1998;351:1379-1387). Toujours
+            ≥ `nascet_percent`. À afficher à côté de NASCET, jamais à sa place.
+        d_stenosis_mm:
+          type: number
+          format: double
+          description: Diamètre minimal de la lumière résiduelle au niveau de la lésion, en mm.
+        d_distal_mm:
+          type: number
+          format: double
+          description: Calibre de la carotide interne distale (médiane du segment), en mm.
+        d_bulb_mm:
+          type: number
+          format: double
+          description: Calibre du bulbe carotidien (maximum du segment), en mm.
+        stenosis_slice_index:
+          type: integer
+          description: Indice, dans `images`, de la coupe portant la lumière minimale.
+        slices_measured:
+          type: integer
+          description: Nombre de coupes où une lumière a été segmentée pour cette carotide.
+        confidence:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+          description: >-
+            Part des coupes exploitées, amortie par la profondeur des deux segments de
+            référence. 1.0 = lumière segmentée partout et références complètes.
 
     DetectStenosisResponse:
       type: object
       required:
         - method
-        - stenosis_left_heuristic_percent
-        - stenosis_right_heuristic_percent
         - processed_images
         - areas_left_px2
         - areas_right_px2
@@ -122,30 +194,34 @@ components:
       properties:
         method:
           type: string
-          enum: [pixel_area_ratio_v1]
+          enum: [nascet_ecst_lumen_equivalent_diameter_v2]
           description: >-
-            Identifie explicitement la méthode de calcul. Ni NASCET ni ECST — voir O2
-            dans HISTORY.md. N'affichez jamais ce champ comme un
-            pourcentage clinique sans le nommer.
-        stenosis_left_heuristic_percent:
-          type: number
-          format: float
-        stenosis_right_heuristic_percent:
-          type: number
-          format: float
+            Identifie explicitement la méthode : diamètre équivalent de la lumière
+            segmentée, converti en mm via les deux composantes de `PixelSpacing`.
+            N'affichez jamais un pourcentage sans nommer sa méthode.
+        left:
+          nullable: true
+          description: Carotide gauche. `null` si non mesurable — motif dans `warnings`, jamais 0.0.
+          allOf:
+            - $ref: "#/components/schemas/SideMeasurement"
+        right:
+          nullable: true
+          description: Carotide droite. `null` si non mesurable — motif dans `warnings`, jamais 0.0.
+          allOf:
+            - $ref: "#/components/schemas/SideMeasurement"
         processed_images:
           type: integer
         areas_left_px2:
           type: array
           items:
             type: number
-            format: float
-          description: Aires en pixels carrés (pas en mm — PixelSpacing non utilisé par cette heuristique).
+            format: double
+          description: Aires brutes de la segmentation, en pixels carrés, une par coupe (diagnostic).
         areas_right_px2:
           type: array
           items:
             type: number
-            format: float
+            format: double
         masks:
           type: array
           description: Masques binaires de segmentation, un par coupe traitée, PNG encodé en base64.
@@ -156,7 +232,9 @@ components:
           type: array
           items:
             type: string
-          description: Dégradations non bloquantes (coupe ignorée, format inattendu).
+          description: >-
+            Dégradations non bloquantes : coupe ignorée, carotide non mesurable (avec son
+            code), confiance basse.
         disclaimer:
           type: string
           example: "Aide à la décision. Ne constitue pas un diagnostic."
@@ -171,7 +249,15 @@ components:
           properties:
             code:
               type: string
-              example: NO_IMAGE_PROVIDED
+              enum:
+                - VALIDATION_ERROR
+                - NO_IMAGE_PROVIDED
+                - STENOSIS_NOT_MEASURABLE
+                - REQUEST_TOO_LARGE
+                - MODEL_NOT_LOADED
+                - INTERNAL_ERROR
+                - HTTP_ERROR
+              example: STENOSIS_NOT_MEASURABLE
             message:
               type: string
-              example: "Aucune image valide trouvée."
+              example: "Aucune des deux carotides n'est mesurable sur cette serie."

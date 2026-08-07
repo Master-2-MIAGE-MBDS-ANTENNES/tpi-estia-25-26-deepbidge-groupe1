@@ -3,6 +3,32 @@
 Toute rupture de compatibilité de `openapi.yaml` est listée ici (règles de contrat dans
 `README.md` : « toute rupture ⇒ nouvelle version d'URL + entrée dans ce fichier »).
 
+## 2.0.0 — 2026-08-07 (Objectif O2)
+
+Rupture de compatibilité : `/api/v1/*` est **remplacé** par `/api/v2/*`, pas doublé.
+L'heuristique en pixels annoncée comme abandonnée ci-dessous l'est effectivement — la
+maintenir en parallèle aurait été maintenir un pourcentage sans fondement clinique.
+Aucun consommateur n'était câblé sur la V1 (`apps/desktop` n'appelait encore aucun
+endpoint), donc aucun client déployé ne casse.
+
+- **Retiré.** `stenosis_left_heuristic_percent`, `stenosis_right_heuristic_percent`,
+  `method: pixel_area_ratio_v1`, et le module `domain/stenosis_heuristic.py` avec eux.
+- **Ajouté.** `left` / `right` : `nascet_percent` **et** `ecst_percent` en regard, plus
+  les diamètres dont ils sont issus (`d_stenosis_mm`, `d_distal_mm`, `d_bulb_mm`),
+  `stenosis_slice_index`, `slices_measured`, `confidence`.
+  `method: nascet_ecst_lumen_equivalent_diameter_v2`.
+- **Ajouté, obligatoire en entrée.** `pixel_spacing_mm` (`[ligne, colonne]`, les deux
+  composantes). Absent, incomplet ou non positif ⇒ `422`. Aucun repli sur les pixels.
+- **Erreur, jamais `0.0`.** Une carotide non mesurable (rien de segmenté, calibre de
+  référence manquant d'un côté de la lésion) est `null` avec son code dans `warnings`.
+  Les deux non mesurables ⇒ `422 STENOSIS_NOT_MEASURABLE`.
+- `areas_{left,right}_px2` conservées, toujours en pixels carrés : ce sont les aires
+  brutes de la segmentation, gardées pour le diagnostic, aucune mesure clinique n'en
+  dépend.
+- `GET /api/v2/health` renvoie `version: "2.0.0"`.
+
+Client C# régénéré depuis ce contrat (`nswag run packages/contracts/nswag.json`).
+
 ## 1.0.0 — 2026-08-03 (Phase 4)
 
 Premier contrat versionné. Remplace l'API Flask non contractualisée

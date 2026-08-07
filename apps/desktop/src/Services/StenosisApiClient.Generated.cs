@@ -40,14 +40,18 @@ namespace DeepBridge.Desktop.Services.Generated
 
         /// <param name="cancellationToken">A cancellation token that can be used by other objects or threads to receive notice of cancellation.</param>
         /// <summary>
-        /// Segmente les carotides sur une série de coupes et calcule une heuristique de sténose
+        /// Segmente les carotides et calcule les degrés de sténose NASCET et ECST
         /// </summary>
         /// <remarks>
         /// Reçoit des coupes déjà cadrées côté client (D1 — le crop cervical se fait en C#,
         /// <br/>jamais en Python : cet endpoint ne connaît aucun chemin serveur, uniquement des
-        /// <br/>images encodées).
+        /// <br/>images encodées), plus le `PixelSpacing` de la série.
+        /// <br/>
+        /// <br/>Une carotide non mesurable (rien de segmenté, calibre de référence absent d'un
+        /// <br/>côté de la lésion) est retournée à `null`, avec le motif nommé dans `warnings` —
+        /// <br/>jamais `0.0`. Si aucune des deux carotides n'est mesurable : `422`.
         /// </remarks>
-        /// <returns>Segmentation et heuristique calculées</returns>
+        /// <returns>Segmentation faite, au moins une carotide mesurée</returns>
         /// <exception cref="StenosisApiException">A server side error occurred.</exception>
         System.Threading.Tasks.Task<DetectStenosisResponse> DetectStenosisAsync(DetectStenosisRequest body, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken));
 
@@ -120,8 +124,8 @@ namespace DeepBridge.Desktop.Services.Generated
 
                     var urlBuilder_ = new System.Text.StringBuilder();
                     if (!string.IsNullOrEmpty(_baseUrl)) urlBuilder_.Append(_baseUrl);
-                    // Operation Path: "api/v1/health"
-                    urlBuilder_.Append("api/v1/health");
+                    // Operation Path: "api/v2/health"
+                    urlBuilder_.Append("api/v2/health");
 
                     PrepareRequest(client_, request_, urlBuilder_);
 
@@ -177,14 +181,18 @@ namespace DeepBridge.Desktop.Services.Generated
 
         /// <param name="cancellationToken">A cancellation token that can be used by other objects or threads to receive notice of cancellation.</param>
         /// <summary>
-        /// Segmente les carotides sur une série de coupes et calcule une heuristique de sténose
+        /// Segmente les carotides et calcule les degrés de sténose NASCET et ECST
         /// </summary>
         /// <remarks>
         /// Reçoit des coupes déjà cadrées côté client (D1 — le crop cervical se fait en C#,
         /// <br/>jamais en Python : cet endpoint ne connaît aucun chemin serveur, uniquement des
-        /// <br/>images encodées).
+        /// <br/>images encodées), plus le `PixelSpacing` de la série.
+        /// <br/>
+        /// <br/>Une carotide non mesurable (rien de segmenté, calibre de référence absent d'un
+        /// <br/>côté de la lésion) est retournée à `null`, avec le motif nommé dans `warnings` —
+        /// <br/>jamais `0.0`. Si aucune des deux carotides n'est mesurable : `422`.
         /// </remarks>
-        /// <returns>Segmentation et heuristique calculées</returns>
+        /// <returns>Segmentation faite, au moins une carotide mesurée</returns>
         /// <exception cref="StenosisApiException">A server side error occurred.</exception>
         public virtual async System.Threading.Tasks.Task<DetectStenosisResponse> DetectStenosisAsync(DetectStenosisRequest body, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
         {
@@ -206,8 +214,8 @@ namespace DeepBridge.Desktop.Services.Generated
 
                     var urlBuilder_ = new System.Text.StringBuilder();
                     if (!string.IsNullOrEmpty(_baseUrl)) urlBuilder_.Append(_baseUrl);
-                    // Operation Path: "api/v1/detect-stenosis"
-                    urlBuilder_.Append("api/v1/detect-stenosis");
+                    // Operation Path: "api/v2/detect-stenosis"
+                    urlBuilder_.Append("api/v2/detect-stenosis");
 
                     PrepareRequest(client_, request_, urlBuilder_);
 
@@ -249,7 +257,7 @@ namespace DeepBridge.Desktop.Services.Generated
                             {
                                 throw new StenosisApiException("Response was null which was not expected.", status_, objectResponse_.Text, headers_, null);
                             }
-                            throw new StenosisApiException<ErrorResponse>("Requ\u00eate invalide (aucune image, format non d\u00e9codable)", status_, objectResponse_.Text, headers_, objectResponse_.Object, null);
+                            throw new StenosisApiException<ErrorResponse>("Requ\u00eate invalide (aucune image d\u00e9codable)", status_, objectResponse_.Text, headers_, objectResponse_.Object, null);
                         }
                         else
                         if (status_ == 413)
@@ -269,7 +277,7 @@ namespace DeepBridge.Desktop.Services.Generated
                             {
                                 throw new StenosisApiException("Response was null which was not expected.", status_, objectResponse_.Text, headers_, null);
                             }
-                            throw new StenosisApiException<ErrorResponse>("Corps de requ\u00eate ne respectant pas le sch\u00e9ma", status_, objectResponse_.Text, headers_, objectResponse_.Object, null);
+                            throw new StenosisApiException<ErrorResponse>("Corps de requ\u00eate hors sch\u00e9ma (`pixel_spacing_mm` absent ou non positif) ou aucune carotide mesurable (`STENOSIS_NOT_MEASURABLE`).", status_, objectResponse_.Text, headers_, objectResponse_.Object, null);
                         }
                         else
                         if (status_ == 500)
@@ -390,7 +398,7 @@ namespace DeepBridge.Desktop.Services.Generated
                     var field_ = System.Reflection.IntrospectionExtensions.GetTypeInfo(value.GetType()).GetDeclaredField(name);
                     if (field_ != null)
                     {
-                        var attribute = System.Reflection.CustomAttributeExtensions.GetCustomAttribute(field_, typeof(System.Runtime.Serialization.EnumMemberAttribute))
+                        var attribute = System.Reflection.CustomAttributeExtensions.GetCustomAttribute(field_, typeof(System.Runtime.Serialization.EnumMemberAttribute)) 
                             as System.Runtime.Serialization.EnumMemberAttribute;
                         if (attribute != null)
                         {
@@ -402,7 +410,7 @@ namespace DeepBridge.Desktop.Services.Generated
                     return converted == null ? string.Empty : converted;
                 }
             }
-            else if (value is bool)
+            else if (value is bool) 
             {
                 return System.Convert.ToString((bool)value, cultureInfo).ToLowerInvariant();
             }
@@ -468,6 +476,82 @@ namespace DeepBridge.Desktop.Services.Generated
         [System.ComponentModel.DataAnnotations.MinLength(1)]
         public System.Collections.Generic.ICollection<byte[]> Images { get; set; } = new System.Collections.ObjectModel.Collection<byte[]>();
 
+        /// <summary>
+        /// `PixelSpacing` DICOM (0028,0030), `[ligne, colonne]` en mm. Obligatoire, les deux composantes. Absent ou non positif ⇒ `422`, jamais de repli sur les pixels.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("pixel_spacing_mm")]
+        [System.ComponentModel.DataAnnotations.Required]
+        [System.ComponentModel.DataAnnotations.MinLength(2)]
+        [System.ComponentModel.DataAnnotations.MaxLength(2)]
+        public System.Collections.Generic.ICollection<double> Pixel_spacing_mm { get; set; } = new System.Collections.ObjectModel.Collection<double>();
+
+        private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
+
+        [System.Text.Json.Serialization.JsonExtensionData]
+        public System.Collections.Generic.IDictionary<string, object> AdditionalProperties
+        {
+            get { return _additionalProperties ?? (_additionalProperties = new System.Collections.Generic.Dictionary<string, object>()); }
+            set { _additionalProperties = value; }
+        }
+
+    }
+
+    /// <summary>
+    /// Degrés de sténose d'une carotide et diamètres dont ils sont issus.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.7.1.0 (NJsonSchema v11.6.1.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class SideMeasurement
+    {
+
+        /// <summary>
+        /// `(1 - D_sténose / D_distale) × 100` (NASCET, N Engl J Med 1991;325:445-453). Borné à 0 : une valeur négative n'a pas de sens clinique.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("nascet_percent")]
+        public double Nascet_percent { get; set; } = default!;
+
+        /// <summary>
+        /// `(1 - D_sténose / D_bulbe) × 100` (ECST, Lancet 1998;351:1379-1387). Toujours ≥ `nascet_percent`. À afficher à côté de NASCET, jamais à sa place.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("ecst_percent")]
+        public double Ecst_percent { get; set; } = default!;
+
+        /// <summary>
+        /// Diamètre minimal de la lumière résiduelle au niveau de la lésion, en mm.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("d_stenosis_mm")]
+        public double D_stenosis_mm { get; set; } = default!;
+
+        /// <summary>
+        /// Calibre de la carotide interne distale (médiane du segment), en mm.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("d_distal_mm")]
+        public double D_distal_mm { get; set; } = default!;
+
+        /// <summary>
+        /// Calibre du bulbe carotidien (maximum du segment), en mm.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("d_bulb_mm")]
+        public double D_bulb_mm { get; set; } = default!;
+
+        /// <summary>
+        /// Indice, dans `images`, de la coupe portant la lumière minimale.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("stenosis_slice_index")]
+        public int Stenosis_slice_index { get; set; } = default!;
+
+        /// <summary>
+        /// Nombre de coupes où une lumière a été segmentée pour cette carotide.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("slices_measured")]
+        public int Slices_measured { get; set; } = default!;
+
+        /// <summary>
+        /// Part des coupes exploitées, amortie par la profondeur des deux segments de référence. 1.0 = lumière segmentée partout et références complètes.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("confidence")]
+        [System.ComponentModel.DataAnnotations.Range(0D, 1D)]
+        public double Confidence { get; set; } = default!;
+
         private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
 
         [System.Text.Json.Serialization.JsonExtensionData]
@@ -484,32 +568,38 @@ namespace DeepBridge.Desktop.Services.Generated
     {
 
         /// <summary>
-        /// Identifie explicitement la méthode de calcul. Ni NASCET ni ECST — voir O2 dans HISTORY.md. N'affichez jamais ce champ comme un pourcentage clinique sans le nommer.
+        /// Identifie explicitement la méthode : diamètre équivalent de la lumière segmentée, converti en mm via les deux composantes de `PixelSpacing`. N'affichez jamais un pourcentage sans nommer sa méthode.
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("method")]
         [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
         [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<DetectStenosisResponseMethod>))]
         public DetectStenosisResponseMethod Method { get; set; } = default!;
 
-        [System.Text.Json.Serialization.JsonPropertyName("stenosis_left_heuristic_percent")]
-        public float Stenosis_left_heuristic_percent { get; set; } = default!;
+        /// <summary>
+        /// Carotide gauche. `null` si non mesurable — motif dans `warnings`, jamais 0.0.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("left")]
+        public SideMeasurement? Left { get; set; } = default!;
 
-        [System.Text.Json.Serialization.JsonPropertyName("stenosis_right_heuristic_percent")]
-        public float Stenosis_right_heuristic_percent { get; set; } = default!;
+        /// <summary>
+        /// Carotide droite. `null` si non mesurable — motif dans `warnings`, jamais 0.0.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("right")]
+        public SideMeasurement? Right { get; set; } = default!;
 
         [System.Text.Json.Serialization.JsonPropertyName("processed_images")]
         public int Processed_images { get; set; } = default!;
 
         /// <summary>
-        /// Aires en pixels carrés (pas en mm — PixelSpacing non utilisé par cette heuristique).
+        /// Aires brutes de la segmentation, en pixels carrés, une par coupe (diagnostic).
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("areas_left_px2")]
         [System.ComponentModel.DataAnnotations.Required]
-        public System.Collections.Generic.ICollection<float> Areas_left_px2 { get; set; } = new System.Collections.ObjectModel.Collection<float>();
+        public System.Collections.Generic.ICollection<double> Areas_left_px2 { get; set; } = new System.Collections.ObjectModel.Collection<double>();
 
         [System.Text.Json.Serialization.JsonPropertyName("areas_right_px2")]
         [System.ComponentModel.DataAnnotations.Required]
-        public System.Collections.Generic.ICollection<float> Areas_right_px2 { get; set; } = new System.Collections.ObjectModel.Collection<float>();
+        public System.Collections.Generic.ICollection<double> Areas_right_px2 { get; set; } = new System.Collections.ObjectModel.Collection<double>();
 
         /// <summary>
         /// Masques binaires de segmentation, un par coupe traitée, PNG encodé en base64.
@@ -519,7 +609,7 @@ namespace DeepBridge.Desktop.Services.Generated
         public System.Collections.Generic.ICollection<byte[]> Masks { get; set; } = new System.Collections.ObjectModel.Collection<byte[]>();
 
         /// <summary>
-        /// Dégradations non bloquantes (coupe ignorée, format inattendu).
+        /// Dégradations non bloquantes : coupe ignorée, carotide non mesurable (avec son code), confiance basse.
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("warnings")]
         [System.ComponentModel.DataAnnotations.Required]
@@ -563,8 +653,8 @@ namespace DeepBridge.Desktop.Services.Generated
     public enum DetectStenosisResponseMethod
     {
 
-        [System.Runtime.Serialization.EnumMember(Value = @"pixel_area_ratio_v1")]
-        Pixel_area_ratio_v1 = 0,
+        [System.Runtime.Serialization.EnumMember(Value = @"nascet_ecst_lumen_equivalent_diameter_v2")]
+        Nascet_ecst_lumen_equivalent_diameter_v2 = 0,
 
     }
 
@@ -574,7 +664,8 @@ namespace DeepBridge.Desktop.Services.Generated
 
         [System.Text.Json.Serialization.JsonPropertyName("code")]
         [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
-        public string Code { get; set; } = default!;
+        [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<ErrorCode>))]
+        public ErrorCode Code { get; set; } = default!;
 
         [System.Text.Json.Serialization.JsonPropertyName("message")]
         [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
@@ -588,6 +679,33 @@ namespace DeepBridge.Desktop.Services.Generated
             get { return _additionalProperties ?? (_additionalProperties = new System.Collections.Generic.Dictionary<string, object>()); }
             set { _additionalProperties = value; }
         }
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.7.1.0 (NJsonSchema v11.6.1.0 (Newtonsoft.Json v13.0.0.0))")]
+    public enum ErrorCode
+    {
+
+        [System.Runtime.Serialization.EnumMember(Value = @"VALIDATION_ERROR")]
+        VALIDATION_ERROR = 0,
+
+        [System.Runtime.Serialization.EnumMember(Value = @"NO_IMAGE_PROVIDED")]
+        NO_IMAGE_PROVIDED = 1,
+
+        [System.Runtime.Serialization.EnumMember(Value = @"STENOSIS_NOT_MEASURABLE")]
+        STENOSIS_NOT_MEASURABLE = 2,
+
+        [System.Runtime.Serialization.EnumMember(Value = @"REQUEST_TOO_LARGE")]
+        REQUEST_TOO_LARGE = 3,
+
+        [System.Runtime.Serialization.EnumMember(Value = @"MODEL_NOT_LOADED")]
+        MODEL_NOT_LOADED = 4,
+
+        [System.Runtime.Serialization.EnumMember(Value = @"INTERNAL_ERROR")]
+        INTERNAL_ERROR = 5,
+
+        [System.Runtime.Serialization.EnumMember(Value = @"HTTP_ERROR")]
+        HTTP_ERROR = 6,
 
     }
 

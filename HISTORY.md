@@ -11,6 +11,83 @@ L'état d'origine du dépôt, avant la refonte, reste accessible via le tag Git
 
 ---
 
+## 2026-08-07 — NASCET et ECST en millimètres, l'heuristique en pixels supprimée (issue #3, O2)
+
+### Le problème
+
+Le pourcentage servi par l'API était `1 - sqrt(aire / aire_max)`, moyenné sur les coupes,
+en **pixels**. Ni NASCET, ni ECST, aucun fondement clinique, et `PixelSpacing` jamais lu.
+Le contrat V1 le nommait honnêtement (`pixel_area_ratio_v1`) en attendant — c'est cette
+attente qui se termine ici.
+
+### La mesure
+
+Deux ratios standards, rapportés **côte à côte** par carotide (pour une même lésion, ECST
+donne toujours une valeur plus élevée que NASCET — les afficher l'un sans l'autre est
+trompeur) :
+
+```
+NASCET (%) = (1 - D_sténose / D_distale) × 100     (N Engl J Med 1991;325:445-453)
+ECST   (%) = (1 - D_sténose / D_bulbe)   × 100     (Lancet 1998;351:1379-1387)
+```
+
+`domain/stenosis.py`, module pur : ni cv2, ni numpy, ni IO, mypy strict. Il reçoit les
+aires de lumière par coupe (déjà produites par `inference/postprocess.py` — rien de
+nouveau à extraire du masque) et le `PixelSpacing`, et rend les deux pourcentages.
+
+### Les trois choix qui portent le résultat
+
+**Le diamètre est le diamètre du cercle de même aire** (`d = 2·√(A/π)`), converti en mm
+via les **deux** composantes de `PixelSpacing`. C'est un raccourci assumé et marqué
+`ponytail:` dans le code : le diamètre luminal minimal réel (rectangle d'aire minimale,
+transformée de distance) est plus fidèle sur une lumière très excentrée. Il se substitue
+sans toucher au reste, la conversion en mm restant la même.
+
+**Le côté du bulbe n'est pas déduit de l'orientation des coupes.** Supposer « le bulbe est
+en bas de la pile » aurait été une hypothèse silencieuse sur l'ordre d'envoi côté C#, cassée
+au premier dossier acquis dans l'autre sens. Le bulbe carotidien est la partie la plus large
+du vaisseau : le segment dont le calibre **médian** est le plus grand est le côté bulbaire,
+l'autre est la carotide interne distale. Effet de bord utile : `ECST ≥ NASCET` devient une
+propriété garantie par construction, testée comme telle.
+
+**Médiane pour le calibre distal, maximum pour le bulbe.** La médiane encaisse une coupe
+mal segmentée sur le segment de référence ; le maximum est ce que veut dire « bulbe ».
+Premier essai avec le maximum des deux côtés : un seul faux positif de segmentation sur le
+segment distal suffisait à inverser bulbe et distale. La médiane a corrigé ça.
+
+### Ce qui échoue plutôt que de rendre 0 %
+
+`PixelSpacing` absent ou non positif ⇒ `422`, jamais de repli sur les pixels — une longueur
+sans échelle n'est pas une mesure. Rien de segmenté, ou lumière minimale en bord de série
+(donc pas de calibre de référence des deux côtés de la lésion) ⇒ la carotide est `null`
+avec son code dans `warnings` ; les deux ⇒ `422 STENOSIS_NOT_MEASURABLE`. Chaque mesure
+porte son `confidence` (part des coupes exploitées, amortie par la profondeur des segments
+de référence) et son `slices_measured`.
+
+**Conséquence non évidente : une coupe unique ne peut plus produire de pourcentage.** C'est
+correct — NASCET sans calibre de référence n'existe pas — mais ça supprime le test « une
+image, un résultat » qui existait, et ça impose au client d'envoyer une plage cervicale
+assez large.
+
+### Le contrat
+
+`/api/v1/*` est **remplacé**, pas doublé : `/api/v2/*`, et `stenosis_heuristic.py` supprimé.
+Garder la V1 en parallèle aurait été maintenir un pourcentage sans fondement clinique
+pendant que le vrai calcul existe à côté. Aucun client n'était câblé dessus, donc aucun
+consommateur ne casse. `pixel_spacing_mm` devient obligatoire en entrée. Client C#
+régénéré depuis `openapi.yaml` (NSwag), pas édité à la main.
+
+**Vérifié :** 57 tests pytest verts (dont 20 sur `domain/stenosis.py` : cas connu à 50 %
+NASCET / 68,75 % ECST, invariant ECST ≥ NASCET, `PixelSpacing` manquant, masque vide,
+série vide, lésion en bord de série, coupes non segmentées, outlier sur le segment distal),
+ruff et mypy propres, `dotnet build -warnaserror` et `dotnet format` verts.
+
+**Non vérifié :** aucune confrontation aux comptes rendus du dataset CHU Nice. Les
+pourcentages sortent d'un masque U-Net dont la fiabilité est elle-même en question
+(issue #11) — la mesure est juste, sa matière première n'est pas validée.
+
+---
+
 ## 2026-08-07 — Détection du cou : seuils sortis du code, puis calibrés sur le dataset (issue #2, O1)
 
 ### Le problème
