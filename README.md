@@ -23,18 +23,22 @@ Git `legacy-pre-refactor`.
 |---|---|---|---|
 | [`apps/desktop/`](apps/desktop/) (`DeepBridge.Desktop`) | Visualiseur DICOM 2D/3D multiplateforme | C#, .NET 10, Avalonia | Lecture, aperçu, fenêtrage, détection heuristique du cou, rendu 3D (OpenGL) |
 | [`packages/dicom-core/`](packages/dicom-core/) (`DeepBridge.DicomCore`) | Moteur DICOM partagé, zéro dépendance UI | C#, .NET 10 | Lecture de série, fenêtrage, détection du cou, reconstruction volumique — testé (xUnit) |
-| [`services/ai-api/`](services/ai-api/) | Segmentation des carotides (U-Net) + heuristique de sténose | Python (Poetry), FastAPI, TensorFlow, OpenCV | API contractualisée (OpenAPI), testée (pytest) |
+| [`services/ai-api/`](services/ai-api/) | Segmentation des carotides (U-Net) + degrés de sténose NASCET/ECST | Python (Poetry), FastAPI, TensorFlow, OpenCV | API contractualisée (OpenAPI), testée (pytest) |
 | [`packages/contracts/`](packages/contracts/) | Contrat HTTP entre `apps/desktop` et `services/ai-api` | OpenAPI (NSwag) | Source de vérité, client C# généré |
 
 **Ce qui fonctionne de bout en bout aujourd'hui :** ouvrir une série DICOM dans le
 visualiseur, la parcourir en 2D, ajuster le fenêtrage, localiser le cou par heuristique,
 visualiser un rendu 3D du volume.
 
+L'API calcule les deux degrés de sténose standards, **NASCET et ECST, en millimètres**
+(objectif O2) : `POST /api/v2/detect-stenosis` prend les coupes cadrées et le `PixelSpacing`
+de la série, et retourne les deux pourcentages côte à côte par carotide, avec les diamètres
+dont ils sont issus. L'heuristique en pixels de la V1 est abandonnée.
+
 **Ce qui n'est pas encore câblé :** le visualiseur n'appelle pas encore `services/ai-api` —
-le client C# généré (`StenosisApiClient.Generated.cs`) existe mais n'est pas utilisé. Le
-calcul de sténose exposé par l'API est une heuristique en pixels (`pixel_area_ratio_v1`),
-pas une mesure clinique (NASCET/ECST). Il n'y a pas encore de moteur de recommandation
-patient. Ces trois points sont l'objet des objectifs cliniques O1/O2/O3, suivis dans les
+le client C# généré (`StenosisApiClient.Generated.cs`) existe mais n'est pas utilisé. Les
+mesures NASCET/ECST n'ont pas été confrontées aux comptes rendus du dataset CHU Nice. Il n'y
+a pas encore de moteur de recommandation patient. Ces points sont suivis dans les
 [issues GitHub](../../issues) du dépôt plutôt que dans ce README.
 
 ## Structure du dépôt
@@ -87,9 +91,9 @@ L'API écoute par défaut sur `http://127.0.0.1:8000` (docs interactives sur `/d
 
 Endpoints (v1, cf. [`packages/contracts/openapi.yaml`](packages/contracts/openapi.yaml)) :
 
-- `GET /api/v1/health` — vivacité + état du modèle
-- `POST /api/v1/detect-stenosis` — coupes (PNG base64) → masques de segmentation +
-  `stenosis_{left,right}_heuristic_percent`
+- `GET /api/v2/health` — vivacité + état du modèle
+- `POST /api/v2/detect-stenosis` — coupes (PNG base64) + `pixel_spacing_mm` → masques de
+  segmentation + `left` / `right` portant `nascet_percent` et `ecst_percent` (mm)
 
 Qualité :
 
@@ -288,8 +292,8 @@ Règles non négociables :
 - `warnings[]` remonte les dégradations non bloquantes (coupes ignorées, confiance basse).
 - Toute rupture de compatibilité ⇒ nouvelle version d'URL + entrée dans
   [`packages/contracts/CHANGELOG.md`](packages/contracts/CHANGELOG.md).
-- Une fois `PixelSpacing` utilisé (objectif O2, voir issues) : obligatoire en entrée, absent
-  ⇒ `422`, jamais de repli silencieux sur des pixels.
+- `pixel_spacing_mm` est obligatoire en entrée depuis la V2 (objectif O2) : absent ou non
+  positif ⇒ `422`, jamais de repli silencieux sur des pixels.
 
 ## Sécurité du service `ai-api`
 

@@ -1,18 +1,32 @@
 from fastapi import APIRouter, HTTPException, Request
 
-from domain.stenosis_heuristic import calculate_stenosis
+from domain.stenosis import SideMeasurement, StenosisMeasurementError, measure_stenosis
 from inference.postprocess import encode_mask_png_base64, extract_carotid_areas
 from inference.preprocess import decode_base64_image, preprocess_image
 
 from .schemas import DetectStenosisRequest, DetectStenosisResponse, HealthResponse
 
-router = APIRouter(prefix="/api/v1")
+router = APIRouter(prefix="/api/v2")
 
 
 @router.get("/health", response_model=HealthResponse)
 def health_check(request: Request) -> HealthResponse:
     model = request.app.state.model
     return HealthResponse(status="healthy", model_loaded=model.is_loaded)
+
+
+def _measure_side(
+    side: str,
+    areas_px2: list[float],
+    pixel_spacing_mm: tuple[float, float],
+    warnings: list[str],
+) -> SideMeasurement | None:
+    """None plus a named warning when unmeasurable -- never a silent 0%."""
+    try:
+        return measure_stenosis(areas_px2, pixel_spacing_mm)
+    except StenosisMeasurementError as error:
+        warnings.append(f"Carotide {side} non mesurable ({error.code}) : {error.message}")
+        return None
 
 
 @router.post("/detect-stenosis", response_model=DetectStenosisResponse)
@@ -52,11 +66,22 @@ def detect_stenosis(payload: DetectStenosisRequest, request: Request) -> DetectS
         areas_right.append(area_right)
         masks_b64.append(encode_mask_png_base64(binary_pred, settings.img_width, settings.img_height))
 
-    stenosis_left, stenosis_right = calculate_stenosis(areas_left, areas_right)
+    row_mm, column_mm = payload.pixel_spacing_mm
+    left = _measure_side("gauche", areas_left, (row_mm, column_mm), warnings)
+    right = _measure_side("droite", areas_right, (row_mm, column_mm), warnings)
+
+    if left is None and right is None:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": "STENOSIS_NOT_MEASURABLE",
+                "message": "Aucune des deux carotides n'est mesurable sur cette serie.",
+            },
+        )
 
     return DetectStenosisResponse(
-        stenosis_left_heuristic_percent=round(stenosis_left, 2),
-        stenosis_right_heuristic_percent=round(stenosis_right, 2),
+        left=left,
+        right=right,
         processed_images=len(images),
         areas_left_px2=areas_left,
         areas_right_px2=areas_right,

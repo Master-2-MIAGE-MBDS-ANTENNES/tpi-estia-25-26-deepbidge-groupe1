@@ -1,0 +1,130 @@
+"""NASCET and ECST stenosis degrees, in millimetres, from lumen areas per slice.
+
+Methods (both reported side by side, never one instead of the other -- for a given
+lesion ECST always yields a higher value than NASCET):
+
+- NASCET: North American Symptomatic Carotid Endarterectomy Trial,
+  N Engl J Med 1991;325:445-453.
+  ``NASCET % = (1 - D_stenosis / D_distal_ICA) x 100``
+- ECST: European Carotid Surgery Trial, Lancet 1998;351:1379-1387.
+  ``ECST % = (1 - D_stenosis / D_bulb) x 100``
+
+Pure domain module: no IO, no cv2, no numpy. Every length is in millimetres,
+converted from pixels through both ``PixelSpacing`` (0028,0030) components.
+"""
+
+import math
+from collections.abc import Sequence
+from dataclasses import dataclass
+from statistics import median
+from typing import Final
+
+METHOD: Final = "nascet_ecst_lumen_equivalent_diameter_v2"
+
+MIN_LUMEN_AREA_PX2 = 4.0
+"""Below this a contour is segmentation noise, not a carotid lumen (2x2 px)."""
+
+MIN_REFERENCE_SLICES = 3
+"""Slices needed in a reference segment (distal, bulb) for full confidence."""
+
+
+class StenosisMeasurementError(Exception):
+    """A stenosis degree cannot be computed. Never degrades into a 0.0 result."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
+@dataclass(frozen=True)
+class SideMeasurement:
+    """Stenosis degrees for one carotid, with the diameters they come from."""
+
+    nascet_percent: float
+    ecst_percent: float
+    d_stenosis_mm: float
+    d_distal_mm: float
+    d_bulb_mm: float
+    stenosis_slice_index: int
+    slices_measured: int
+    confidence: float
+
+
+def lumen_diameters_mm(areas_px2: Sequence[float], pixel_spacing_mm: tuple[float, float]) -> list[float]:
+    """Per-slice lumen diameter in mm, 0.0 where nothing measurable was segmented.
+
+    Raises:
+        StenosisMeasurementError: PixelSpacing missing or non-positive. There is no
+            fallback on pixels: a length without a scale is not a measurement.
+    """
+    row_mm, column_mm = pixel_spacing_mm
+    if row_mm <= 0.0 or column_mm <= 0.0:
+        raise StenosisMeasurementError(
+            "PIXEL_SPACING_INVALID",
+            "PixelSpacing (0028,0030) absent ou non positif : mesure en mm impossible.",
+        )
+
+    pixel_area_mm2 = row_mm * column_mm
+    # ponytail: equivalent-circle diameter from the lumen area, both spacings applied.
+    # Upgrade path: minimal luminal diameter (cv2.minAreaRect / distance transform).
+    return [
+        2.0 * math.sqrt(area * pixel_area_mm2 / math.pi) if area >= MIN_LUMEN_AREA_PX2 else 0.0
+        for area in areas_px2
+    ]
+
+
+def measure_stenosis(areas_px2: Sequence[float], pixel_spacing_mm: tuple[float, float]) -> SideMeasurement:
+    """NASCET and ECST for one carotid, from its lumen area on each slice.
+
+    Slices are in acquisition order; the lesion is the smallest measurable lumen and
+    the two reference calibres are read on either side of it. Which side is the bulb
+    is not assumed from slice orientation: the carotid bulb is the widest part of the
+    vessel, so the segment with the larger median calibre is the bulb side and the
+    other is the distal internal carotid. This also guarantees ECST >= NASCET.
+
+    ``confidence`` is the fraction of slices with a measurable lumen, damped by how
+    far each reference segment falls short of MIN_REFERENCE_SLICES.
+
+    Raises:
+        StenosisMeasurementError: PixelSpacing unusable, nothing segmented, or a
+            reference calibre missing on one side of the lesion.
+    """
+    diameters = lumen_diameters_mm(areas_px2, pixel_spacing_mm)
+    measured = [d for d in diameters if d > 0.0]
+    if not measured:
+        raise StenosisMeasurementError(
+            "LUMEN_NOT_SEGMENTED",
+            "Aucune lumiere carotidienne mesurable sur cette serie.",
+        )
+
+    d_stenosis = min(measured)
+    lesion_index = diameters.index(d_stenosis)
+    before = [d for d in diameters[:lesion_index] if d > 0.0]
+    after = [d for d in diameters[lesion_index + 1 :] if d > 0.0]
+    if not before or not after:
+        raise StenosisMeasurementError(
+            "REFERENCE_CALIBRE_MISSING",
+            "Lumiere minimale en bord de serie : pas de calibre de reference de part "
+            "et d'autre de la lesion (elargir le cadrage cervical).",
+        )
+
+    bulb_segment, distal_segment = (before, after) if median(before) >= median(after) else (after, before)
+    d_bulb = max(bulb_segment)
+    d_distal = median(distal_segment)
+
+    coverage = len(measured) / len(diameters)
+    reference_depth = min(1.0, len(before) / MIN_REFERENCE_SLICES) * min(
+        1.0, len(after) / MIN_REFERENCE_SLICES
+    )
+
+    return SideMeasurement(
+        nascet_percent=round(max(0.0, (1.0 - d_stenosis / d_distal) * 100.0), 2),
+        ecst_percent=round(max(0.0, (1.0 - d_stenosis / d_bulb) * 100.0), 2),
+        d_stenosis_mm=round(d_stenosis, 3),
+        d_distal_mm=round(d_distal, 3),
+        d_bulb_mm=round(d_bulb, 3),
+        stenosis_slice_index=lesion_index,
+        slices_measured=len(measured),
+        confidence=round(coverage * reference_depth, 3),
+    )

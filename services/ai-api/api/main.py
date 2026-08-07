@@ -33,12 +33,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         if not app.state.model.is_loaded:
             logger.error(
-                "Model %s failed to load: /api/v1/detect-stenosis will return 500.",
+                "Model %s failed to load: /api/v2/detect-stenosis will return 500.",
                 settings.model_path,
             )
         yield
 
-    app = FastAPI(title="DeepBridge AI API", version="1.0.0", lifespan=lifespan)
+    app = FastAPI(title="DeepBridge AI API", version="2.0.0", lifespan=lifespan)
 
     if settings.allowed_origins:
         app.add_middleware(

@@ -1,7 +1,7 @@
 [tool.poetry]
 name = "ai-api"
-version = "1.0.0"
-description = "Service de segmentation et heuristique de stenose carotidienne (prototype academique, non valide cliniquement)"
+version = "2.0.0"
+description = "Service de segmentation carotidienne et calcul NASCET/ECST (prototype academique, non valide cliniquement)"
 authors = ["DeepBridge"]
 license = "MIT"
 package-mode = false
