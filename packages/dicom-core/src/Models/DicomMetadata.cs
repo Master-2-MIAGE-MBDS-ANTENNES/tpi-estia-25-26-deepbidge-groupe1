@@ -17,7 +17,14 @@ public class DicomMetadata
     public int WindowWidth { get; set; }
     public double SliceThickness { get; set; }        // (0018,0050) DS
     public double SliceLocation { get; set; }         // (0020,1041) DS
-    public double PixelSpacing { get; set; }        // (0028,0030) DS[2]
+    // (0028,0030) DS[2] — mm between row centers / column centers. Pixels are not
+    // guaranteed square. Null when the tag is missing: no invented default.
+    public double? PixelSpacingRow { get; set; }
+    public double? PixelSpacingColumn { get; set; }
+    public DateTime? StudyDate { get; set; }          // (0008,0020) DA
+    public DateTime? PatientBirthDate { get; set; }   // (0010,0030) DA
+    // (0010,1010) AS, or derived from birth date + study date. Null if neither is present.
+    public int? PatientAgeYears { get; set; }
     public List<byte> PixelData { get; set; } = new();
     public int BitsAllocated { get; set; }
     public int BitsStored { get; set; }

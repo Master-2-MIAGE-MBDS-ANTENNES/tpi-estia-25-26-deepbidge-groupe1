@@ -34,7 +34,8 @@ public class VolumePointCloudBuilderTests
             PixelRepresentation = 0,
             RescaleSlope = 1,
             RescaleIntercept = -1024,
-            PixelSpacing = pixelSpacing,
+            PixelSpacingRow = pixelSpacing,
+            PixelSpacingColumn = pixelSpacing,
             SliceThickness = sliceThickness,
             PixelData = pixelData,
         };

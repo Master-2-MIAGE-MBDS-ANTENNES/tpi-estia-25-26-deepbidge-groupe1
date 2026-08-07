@@ -26,11 +26,14 @@ public static class VolumePointCloudBuilder
         pixelStride = Math.Max(1, pixelStride);
 
         var first = slices[minSlice];
-        double pixelSpacing = first.PixelSpacing > 0 ? first.PixelSpacing : 1.0;
+        // ponytail: isotropic fallback when spacing is missing — fine for a preview whose
+        // output is normalized anyway. O2's pixel -> mm math must refuse null instead.
+        double rowSpacing = first.PixelSpacingRow ?? 1.0;
+        double columnSpacing = first.PixelSpacingColumn ?? 1.0;
         double sliceThickness = first.SliceThickness > 0 ? first.SliceThickness : 1.0;
 
-        double physicalWidth = first.Columns * pixelSpacing;
-        double physicalHeight = first.Rows * pixelSpacing;
+        double physicalWidth = first.Columns * columnSpacing;
+        double physicalHeight = first.Rows * rowSpacing;
         int sliceCount = maxSlice - minSlice + 1;
         double physicalDepth = sliceCount * sliceThickness;
 
