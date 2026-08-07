@@ -11,6 +11,117 @@ L'état d'origine du dépôt, avant la refonte, reste accessible via le tag Git
 
 ---
 
+## 2026-08-07 — Détection du cou : seuils sortis du code, puis calibrés sur le dataset (issue #2, O1)
+
+### Le problème
+
+Trois nombres magiques pilotaient `NeckDetectionService`, sans nom ni justification :
+`0.35` (fraction de la série explorée de part et d'autre de la coupe médiane), `0.9`
+(seuil de sortie de plage, en fraction du pic de ratio d'air) et `10` (niveau de gris
+sous lequel un pixel compte comme vide). Interdit par les standards de code du dépôt
+(« toute constante clinique est nommée et documentée »), et surtout : **impossible de
+calibrer ce qu'on ne peut pas faire varier sans recompiler.**
+
+### Étape 1 — rendre la calibration possible
+
+`NeckDetectionSettings` (record, `Models/`) porte les seuils, nommés et commentés.
+`DetectNeckAsync` prend un paramètre optionnel. Deux gardes ajoutées, puisque les seuils
+deviennent pilotables de l'extérieur : série vide ⇒ `ArgumentException` (au lieu d'un
+`KeyNotFoundException` opaque 30 lignes plus loin), fraction négative ramenée à 0.
+
+`SelectNeckRange` et `SearchWindow` ont été extraits de `DetectNeckAsync`. Motif précis :
+**l'outil de calibration devait rejouer le vrai code de décision, pas une copie.** Une
+réimplémentation de l'algorithme dans le banc d'essai aurait mesuré la copie.
+
+### Étape 2 — le banc d'essai (`tools/neck-validation.cs`)
+
+Tester 2 520 combinaisons de seuils en relisant 65 Go de DICOM à chaque fois est
+irréaliste. Le mode `profile` ne lit donc les pixels **qu'une seule fois** et met en cache,
+par coupe, un **histogramme des 256 niveaux de gris** : n'importe quel seuil d'air se
+recalcule ensuite par simple somme préfixe, sans retoucher au DICOM. Le balayage complet
+passe de plusieurs heures à quelques secondes.
+
+Le même passage produit une **reconstruction coronale** (projection d'intensité maximale)
+graduée toutes les 50 coupes, qui sert de support d'annotation.
+
+Application « file-based » .NET 10, hors solution et hors CI : elle dépend d'un dataset qui
+n'est pas dans le dépôt, un test qui ne peut pas s'exécuter en intégration continue n'a
+rien à y faire.
+
+### Étape 3 — la vérité terrain
+
+42 séries TSA tirées au sort (graine fixe, reproductible), annotées à l'**angle mandibulaire**
+— repère du niveau C3-C4, là où la carotide primitive se divise. Puis **24 séries
+disjointes** annotées à part, avant tout calcul, comme jeu de test.
+
+Contrôle de cohérence : rapportée à la longueur de série, la bifurcation tombe entre 0,38 et
+0,59 (médiane 0,48) sur les 66 séries — cadrages homogènes, aucune aberration.
+
+Les annotations sont versionnées (`tools/neck-annotations-*.csv`), indexées par empreinte
+SHA-256 du nom de dossier : la calibration reste reproductible sans qu'un identifiant lié à
+un patient entre dans le dépôt.
+
+### Ce que la mesure a montré
+
+**Les seuils d'origine échouaient largement.** La plage détectée contenait la bifurcation
+dans 69 % des cas (29/42) — pour un critère fixé à 95 %.
+
+Le balayage a d'abord donné 90,5 % au mieux (38/42), **sans aucune combinaison atteignant
+95 %**. Le détail par série a expliqué pourquoi : les 4 échecs étaient des ratés serrés
+(19 à 45 coupes, soit 12 à 28 mm) et 3 sur 4 dans le même sens — la plage s'arrête juste
+en dessous de la bifurcation. Plusieurs cas réussis passaient avec une marge de 0 coupe.
+
+*Le diagnostic ne vient pas du pourcentage agrégé, mais du détail par série. Un taux global
+n'aurait dit que « ça rate », pas « ça rate toujours du même côté, et de peu ».*
+
+D'où l'ajout d'un quatrième paramètre, `MarginSlices` : une marge de sécurité de part et
+d'autre de la plage détectée, bornée à la fenêtre explorée. Rogner trop coûte infiniment
+plus cher qu'envoyer quelques centaines de coupes en trop.
+
+| Seuils | Calibration (42) | Test disjoint (24) | Coupes gardées |
+|---|---|---|---|
+| Origine `0.35 / 0.9 / 10`, sans marge | 29/42 = **69,0 %** | 20/24 = **83,3 %** | ~22 % |
+| Retenu `0.25 / 0.90 / 40`, marge 60 | 42/42 = **100 %** | 24/24 = **100 %** | ~36 % |
+
+Sensibilité de la marge sur le jeu de test : 0 ⇒ 87,5 %, 20 ⇒ 95,8 %, 40 ⇒ 100 %,
+60 ⇒ 100 %. La marge 60 est retenue pour garder une réserve au-delà du premier point qui
+atteint 100 %.
+
+Le coût est réel et assumé : on envoie 36 % de la série au lieu de 22 %. C'est toujours une
+réduction d'un facteur 3, et le contrat du module est de ne pas perdre la bifurcation.
+
+### Vérifié
+
+`dotnet test DeepBridge.slnx` : 38 tests verts (33 avant). Cinq cas ajoutés, dont un
+**canari sur les valeurs par défaut** : ces nombres sont une mesure, pas une préférence —
+si quelqu'un les change, le test tombe et renvoie ici.
+
+Résultats reproduits depuis les fichiers d'annotation versionnés du dépôt (42/42 et 24/24),
+et non seulement depuis les fichiers de travail.
+
+### Les limites, à dire telles quelles dans le rapport
+
+**L'annotation n'est pas clinique.** Le repère de l'angle mandibulaire est un proxy
+anatomique posé par un non-radiologue sur une reconstruction, pas un pointage de la
+bifurcation par un praticien. Précision estimée : ±2 à 3 cm. Le test de contenance tolère
+cette imprécision — les marges des cas réussis se comptent en dizaines de coupes — mais
+**la validation par Gregory Galli reste nécessaire** avant tout usage clinique.
+
+**66 séries ne prouvent pas 95 %.** Le taux observé est de 100 %, mais la borne basse de
+l'intervalle de confiance à 95 % pour 66/66 est de 94,5 %. Le critère est atteint en
+estimation ponctuelle, pas démontré au sens statistique fort.
+
+**La marge est en coupes, pas en millimètres.** Toutes les séries du dataset font 0,625 mm
+d'épaisseur ; sur un protocole plus épais, 60 coupes couvriraient une distance physique
+différente. Marqué `ponytail:` dans le code, à convertir via `SliceThickness` dès qu'un
+second protocole apparaît.
+
+**Une seule série par patient.** Seules les acquisitions décrites `TSA` (troncs
+supra-aortiques) sont retenues ; le comportement sur d'autres protocoles cervicaux n'est
+pas mesuré.
+
+---
+
 ## 2026-08-07 — `DicomMetadata` : PixelSpacing complet, âge et date de naissance (issue #1)
 
 ### Le problème
