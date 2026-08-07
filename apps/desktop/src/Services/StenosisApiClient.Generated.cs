@@ -485,6 +485,73 @@ namespace DeepBridge.Desktop.Services.Generated
         [System.ComponentModel.DataAnnotations.MaxLength(2)]
         public System.Collections.Generic.ICollection<double> Pixel_spacing_mm { get; set; } = new System.Collections.ObjectModel.Collection<double>();
 
+        /// <summary>
+        /// Événement neurologique homolatéral récent. Absent ⇒ aucune règle symptomatique ne peut s'appliquer, la recommandation vaut « avis spécialisé requis » — jamais une valeur supposée.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("symptomatic")]
+        public bool? Symptomatic { get; set; } = default!;
+
+        /// <summary>
+        /// Âge du patient (`PatientAge` 0010,1010), en années.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("patient_age_years")]
+        [System.ComponentModel.DataAnnotations.Range(0, 130)]
+        public int? Patient_age_years { get; set; } = default!;
+
+        /// <summary>
+        /// Sexe du patient (`PatientSex` 0010,0040).
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("patient_sex")]
+        [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<DetectStenosisRequestPatient_sex>))]
+        public DetectStenosisRequestPatient_sex? Patient_sex { get; set; } = default!;
+
+        private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
+
+        [System.Text.Json.Serialization.JsonExtensionData]
+        public System.Collections.Generic.IDictionary<string, object> AdditionalProperties
+        {
+            get { return _additionalProperties ?? (_additionalProperties = new System.Collections.Generic.Dictionary<string, object>()); }
+            set { _additionalProperties = value; }
+        }
+
+    }
+
+    /// <summary>
+    /// Conduite à tenir issue de la table de règles `domain/rules.yaml`, avec de quoi l'auditer. **Squelette de travail non validé cliniquement.**
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.7.1.0 (NJsonSchema v11.6.1.0 (Newtonsoft.Json v13.0.0.0))")]
+    public partial class Recommendation
+    {
+
+        [System.Text.Json.Serialization.JsonPropertyName("text")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        public string Text { get; set; } = default!;
+
+        /// <summary>
+        /// Justification de la règle, avec sa référence bibliographique.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("rationale")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        public string Rationale { get; set; } = default!;
+
+        /// <summary>
+        /// Identifiant de la règle qui a produit ce texte, `no-rule-matched` si aucune règle ne couvre le profil (la recommandation est alors « avis spécialisé requis »).
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("rule_id")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        public string Rule_id { get; set; } = default!;
+
+        /// <summary>
+        /// Version de `rules.yaml`, indispensable pour rejouer une décision passée.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("rules_version")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        public string Rules_version { get; set; } = default!;
+
+        [System.Text.Json.Serialization.JsonPropertyName("disclaimer")]
+        [System.ComponentModel.DataAnnotations.Required(AllowEmptyStrings = true)]
+        public string Disclaimer { get; set; } = default!;
+
         private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
 
         [System.Text.Json.Serialization.JsonExtensionData]
@@ -587,6 +654,18 @@ namespace DeepBridge.Desktop.Services.Generated
         [System.Text.Json.Serialization.JsonPropertyName("right")]
         public SideMeasurement? Right { get; set; } = default!;
 
+        /// <summary>
+        /// Conduite à tenir pour la carotide gauche, `null` si `left` est `null`. Dérivée du **seul** `nascet_percent` : les seuils de la table sont des seuils NASCET, ECST donnant toujours une valeur plus élevée.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("recommendation_left")]
+        public Recommendation? Recommendation_left { get; set; } = default!;
+
+        /// <summary>
+        /// Conduite à tenir pour la carotide droite, `null` si `right` est `null`.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonPropertyName("recommendation_right")]
+        public Recommendation? Recommendation_right { get; set; } = default!;
+
         [System.Text.Json.Serialization.JsonPropertyName("processed_images")]
         public int Processed_images { get; set; } = default!;
 
@@ -646,6 +725,21 @@ namespace DeepBridge.Desktop.Services.Generated
             get { return _additionalProperties ?? (_additionalProperties = new System.Collections.Generic.Dictionary<string, object>()); }
             set { _additionalProperties = value; }
         }
+
+    }
+
+    [System.CodeDom.Compiler.GeneratedCode("NJsonSchema", "14.7.1.0 (NJsonSchema v11.6.1.0 (Newtonsoft.Json v13.0.0.0))")]
+    public enum DetectStenosisRequestPatient_sex
+    {
+
+        [System.Runtime.Serialization.EnumMember(Value = @"M")]
+        M = 0,
+
+        [System.Runtime.Serialization.EnumMember(Value = @"F")]
+        F = 1,
+
+        [System.Runtime.Serialization.EnumMember(Value = @"O")]
+        O = 2,
 
     }
 

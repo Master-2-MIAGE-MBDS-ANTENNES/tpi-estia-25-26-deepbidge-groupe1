@@ -1,12 +1,15 @@
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from pathlib import Path
 
+import yaml
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from domain.recommendation import parse_rule_table
 from inference.model import StenosisModel
 from settings import Settings, load_settings
 
@@ -15,6 +18,9 @@ from .schemas import ErrorDetail, ErrorResponse
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("ai_api")
+
+RULES_PATH = Path(__file__).resolve().parent.parent / "domain" / "rules.yaml"
+"""Shipped next to the code, not resolved from the working directory."""
 
 
 def _error_response(status_code: int, code: str, message: str) -> JSONResponse:
@@ -25,9 +31,14 @@ def _error_response(status_code: int, code: str, message: str) -> JSONResponse:
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or load_settings()
 
+    # A malformed rule table fails the startup: better no service at all than a service
+    # handing out untraceable recommendations.
+    rules = parse_rule_table(yaml.safe_load(RULES_PATH.read_text(encoding="utf-8")))
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.settings = settings
+        app.state.rules = rules
         app.state.model = StenosisModel(
             settings.model_path, threshold=settings.threshold, class_weight=settings.class_weight
         )
@@ -38,7 +49,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
         yield
 
-    app = FastAPI(title="DeepBridge AI API", version="2.0.0", lifespan=lifespan)
+    app = FastAPI(title="DeepBridge AI API", version="2.1.0", lifespan=lifespan)
 
     if settings.allowed_origins:
         app.add_middleware(

@@ -68,6 +68,40 @@ def test_detect_stenosis_reports_the_unmeasurable_side_as_null_with_a_warning(
     assert any("LUMEN_NOT_SEGMENTED" in warning for warning in data["warnings"])
 
 
+def test_recommendation_follows_the_measured_side_and_the_patient_context(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Left at ~72% NASCET, right never segmented: one recommendation, one null."""
+    areas_per_slice = iter([(1000.0, 0.0), (80.0, 0.0), (1000.0, 0.0)])
+    monkeypatch.setattr("api.routes.extract_carotid_areas", lambda _mask: next(areas_per_slice))
+
+    response = client.post(
+        "/api/v2/detect-stenosis",
+        json=_payload(slices=3) | {"symptomatic": True, "patient_age_years": 68, "patient_sex": "M"},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["left"]["nascet_percent"] >= 70.0
+    assert data["recommendation_left"]["rule_id"] == "nascet-ge-70-symptomatic"
+    assert data["recommendation_left"]["rules_version"]
+    assert data["recommendation_left"]["disclaimer"]
+    assert data["recommendation_right"] is None
+
+
+def test_recommendation_without_patient_context_asks_for_a_specialist(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Symptomatic status unknown: no rule applies, and none is assumed."""
+    areas_per_slice = iter([(1000.0, 0.0), (80.0, 0.0), (1000.0, 0.0)])
+    monkeypatch.setattr("api.routes.extract_carotid_areas", lambda _mask: next(areas_per_slice))
+
+    response = client.post("/api/v2/detect-stenosis", json=_payload(slices=3))
+
+    assert response.status_code == 200
+    assert response.json()["recommendation_left"]["rule_id"] == "no-rule-matched"
+
+
 def test_single_slice_cannot_yield_a_stenosis_degree(client: TestClient) -> None:
     """One slice has no reference calibre around the lesion: error, never 0%."""
     response = client.post("/api/v2/detect-stenosis", json=_payload())

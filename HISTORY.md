@@ -11,6 +11,68 @@ L'état d'origine du dépôt, avant la refonte, reste accessible via le tag Git
 
 ---
 
+## 2026-08-08 — La recommandation sort d'une table de règles, pas du code (issue #4, O3 MVP)
+
+### Le problème
+
+O2 rend un pourcentage NASCET. Un pourcentage n'est pas une conduite à tenir, et personne
+dans l'équipe n'est habilité à décider laquelle. Le risque n'est pas de se tromper de
+seuil — c'est d'enfouir des seuils cliniques dans des `if` imbriqués, où un médecin ne peut
+ni les lire ni les corriger, et où un chiffre affiché n'est plus rattachable à sa source.
+
+### La décision
+
+Les seuils vivent dans `services/ai-api/domain/rules.yaml` : liste ordonnée, la première
+règle dont toutes les conditions sont vraies gagne. `domain/recommendation.py` ne fait que
+valider cette table et la parcourir — aucun seuil en dur dans le Python. Un référent médical
+amende un fichier de données, pas du code.
+
+Huit règles : `< 50 %`, `50–69 %` (symptomatique × sexe), `≥ 70 %` (symptomatique, et
+asymptomatique modulé par l'âge). L'âge et le sexe, laissés ouverts par l'issue, sont
+intégrés là où la littérature les distingue vraiment : bénéfice non démontré chez la femme
+entre 50 et 69 % (Rothwell, *Lancet* 2004;363:915-924), bénéfice non établi chez
+l'asymptomatique au-delà de 75-80 ans (ACST-1, *Lancet* 2010;376:1074-1084).
+
+### Les trois choix qui portent le résultat
+
+**Une entrée inconnue ne devient jamais une valeur par défaut.** `symptomatic` absent ne
+vaut pas « asymptomatique » : aucune règle qui contraint ce champ ne peut alors s'appliquer,
+et la sortie est `no-rule-matched` / « avis spécialisé requis ». Supposer l'asymptomatique
+par défaut aurait produit une conduite plausible et fausse sur une sténose serrée — l'erreur
+la plus coûteuse de toute la chaîne.
+
+**La recommandation est dérivée du seul NASCET, jamais d'ECST.** Les seuils de la table sont
+des seuils NASCET ; ECST donne systématiquement une valeur plus élevée pour la même lésion,
+l'y injecter surclasserait la conduite d'un cran. C'est écrit dans la docstring de
+`recommend()` et dans le contrat, parce que rien dans les types n'empêche l'erreur.
+
+**Une condition mal orthographiée fait échouer le démarrage, pas la décision.** `nascet_mn`
+au lieu de `nascet_min` rendrait une règle silencieusement inatteignable. La table est donc
+validée au chargement (champ inconnu, `rationale` manquant, version absente ⇒ le service ne
+démarre pas). Chaque sortie porte `rule_id` et `rules_version` : une décision passée reste
+rejouable après amendement de la table.
+
+### Le contrat
+
+Additif, aucune rupture : `/api/v2/*` inchangé, `recommendation_{left,right}` nullables,
+`symptomatic` / `patient_age_years` / `patient_sex` optionnels. Version `2.1.0`. Client C#
+régénéré depuis `openapi.yaml` (NSwag), pas édité à la main.
+
+**Ce que ça n'est pas.** Cette table est un filet de sécurité, pas l'objectif du brief. La
+recommandation dérivée des issues opératoires réelles du dataset CHU Nice reste l'issue #10,
+qui dépend de l'exploration des métadonnées (#9). Les seuils ci-dessus sont un **squelette
+de travail non validé cliniquement**, et le fichier le dit en en-tête.
+
+**Vérifié :** 82 tests pytest verts (dont une assertion par règle de `rules.yaml`, un
+contrôle que toute règle ajoutée sans test fait échouer la suite, les bornes semi-ouvertes
+49,99/50/69,99/70, les cas de rejet de la table, et le bout-en-bout HTTP). Ruff, `ruff
+format` et mypy propres, `dotnet build` vert.
+
+**Non vérifié :** aucune relecture par un référent médical — c'est la condition d'usage de
+cette table. Aucune confrontation aux comptes rendus du dataset.
+
+---
+
 ## 2026-08-07 — NASCET et ECST en millimètres, l'heuristique en pixels supprimée (issue #3, O2)
 
 ### Le problème

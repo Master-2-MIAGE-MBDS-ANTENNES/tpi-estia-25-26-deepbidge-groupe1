@@ -3,6 +3,30 @@
 Toute rupture de compatibilité de `openapi.yaml` est listée ici (règles de contrat dans
 `README.md` : « toute rupture ⇒ nouvelle version d'URL + entrée dans ce fichier »).
 
+## 2.1.0 — 2026-08-08 (Objectif O3, MVP — issue #4)
+
+**Additif, aucune rupture** : l'URL reste `/api/v2/*`, tous les nouveaux champs d'entrée
+sont optionnels et les nouveaux champs de sortie sont `nullable`. Un client 2.0.0 continue
+de fonctionner sans modification.
+
+- **Ajouté en sortie.** `recommendation_left` / `recommendation_right` : `text`,
+  `rationale` (avec sa référence bibliographique), `rule_id`, `rules_version`,
+  `disclaimer`. `null` quand la carotide correspondante n'est pas mesurable.
+- **Ajouté en entrée, optionnel.** `symptomatic`, `patient_age_years`, `patient_sex`.
+  Absents, ils ne sont **pas** remplacés par une valeur par défaut : aucune règle qui les
+  contraint ne peut alors s'appliquer, et la sortie vaut `no-rule-matched` /
+  « avis spécialisé requis ».
+- La recommandation est dérivée du **seul** `nascet_percent`. Les seuils de la table sont
+  des seuils NASCET ; y injecter ECST, systématiquement plus élevé, surclasserait la
+  conduite d'un cran.
+- **Non validé cliniquement.** Les seuils viennent de `services/ai-api/domain/rules.yaml`,
+  squelette de travail à faire relire par un référent médical. `rules_version` est dans
+  chaque sortie précisément pour qu'une décision passée reste rejouable après amendement.
+- `GET /api/v2/health` renvoie `version: "2.1.0"`.
+
+Client C# **non régénéré** à cette étape (`nswag run packages/contracts/nswag.json` reste
+à passer) : `apps/desktop` n'appelle encore aucun endpoint, c'est l'objet de l'issue #5.
+
 ## 2.0.0 — 2026-08-07 (Objectif O2)
 
 Rupture de compatibilité : `/api/v1/*` est **remplacé** par `/api/v2/*`, pas doublé.

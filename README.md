@@ -35,11 +35,19 @@ L'API calcule les deux degrés de sténose standards, **NASCET et ECST, en milli
 de la série, et retourne les deux pourcentages côte à côte par carotide, avec les diamètres
 dont ils sont issus. L'heuristique en pixels de la V1 est abandonnée.
 
+À partir de ce degré NASCET, l'API produit une **conduite à tenir par carotide** (objectif
+O3, filet de sécurité) : `recommendation_{left,right}`, issue de la table de règles
+déclarative et versionnée `services/ai-api/domain/rules.yaml`. Chaque sortie porte la règle
+qui l'a produite et la version de la table. **Ces seuils sont un squelette de travail non
+validé cliniquement**, à faire relire par un référent médical — cf. [Avertissement](#avertissement).
+Les entrées `symptomatic`, `patient_age_years` et `patient_sex` sont optionnelles ; absentes,
+elles ne sont pas remplacées par une valeur supposée : la sortie vaut « avis spécialisé requis ».
+
 **Ce qui n'est pas encore câblé :** le visualiseur n'appelle pas encore `services/ai-api` —
 le client C# généré (`StenosisApiClient.Generated.cs`) existe mais n'est pas utilisé. Les
-mesures NASCET/ECST n'ont pas été confrontées aux comptes rendus du dataset CHU Nice. Il n'y
-a pas encore de moteur de recommandation patient. Ces points sont suivis dans les
-[issues GitHub](../../issues) du dépôt plutôt que dans ce README.
+mesures NASCET/ECST n'ont pas été confrontées aux comptes rendus du dataset CHU Nice, et la
+recommandation dérivée des issues opératoires réelles du dataset reste à faire. Ces points
+sont suivis dans les [issues GitHub](../../issues) du dépôt plutôt que dans ce README.
 
 ## Structure du dépôt
 
@@ -49,7 +57,7 @@ deepbridge/
 ├── packages/
 │   ├── dicom-core/          # Lib C# — lecture DICOM, fenêtrage, détection du cou, volume 3D
 │   └── contracts/           # openapi.yaml (source de vérité) + CHANGELOG.md des ruptures
-├── services/ai-api/         # Service Python FastAPI — segmentation U-Net + heuristique
+├── services/ai-api/         # Service Python FastAPI — segmentation U-Net, NASCET/ECST, règles O3
 ├── models/                  # Poids du modèle (Git LFS)
 ├── data/                    # Dataset local, jamais commité (voir ci-dessous)
 ├── DeepBridge.slnx          # Solution .NET (apps/desktop + packages/dicom-core)

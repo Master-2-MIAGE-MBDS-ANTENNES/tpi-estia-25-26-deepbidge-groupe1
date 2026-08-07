@@ -2,7 +2,9 @@ name: CI
 
 on:
   pull_request:
-    branches: [main]
+    # dev est la branche d'integration : une PR non verifiee y entre sinon, et
+    # main ne voit le probleme qu'au merge suivant.
+    branches: [main, dev]
 
 jobs:
   python:
