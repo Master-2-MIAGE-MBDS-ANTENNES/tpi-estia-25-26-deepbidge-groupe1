@@ -60,6 +60,7 @@ deepbridge/
 ├── services/ai-api/         # Service Python FastAPI — segmentation U-Net, NASCET/ECST, règles O3
 ├── models/                  # Poids du modèle (Git LFS)
 ├── data/                    # Dataset local, jamais commité (voir ci-dessous)
+├── docs/DATASET.md          # Ce que contient le dataset CHU Nice et ce qu'on peut en tirer
 ├── DeepBridge.slnx          # Solution .NET (apps/desktop + packages/dicom-core)
 └── HISTORY.md  # Trace historique de la refonte
 ```
@@ -163,6 +164,10 @@ bifurcation carotidienne.
 Caractéristiques typiques d'une série TSA : 500 à 1 400 coupes de 512×512, épaisseur
 0,625 mm, `PixelSpacing` de 0,41 à 0,55 mm (carré sur toutes les séries observées), du haut
 du crâne à la crosse aortique.
+
+Le tableur se rattache aux études par sa colonne `CODES` (149 des 150 études appariées, dont
+121 portent une série carotidienne). Colonnes, sémantique, effectifs et limites du dataset :
+[`docs/DATASET.md`](docs/DATASET.md), mesuré par `tools/dataset-linkage.py`.
 
 ### Outil de validation (`tools/neck-validation.cs`)
 

@@ -11,6 +11,57 @@ L'état d'origine du dépôt, avant la refonte, reste accessible via le tag Git
 
 ---
 
+## 2026-08-09 — Le dataset est apparié, et il ferme #10 (issue #9)
+
+### Le problème
+
+O3 « chiffré » (#10) suppose de relier une issue opératoire à une étude DICOM. Personne ne
+savait comment une ligne du tableur se rattachait à un dossier `scan/`, ni combien de cas
+survivraient à cet appariement. Tant que ce chiffre n'existait pas, #10 restait une
+intention.
+
+### Ce qu'on a trouvé
+
+La clé était déjà dans le tableur : la colonne `CODES` **contient le nom du dossier
+d'étude**, sur 150 lignes. 149 tombent sur un dossier existant. Aucun autre appariement
+n'était possible — les études sont pseudonymisées et ne portent aucun identifiant commun
+avec le registre.
+
+L'appariement est contrôlé sur deux axes indépendants du code : le sexe concorde avec le tag
+DICOM sur 137/149 (ce qui établit au passage que `femme/homme` code `1 = homme`, l'inverse
+de ce que l'intitulé suggère), et `StudyDate − DI` a une médiane de −17 jours avec 148/149
+examens antérieurs à l'intervention. C'est bien un bilan pré-opératoire.
+
+En retenant les études qui portent réellement une série carotidienne (`SeriesDescription`
+commençant par `TSA`, ≥ 40 coupes) : **121 cas exploitables, 12 complications à J30**.
+
+### La décision : #10 est fermée, #4 reste la réponse O3
+
+Quatre obstacles, et le premier suffit :
+
+1. **Aucune colonne ne dit quel côté a été opéré.** #10 veut une probabilité par carotide,
+   NASCET est calculé par côté, et l'issue n'est rattachable à aucune artère. Six
+   commentaires libres mentionnent un côté, sur 651 lignes.
+2. **Le registre ne contient que des opérés.** « Opérer ou ne pas opérer » n'a pas de
+   contrefactuel dans une cohorte où personne ne s'est abstenu.
+3. **12 événements** ne portent pas une régression sur âge, sexe, symptomatique et NASCET.
+4. **Le NASCET n'est pas dans le tableur** : il viendrait de notre U-Net, dont la fiabilité
+   n'est pas mesurée (#11). L'erreur de mesure s'ajouterait au bruit de l'issue.
+
+Le tout est mesuré par `tools/dataset-linkage.py` (rejouable, n'imprime que des agrégats) et
+écrit dans `docs/DATASET.md`. Ce que le dataset autorise encore, si on veut un chiffre issu
+de la cohorte, c'est un **taux de base descriptif** — jamais une prédiction individuelle.
+
+### Le déchet trouvé au passage
+
+`AIT/AVC`, que #10 comptait utiliser comme caractère symptomatique, est en fait un
+**événement post-opératoire** : ses 17 positifs sont tous positifs sur `cplction N`. L'entrée
+`symptomatic` de la table de règles de #4 n'a donc pas de source confirmée dans le dataset ;
+`S+` est le seul candidat plausible et demande une confirmation médicale. Trois autres points
+d'ambiguïté sont listés en fin de `docs/DATASET.md`.
+
+---
+
 ## 2026-08-08 — La recommandation sort d'une table de règles, pas du code (issue #4, O3 MVP)
 
 ### Le problème
