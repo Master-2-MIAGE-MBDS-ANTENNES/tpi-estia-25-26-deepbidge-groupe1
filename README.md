@@ -139,6 +139,10 @@ poetry run uvicorn infrastructure.http.app:create_app --factory --reload --app-d
 
 L'API écoute par défaut sur `http://127.0.0.1:8000` (docs interactives sur `/docs`).
 
+`poetry install` crée l'environnement dans **`backend/.venv`** (`poetry.toml`), pas dans le
+cache global : VS Code le détecte seul, et déplacer le dossier ne l'orpheline plus. Toujours
+lancer via `poetry run` ou cet interpréteur — le Python global n'a pas `uvicorn`.
+
 Endpoints (v1, cf. [`contracts/openapi.yaml`](contracts/openapi.yaml)) :
 
 - `GET /api/v2/health` — vivacité + état du modèle

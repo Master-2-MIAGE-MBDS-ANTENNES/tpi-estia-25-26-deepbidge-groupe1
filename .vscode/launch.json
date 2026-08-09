@@ -19,6 +19,12 @@
             "module": "uvicorn",
             "args": ["infrastructure.http.app:create_app", "--factory", "--app-dir", "src"],
             "cwd": "${workspaceFolder}/backend",
+            // L'environnement du projet, jamais le Python global : celui-ci n'a pas uvicorn.
+            // `poetry install` depuis backend/ le cree dans backend/.venv (cf. poetry.toml).
+            "python": "${workspaceFolder}/backend/.venv/bin/python",
+            "windows": {
+                "python": "${workspaceFolder}/backend/.venv/Scripts/python.exe"
+            },
             "justMyCode": true
         }
     ],
