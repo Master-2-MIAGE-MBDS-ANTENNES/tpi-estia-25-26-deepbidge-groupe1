@@ -5,9 +5,22 @@ from domain.stenosis import SideMeasurement, StenosisMeasurementError, measure_s
 from inference.postprocess import encode_mask_png_base64, extract_carotid_areas
 from inference.preprocess import decode_base64_image, preprocess_image
 
-from .schemas import DetectStenosisRequest, DetectStenosisResponse, HealthResponse
+from .schemas import DetectStenosisRequest, DetectStenosisResponse, ErrorResponse, HealthResponse
 
 router = APIRouter(prefix="/api/v2")
+
+# Sans ça, le schéma servi annoncerait le 422 par défaut de FastAPI (HTTPValidationError),
+# que les gestionnaires d'erreurs ne renvoient jamais : le contrat et le service mentiraient
+# chacun de leur côté. Les descriptions viennent de packages/contracts/openapi.yaml.
+ERROR_RESPONSES: dict[int | str, dict[str, object]] = {
+    400: {"model": ErrorResponse, "description": "Requete invalide (aucune image decodable)"},
+    413: {"model": ErrorResponse, "description": "Requete trop volumineuse"},
+    422: {
+        "model": ErrorResponse,
+        "description": "Corps de requete hors schema ou aucune carotide mesurable.",
+    },
+    500: {"model": ErrorResponse, "description": "Erreur interne (modele non charge, echec d'inference)"},
+}
 
 
 @router.get("/health", response_model=HealthResponse)
@@ -45,7 +58,7 @@ def _recommend_side(
     )
 
 
-@router.post("/detect-stenosis", response_model=DetectStenosisResponse)
+@router.post("/detect-stenosis", response_model=DetectStenosisResponse, responses=ERROR_RESPONSES)
 def detect_stenosis(payload: DetectStenosisRequest, request: Request) -> DetectStenosisResponse:
     model = request.app.state.model
     settings = request.app.state.settings

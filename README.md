@@ -329,6 +329,16 @@ Règles non négociables :
 - `pixel_spacing_mm` est obligatoire en entrée depuis la V2 (objectif O2) : absent ou non
   positif ⇒ `422`, jamais de repli silencieux sur des pixels.
 
+Deux garde-fous rendent ces règles vérifiables, parce qu'une source de vérité que rien ne
+vérifie n'en est pas une :
+
+- **Contrat → client C#.** La CI régénère le client et échoue si le fichier committé diffère.
+  Après toute modification du contrat : `cd packages/contracts && nswag run nswag.json`.
+- **Contrat ↔ service.** `services/ai-api/tests/test_contract.py` compare le schéma servi par
+  FastAPI au `openapi.yaml` : chemins, méthodes, codes de statut, noms de propriétés, et
+  garantie de présence des champs promis en sortie. Comparaison ciblée, pas égalité stricte —
+  descriptions et exemples ont le droit de diverger.
+
 ## Sécurité du service `ai-api`
 
 | Point | Règle |

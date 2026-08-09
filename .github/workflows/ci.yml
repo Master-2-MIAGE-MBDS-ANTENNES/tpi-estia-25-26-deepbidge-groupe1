@@ -69,3 +69,26 @@ jobs:
 
       - name: Test
         run: dotnet test DeepBridge.slnx --no-build
+
+  contract:
+    name: Contrat -> client C# genere
+    # Le contrat est la source de verite : un client non regenere doit faire echouer la PR,
+    # pas dormir dans le depot. La version de NSwag est figee, sinon l'en-tete du fichier
+    # genere change et le diff devient un faux positif.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Install NSwag
+        run: dotnet tool install --global NSwag.ConsoleCore --version 14.7.1
+
+      - name: Regenerate the client from openapi.yaml
+        working-directory: packages/contracts
+        run: nswag run nswag.json
+
+      - name: Fail if the committed client is stale
+        run: git diff --exit-code apps/desktop/src/Services/StenosisApiClient.Generated.cs
