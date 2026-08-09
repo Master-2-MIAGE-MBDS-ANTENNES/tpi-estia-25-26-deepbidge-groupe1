@@ -43,9 +43,15 @@ validé cliniquement**, à faire relire par un référent médical — cf. [Aver
 Les entrées `symptomatic`, `patient_age_years` et `patient_sex` sont optionnelles ; absentes,
 elles ne sont pas remplacées par une valeur supposée : la sortie vaut « avis spécialisé requis ».
 
-**Ce qui n'est pas encore câblé :** le visualiseur n'appelle pas encore `services/ai-api` —
-le client C# généré (`StenosisApiClient.Generated.cs`) existe mais n'est pas utilisé. Les
-mesures NASCET/ECST n'ont pas été confrontées aux comptes rendus du dataset CHU Nice.
+Le visualiseur **appelle l'API** : bouton « Analyser les carotides », qui envoie la plage
+cervicale sélectionnée (encodée en PNG) à `POST /api/v2/detect-stenosis` et affiche, par
+carotide, NASCET et ECST côte à côte, la conduite à tenir avec la règle et la version de
+table qui l'ont produite, les avertissements et le masque de segmentation superposé à la
+coupe. L'URL du service se règle par la variable d'environnement `DEEPBRIDGE_API_URL`
+(défaut `http://localhost:8000`).
+
+**Ce qui n'est pas encore fait :** les mesures NASCET/ECST n'ont pas été confrontées aux
+comptes rendus du dataset CHU Nice, et la fiabilité du U-Net hérité n'est pas mesurée.
 
 **Ce qui a été écarté, mesures à l'appui :** la recommandation *apprise* sur les issues
 opératoires du dataset (la cible du brief pour O3). Le tableur clinique a bien été apparié
@@ -93,6 +99,13 @@ dotnet test DeepBridge.slnx
 Dans l'application : sélectionner un dossier parent contenant des sous-dossiers de séries
 DICOM (`*.dcm`), choisir une série, ouvrir le visualiseur, parcourir les coupes, ajuster le
 fenêtrage, lancer la localisation heuristique du cou ou le rendu 3D.
+
+Pour l'analyse des carotides, le service IA ci-dessous doit tourner. Si son URL n'est pas
+`http://localhost:8000` :
+
+```bash
+DEEPBRIDGE_API_URL=http://mon-hote:8000 dotnet run --project apps/desktop/DeepBridge.Desktop.csproj
+```
 
 ### Service IA (`services/ai-api`)
 
