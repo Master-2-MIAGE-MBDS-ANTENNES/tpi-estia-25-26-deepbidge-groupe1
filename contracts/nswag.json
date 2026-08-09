@@ -1,0 +1,38 @@
+{
+  "runtime": "Net100",
+  "defaultVariables": null,
+  "documentGenerator": {
+    "fromDocument": {
+      "json": null,
+      "url": "openapi.yaml",
+      "output": null
+    }
+  },
+  "codeGenerators": {
+    "openApiToCSharpClient": {
+      "clientBaseClass": null,
+      "configurationClass": null,
+      "generateClientClasses": true,
+      "generateClientInterfaces": true,
+      "generateDtoTypes": true,
+      "generateOptionalParameters": true,
+      "className": "StenosisApiClient",
+      "operationGenerationMode": "SingleClientFromOperationId",
+      "additionalNamespaceUsages": [],
+      "generateExceptionClasses": true,
+      "exceptionClass": "StenosisApiException",
+      "wrapDtoExceptions": true,
+      "useHttpClientCreationMethod": false,
+      "injectHttpClient": true,
+      "disposeHttpClient": false,
+      "useBaseUrl": true,
+      "generateBaseUrlProperty": true,
+      "generateSyncMethods": false,
+      "namespace": "DeepBridge.Desktop.Infrastructure.Api.Generated",
+      "requiredPropertiesMustBeDefined": true,
+      "generateNullableReferenceTypes": true,
+      "jsonLibrary": "SystemTextJson",
+      "output": "../frontend/src/DeepBridge.Desktop/src/Infrastructure/Api/StenosisApiClient.Generated.cs"
+    }
+  }
+}

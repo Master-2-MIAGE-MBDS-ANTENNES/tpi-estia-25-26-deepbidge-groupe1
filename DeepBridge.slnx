@@ -1,6 +1,7 @@
 <Solution>
-  <Project Path="apps/desktop/DeepBridge.Desktop.csproj" />
-  <Project Path="apps/desktop/tests/DeepBridge.Desktop.Tests.csproj" />
-  <Project Path="packages/dicom-core/DeepBridge.DicomCore.csproj" />
-  <Project Path="packages/dicom-core/tests/DeepBridge.DicomCore.Tests.csproj" />
+  <Project Path="frontend/src/DeepBridge.Dicom.Domain/DeepBridge.Dicom.Domain.csproj" />
+  <Project Path="frontend/src/DeepBridge.Dicom.Infrastructure/DeepBridge.Dicom.Infrastructure.csproj" />
+  <Project Path="frontend/src/DeepBridge.Desktop/DeepBridge.Desktop.csproj" />
+  <Project Path="frontend/tests/DeepBridge.Dicom.Tests/DeepBridge.Dicom.Tests.csproj" />
+  <Project Path="frontend/tests/DeepBridge.Desktop.Tests/DeepBridge.Desktop.Tests.csproj" />
 </Solution>

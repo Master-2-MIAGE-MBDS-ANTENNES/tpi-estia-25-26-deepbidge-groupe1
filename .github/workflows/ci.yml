@@ -8,7 +8,7 @@ on:
 
 jobs:
   python:
-    name: Python ${{ matrix.python-version }} (ai-api)
+    name: Python ${{ matrix.python-version }} (backend)
     runs-on: ubuntu-latest
     # Both ends of the range declared in pyproject.toml (>=3.12,<3.14), so the
     # supported versions are the tested ones.
@@ -18,7 +18,7 @@ jobs:
         python-version: ["3.12", "3.13"]
     defaults:
       run:
-        working-directory: services/ai-api
+        working-directory: backend
     steps:
       - uses: actions/checkout@v4
         with:
@@ -87,8 +87,8 @@ jobs:
         run: dotnet tool install --global NSwag.ConsoleCore --version 14.7.1
 
       - name: Regenerate the client from openapi.yaml
-        working-directory: packages/contracts
+        working-directory: contracts
         run: nswag run nswag.json
 
       - name: Fail if the committed client is stale
-        run: git diff --exit-code apps/desktop/src/Services/StenosisApiClient.Generated.cs
+        run: git diff --exit-code frontend/src/DeepBridge.Desktop/src/Infrastructure/Api/StenosisApiClient.Generated.cs

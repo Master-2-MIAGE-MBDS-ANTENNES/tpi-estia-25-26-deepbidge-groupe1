@@ -18,17 +18,17 @@ repos:
         args: [--maxkb=1000]
         # *.h5 goes through Git LFS; this catches any large binary that did not.
 
-  # Python (services/ai-api/): lint + format
+  # Python (backend/): lint + format
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.12.10
     hooks:
       - id: ruff
-        name: ruff check (ai-api)
-        files: ^services/ai-api/
+        name: ruff check (backend)
+        files: ^backend/
         args: [--fix]
       - id: ruff-format
-        name: ruff format (ai-api)
-        files: ^services/ai-api/
+        name: ruff format (backend)
+        files: ^backend/
 
   # Secrets
   - repo: https://github.com/gitleaks/gitleaks
@@ -36,12 +36,12 @@ repos:
     hooks:
       - id: gitleaks
 
-  # C# (apps/desktop, packages/dicom-core): format via the root solution
+  # C# (frontend/): format via the root solution
   - repo: local
     hooks:
       - id: dotnet-format
         name: dotnet format (DeepBridge.slnx)
         entry: dotnet format DeepBridge.slnx --verify-no-changes
         language: system
-        files: ^(apps/desktop/(src|tests|DeepBridge\.Desktop(\.Tests)?\.csproj)|packages/dicom-core/(src|tests|DeepBridge\.DicomCore(\.Tests)?\.csproj)|DeepBridge\.slnx)
+        files: ^(frontend/(src|tests)/|DeepBridge\.slnx)
         pass_filenames: false

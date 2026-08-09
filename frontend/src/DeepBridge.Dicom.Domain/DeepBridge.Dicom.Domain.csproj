@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <!-- src/ and tests/ are separate assemblies, so compile src/ only. -->
+        <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Include="src/**/*.cs" />
+    </ItemGroup>
+
+    <PropertyGroup Condition="'$(Configuration)'=='Release'">
+        <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    </PropertyGroup>
+
+    <!-- Aucun PackageReference, et c'est le sujet : le domaine ne compile qu'avec la
+         bibliotheque standard. Ajouter EvilDICOM, Avalonia ou un client HTTP ici casse
+         la compilation d'un projet qui ne les a pas : la regle est tenue par le
+         compilateur, pas par la revue. -->
+
+</Project>

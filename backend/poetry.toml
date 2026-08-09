@@ -1,0 +1,6 @@
+# L'environnement vit dans backend/.venv, pas dans le cache global de Poetry.
+# Deux raisons : VS Code le detecte tout seul (plus d'interpreteur global qui n'a pas
+# uvicorn), et un deplacement du dossier ne l'orpheline plus -- Poetry indexe ses
+# environnements de cache sur le chemin du projet.
+[virtualenvs]
+in-project = true
