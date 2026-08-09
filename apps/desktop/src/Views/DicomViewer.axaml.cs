@@ -3,12 +3,15 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using DeepBridge.Desktop.Rendering;
+using DeepBridge.Desktop.Services;
 using DeepBridge.Desktop.ViewModels;
 
 namespace DeepBridge.Desktop.Views;
 
 public partial class DicomViewer : Window
 {
+    private StenosisAnalysisViewModel? _analysis;
+
     // Parameterless constructor required by the Avalonia XAML loader.
     public DicomViewer()
     {
@@ -20,6 +23,11 @@ public partial class DicomViewer : Window
         var ctx = new DicomViewerViewModel();
         ctx.LoadSeries(folder);
         DataContext = ctx;
+
+        // Les coupes partent vers l'API telles qu'elles sont affichées : même fenêtrage.
+        _analysis = new StenosisAnalysisViewModel(
+            StenosisApi.Create(),
+            slice => AvaloniaBitmapConverter.EncodePng(slice, ctx.WindowWidth, ctx.WindowCenter));
 
         WindowOptimisationComboBox.ItemsSource = ctx.WindowingOptions;
 
@@ -67,7 +75,34 @@ public partial class DicomViewer : Window
 
         WindowWidthSliderLabel.Text = $"Window Width : {ctx.WindowWidth}";
         WindowWidthSlider.Value = ctx.WindowWidth;
+
+        UpdateMaskOverlay(index);
         #endregion
+    }
+
+    // Le masque n'existe que pour les coupes envoyées à l'API : ailleurs, rien à superposer.
+    private void UpdateMaskOverlay(int index)
+    {
+        var mask = _analysis?.MaskForSlice(index);
+        MaskOverlay.Source = mask is null ? null : AvaloniaBitmapConverter.DecodePng(mask);
+        MaskOverlay.IsVisible = mask is not null;
+    }
+
+    private void ShowAnalysis()
+    {
+        if (_analysis is null)
+        {
+            return;
+        }
+
+        AnalysisStatus.Text = _analysis.Status;
+        LeftMeasurementInfo.Text = _analysis.LeftMeasurement;
+        RightMeasurementInfo.Text = _analysis.RightMeasurement;
+        LeftRecommendationInfo.Text = _analysis.LeftRecommendation;
+        RightRecommendationInfo.Text = _analysis.RightRecommendation;
+        AnalysisWarnings.Text = _analysis.Warnings;
+        AnalysisMethod.Text = _analysis.Method.Length > 0 ? $"Méthode : {_analysis.Method}" : string.Empty;
+        AnalysisDisclaimer.Text = _analysis.Disclaimer;
     }
 
     #region Events
@@ -96,6 +131,36 @@ public partial class DicomViewer : Window
             ctx.ApplyNeckDetectionResult(dialog.Result);
             ChangeSlice(ctx.CurrentSlice);
         }
+    }
+
+    private async void AnalyzeStenosis_Click(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not DicomViewerViewModel ctx || _analysis is null)
+        {
+            return;
+        }
+
+        _analysis.Symptomatic = SymptomaticCheck.IsChecked;
+        AnalyzeButton.IsEnabled = false;
+        AnalysisStatus.Text = $"Analyse des coupes {ctx.MinSlice} à {ctx.MaxSlice} en cours…";
+        try
+        {
+            await _analysis.AnalyzeAsync(ctx.Dicoms, ctx.MinSlice, ctx.MaxSlice);
+        }
+        catch (Exception exception)
+        {
+            // Le ViewModel traite les erreurs du service ; il reste l'encodage des coupes.
+            // Sans ce filet, un handler `async void` ferait tomber l'application.
+            AnalysisStatus.Text = $"Échec de l'analyse : {exception.Message}";
+            return;
+        }
+        finally
+        {
+            AnalyzeButton.IsEnabled = true;
+        }
+
+        ShowAnalysis();
+        UpdateMaskOverlay(ctx.CurrentSlice);
     }
 
     private async void Render3D_Click(object? sender, RoutedEventArgs e)

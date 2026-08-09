@@ -24,9 +24,8 @@ de fonctionner sans modification.
   chaque sortie précisément pour qu'une décision passée reste rejouable après amendement.
 - `GET /api/v2/health` renvoie `version: "2.1.0"`.
 
-Client C# **non régénéré** à cette étape (`nswag run packages/contracts/nswag.json` reste
-à passer) : `apps/desktop` n'appelle encore aucun endpoint — le câblage du visualiseur sur
-l'API reste à faire.
+Client C# régénéré depuis ce contrat (`nswag run packages/contracts/nswag.json`). Il est
+consommé par `apps/desktop` depuis le 2026-08-09.
 
 ## 2.0.0 — 2026-08-07 (Objectif O2)
 

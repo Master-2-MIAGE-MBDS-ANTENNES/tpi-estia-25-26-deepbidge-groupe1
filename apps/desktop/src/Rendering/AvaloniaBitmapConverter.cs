@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Media.Imaging;
@@ -40,4 +41,19 @@ public class AvaloniaBitmapConverter
         return bmp;
     }
 
+    // PNG encoding for the ai-api payload: Avalonia writes PNG, so dicom-core keeps
+    // needing no image codec of its own.
+    public static byte[] EncodePng(DicomMetadata metadata, int windowWidth = -1, int windowCenter = -1)
+    {
+        using var stream = new MemoryStream();
+        ConvertToAvaloniaBitmap(metadata, windowWidth, windowCenter).Save(stream);
+        return stream.ToArray();
+    }
+
+    // Segmentation masks come back as PNG: decoded here to be overlaid on the slice.
+    public static Bitmap DecodePng(byte[] png)
+    {
+        using var stream = new MemoryStream(png);
+        return new Bitmap(stream);
+    }
 }

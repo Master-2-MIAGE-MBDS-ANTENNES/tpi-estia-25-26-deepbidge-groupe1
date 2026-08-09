@@ -11,6 +11,60 @@ L'état d'origine du dépôt, avant la refonte, reste accessible via le tag Git
 
 ---
 
+## 2026-08-09 — Le visualiseur parle enfin à l'API
+
+### Le problème
+
+Les deux moitiés du produit existaient sans se parler : le client C# généré depuis le
+contrat n'était appelé nulle part, et aucune mesure NASCET/ECST n'avait jamais atteint
+l'écran. Le pipeline s'arrêtait à la détection du cou.
+
+### Les quatre choix qui portent le câblage
+
+**L'encodage PNG se fait avec Avalonia, pas dans `dicom-core`.** Le contrat attend des
+coupes encodées ; `dicom-core` n'a pas le droit de dépendre d'un paquet UI et n'embarque
+aucun codec. Avalonia sait déjà écrire du PNG et est déjà une dépendance de l'application :
+`AvaloniaBitmapConverter.EncodePng` réutilise la conversion existante plutôt que d'ajouter
+un encodeur. Les coupes partent telles qu'elles sont affichées — même fenêtrage.
+
+**Le ViewModel d'analyse ne connaît ni HTTP ni Avalonia.** `StenosisAnalysisViewModel`
+reçoit le client généré et l'encodeur (`Func<DicomMetadata, byte[]>`) par construction. Il
+est donc testable sans serveur ni interface : sept tests couvrent le cas nominal, la
+carotide non mesurable, la réindexation de la coupe lésée, `PixelSpacing` absent, le service
+injoignable et une erreur du contrat.
+
+**Une entrée absente n'est jamais inventée.** Le caractère symptomatique n'existe dans aucun
+tag DICOM : c'est une case à cocher à **trois états**, l'indéterminé restant indéterminé —
+la table de règles répondra « avis spécialisé requis » plutôt qu'une conduite fondée sur une
+supposition. De même, `PixelSpacing` manquant **n'appelle pas** l'API : le service répondrait
+422, l'écran le dit avant.
+
+**Les index sont retraduits avant affichage.** `stenosis_slice_index` indexe les coupes
+envoyées, pas la série : il est réinjecté dans la numérotation du curseur de coupes, la
+seule visible à l'écran. Même logique pour les masques, superposés uniquement sur les coupes
+réellement analysées.
+
+### Vérifié
+
+Bout en bout contre le service lancé en local, sur une vraie série TSA du dataset : `HTTP
+200`, une carotide mesurée avec sa conduite à tenir (`rule_id`, `rules_version`), l'autre à
+`null` avec le motif nommé dans `warnings`, huit masques PNG 256×256. Le cas 422
+`STENOSIS_NOT_MEASURABLE` a été observé aussi — c'est ce qui s'affiche quand aucune carotide
+n'est mesurable, jamais un 0 %.
+
+`dotnet format`, `dotnet build -warnaserror`, 55 tests C# verts.
+
+### Non vérifié
+
+L'écran lui-même : rendu du panneau de résultats, alignement du masque sur la coupe,
+comportement du bouton pendant une analyse longue. Cette validation manuelle est suivie à
+part. Le plafond connu : une coupe pèse ~57 Ko encodée (mesuré), donc au-delà de ~350
+coupes la requête dépasse la limite de 20 Mo du service et retourne `REQUEST_TOO_LARGE` —
+l'écran affiche alors « réduisez la plage de coupes » plutôt qu'un sous-échantillonnage
+silencieux qui fausserait la mesure.
+
+---
+
 ## 2026-08-09 — Le dataset est apparié, et il écarte la recommandation chiffrée
 
 ### Le problème
