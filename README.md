@@ -45,9 +45,17 @@ elles ne sont pas remplacées par une valeur supposée : la sortie vaut « avis 
 
 **Ce qui n'est pas encore câblé :** le visualiseur n'appelle pas encore `services/ai-api` —
 le client C# généré (`StenosisApiClient.Generated.cs`) existe mais n'est pas utilisé. Les
-mesures NASCET/ECST n'ont pas été confrontées aux comptes rendus du dataset CHU Nice, et la
-recommandation dérivée des issues opératoires réelles du dataset reste à faire. Ces points
-sont suivis dans les [issues GitHub](../../issues) du dépôt plutôt que dans ce README.
+mesures NASCET/ECST n'ont pas été confrontées aux comptes rendus du dataset CHU Nice.
+
+**Ce qui a été écarté, mesures à l'appui :** la recommandation *apprise* sur les issues
+opératoires du dataset (la cible du brief pour O3). Le tableur clinique a bien été apparié
+aux études DICOM, mais il ne dit pas quel côté a été opéré, ne contient que des patients
+opérés, et laisse 121 cas exploitables pour 12 complications. Le raisonnement complet et les
+chiffres sont dans [`docs/DATASET.md`](docs/DATASET.md) ; la table de règles NASCET reste la
+réponse livrée pour O3.
+
+Le reste du travail en cours est suivi dans les [issues GitHub](../../issues) du dépôt
+plutôt que dans ce README.
 
 ## Structure du dépôt
 
@@ -326,8 +334,9 @@ Règles non négociables :
   refonte (audit de l'existant, décisions prises, mapping ancien → nouveau).
 - [`packages/contracts/CHANGELOG.md`](packages/contracts/CHANGELOG.md) — historique des
   ruptures de compatibilité du contrat HTTP.
-- [Issues GitHub](../../issues) — objectifs cliniques restants (O1 crop cervical, O2
-  NASCET/ECST, O3 recommandation) et dette technique connue.
+- [`docs/DATASET.md`](docs/DATASET.md) — ce que contient le dataset CHU Nice (colonnes,
+  effectifs, jointure tableur ↔ études) et ce qu'on peut légitimement en tirer.
+- [Issues GitHub](../../issues) — travail restant et dette technique connue.
 
 ## Avertissement
 

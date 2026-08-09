@@ -11,14 +11,15 @@ L'état d'origine du dépôt, avant la refonte, reste accessible via le tag Git
 
 ---
 
-## 2026-08-09 — Le dataset est apparié, et il ferme #10 (issue #9)
+## 2026-08-09 — Le dataset est apparié, et il écarte la recommandation chiffrée
 
 ### Le problème
 
-O3 « chiffré » (#10) suppose de relier une issue opératoire à une étude DICOM. Personne ne
-savait comment une ligne du tableur se rattachait à un dossier `scan/`, ni combien de cas
-survivraient à cet appariement. Tant que ce chiffre n'existait pas, #10 restait une
-intention.
+La cible du brief pour O3 est une recommandation **chiffrée sur la cohorte** (« % de
+complication pour ce profil »), pas une table de seuils. Elle suppose de relier une issue
+opératoire à une étude DICOM. Personne ne savait comment une ligne du tableur se rattachait
+à un dossier `scan/`, ni combien de cas survivraient à cet appariement. Tant que ce chiffre
+n'existait pas, cette cible restait une intention.
 
 ### Ce qu'on a trouvé
 
@@ -35,34 +36,46 @@ examens antérieurs à l'intervention. C'est bien un bilan pré-opératoire.
 En retenant les études qui portent réellement une série carotidienne (`SeriesDescription`
 commençant par `TSA`, ≥ 40 coupes) : **121 cas exploitables, 12 complications à J30**.
 
-### La décision : #10 est fermée, #4 reste la réponse O3
+### La décision : on abandonne l'apprentissage, la table de règles reste la réponse O3
 
 Quatre obstacles, et le premier suffit :
 
-1. **Aucune colonne ne dit quel côté a été opéré.** #10 veut une probabilité par carotide,
-   NASCET est calculé par côté, et l'issue n'est rattachable à aucune artère. Six
-   commentaires libres mentionnent un côté, sur 651 lignes.
+1. **Aucune colonne ne dit quel côté a été opéré.** La sortie visée est une probabilité par
+   carotide, NASCET est calculé par côté, et l'issue opératoire n'est rattachable à aucune
+   artère. Six commentaires libres mentionnent un côté, sur 651 lignes.
 2. **Le registre ne contient que des opérés.** « Opérer ou ne pas opérer » n'a pas de
    contrefactuel dans une cohorte où personne ne s'est abstenu.
 3. **12 événements** ne portent pas une régression sur âge, sexe, symptomatique et NASCET.
 4. **Le NASCET n'est pas dans le tableur** : il viendrait de notre U-Net, dont la fiabilité
-   n'est pas mesurée (#11). L'erreur de mesure s'ajouterait au bruit de l'issue.
+   n'a pas été mesurée. L'erreur de mesure s'ajouterait au bruit de l'issue.
 
 Le tout est mesuré par `tools/dataset-linkage.py` (rejouable, n'imprime que des agrégats) et
 écrit dans `docs/DATASET.md`. Ce que le dataset autorise encore, si on veut un chiffre issu
 de la cohorte, c'est un **taux de base descriptif** — jamais une prédiction individuelle.
 
+### Le tableur n'est pas nettoyé, il est documenté
+
+Registre tenu à la main : 7 lignes vides en fin de feuille, une sentinelle `x` mêlée aux
+colonnes 0/1, des `#VALUE!` propagés dans `Durée KOP`, du texte libre dans une colonne codée,
+et 87 cellules vides sur `Hématomes`. Rien de contradictoire en revanche — aucun doublon,
+âges cohérents.
+
+Aucun fichier nettoyé n'est produit : il vivrait dans `data/`, qui n'est jamais commité, donc
+il ne serait partagé avec personne. Et le défaut qui compte — un vide vaut-il « non » ou
+« non renseigné » ? — se tranche avec un médecin, pas avec un script. Les cinq règles de
+normalisation à appliquer sont écrites dans `docs/DATASET.md`.
+
 ### Le déchet trouvé au passage
 
-`AIT/AVC`, que #10 comptait utiliser comme caractère symptomatique, est en fait un
+`AIT/AVC`, candidat évident au caractère symptomatique pré-opératoire, est en fait un
 **événement post-opératoire** : ses 17 positifs sont tous positifs sur `cplction N`. L'entrée
-`symptomatic` de la table de règles de #4 n'a donc pas de source confirmée dans le dataset ;
+`symptomatic` de la table de règles n'a donc pas de source confirmée dans le dataset ;
 `S+` est le seul candidat plausible et demande une confirmation médicale. Trois autres points
 d'ambiguïté sont listés en fin de `docs/DATASET.md`.
 
 ---
 
-## 2026-08-08 — La recommandation sort d'une table de règles, pas du code (issue #4, O3 MVP)
+## 2026-08-08 — La recommandation sort d'une table de règles, pas du code (O3, MVP)
 
 ### Le problème
 
@@ -79,7 +92,7 @@ valider cette table et la parcourir — aucun seuil en dur dans le Python. Un r�
 amende un fichier de données, pas du code.
 
 Huit règles : `< 50 %`, `50–69 %` (symptomatique × sexe), `≥ 70 %` (symptomatique, et
-asymptomatique modulé par l'âge). L'âge et le sexe, laissés ouverts par l'issue, sont
+asymptomatique modulé par l'âge). L'âge et le sexe, laissés ouverts par le cadrage, sont
 intégrés là où la littérature les distingue vraiment : bénéfice non démontré chez la femme
 entre 50 et 69 % (Rothwell, *Lancet* 2004;363:915-924), bénéfice non établi chez
 l'asymptomatique au-delà de 75-80 ans (ACST-1, *Lancet* 2010;376:1074-1084).
@@ -110,9 +123,10 @@ Additif, aucune rupture : `/api/v2/*` inchangé, `recommendation_{left,right}` n
 régénéré depuis `openapi.yaml` (NSwag), pas édité à la main.
 
 **Ce que ça n'est pas.** Cette table est un filet de sécurité, pas l'objectif du brief. La
-recommandation dérivée des issues opératoires réelles du dataset CHU Nice reste l'issue #10,
-qui dépend de l'exploration des métadonnées (#9). Les seuils ci-dessus sont un **squelette
-de travail non validé cliniquement**, et le fichier le dit en en-tête.
+recommandation dérivée des issues opératoires réelles du dataset CHU Nice reste à faire, et
+dépend d'abord de l'appariement tableur ↔ études DICOM (fait le lendemain : voir l'entrée du
+2026-08-09, qui l'écarte). Les seuils ci-dessus sont un **squelette de travail non validé
+cliniquement**, et le fichier le dit en en-tête.
 
 **Vérifié :** 82 tests pytest verts (dont une assertion par règle de `rules.yaml`, un
 contrôle que toute règle ajoutée sans test fait échouer la suite, les bornes semi-ouvertes
@@ -124,7 +138,7 @@ cette table. Aucune confrontation aux comptes rendus du dataset.
 
 ---
 
-## 2026-08-07 — NASCET et ECST en millimètres, l'heuristique en pixels supprimée (issue #3, O2)
+## 2026-08-07 — NASCET et ECST en millimètres, l'heuristique en pixels supprimée (O2)
 
 ### Le problème
 
@@ -196,12 +210,12 @@ série vide, lésion en bord de série, coupes non segmentées, outlier sur le s
 ruff et mypy propres, `dotnet build -warnaserror` et `dotnet format` verts.
 
 **Non vérifié :** aucune confrontation aux comptes rendus du dataset CHU Nice. Les
-pourcentages sortent d'un masque U-Net dont la fiabilité est elle-même en question
-(issue #11) — la mesure est juste, sa matière première n'est pas validée.
+pourcentages sortent d'un masque U-Net dont la fiabilité est elle-même en question — la
+mesure est juste, sa matière première n'est pas validée.
 
 ---
 
-## 2026-08-07 — Détection du cou : seuils sortis du code, puis calibrés sur le dataset (issue #2, O1)
+## 2026-08-07 — Détection du cou : seuils sortis du code, puis calibrés sur le dataset (O1)
 
 ### Le problème
 
@@ -312,7 +326,7 @@ pas mesuré.
 
 ---
 
-## 2026-08-07 — `DicomMetadata` : PixelSpacing complet, âge et date de naissance (issue #1)
+## 2026-08-07 — `DicomMetadata` : PixelSpacing complet, âge et date de naissance
 
 ### Le problème
 

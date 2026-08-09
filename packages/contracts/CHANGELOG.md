@@ -3,7 +3,7 @@
 Toute rupture de compatibilité de `openapi.yaml` est listée ici (règles de contrat dans
 `README.md` : « toute rupture ⇒ nouvelle version d'URL + entrée dans ce fichier »).
 
-## 2.1.0 — 2026-08-08 (Objectif O3, MVP — issue #4)
+## 2.1.0 — 2026-08-08 (Objectif O3, MVP)
 
 **Additif, aucune rupture** : l'URL reste `/api/v2/*`, tous les nouveaux champs d'entrée
 sont optionnels et les nouveaux champs de sortie sont `nullable`. Un client 2.0.0 continue
@@ -25,7 +25,8 @@ de fonctionner sans modification.
 - `GET /api/v2/health` renvoie `version: "2.1.0"`.
 
 Client C# **non régénéré** à cette étape (`nswag run packages/contracts/nswag.json` reste
-à passer) : `apps/desktop` n'appelle encore aucun endpoint, c'est l'objet de l'issue #5.
+à passer) : `apps/desktop` n'appelle encore aucun endpoint — le câblage du visualiseur sur
+l'API reste à faire.
 
 ## 2.0.0 — 2026-08-07 (Objectif O2)
 

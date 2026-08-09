@@ -1,4 +1,4 @@
-"""Mesure la jointure entre BaseCarotideAnonymisee.xlsx et les etudes DICOM (issue #9).
+"""Mesure la jointure entre BaseCarotideAnonymisee.xlsx et les etudes DICOM.
 
 Ne sort que des agregats : aucune ligne patient, aucun identifiant, jamais.
 Les chiffres publies dans docs/DATASET.md viennent d'ici.
@@ -29,8 +29,25 @@ MIN_SLICES = 40  # meme seuil que tools/neck-validation.cs
 def read_sheet(path: Path) -> tuple[list[str], list[tuple]]:
     ws = openpyxl.load_workbook(path, data_only=True).worksheets[0]
     rows = list(ws.iter_rows(values_only=True))
-    header = [str(h) for h in rows[0]]
-    return header, [r for r in rows[1:] if r[0] is not None]  # 'Ordre tout' vide = ligne fantome
+    return [str(h) for h in rows[0]], rows[1:]
+
+
+def print_quality(header: list[str], raw: list[tuple], rows: list[tuple]) -> None:
+    """Etat de proprete du tableur : ce qu'un consommateur devrait normaliser."""
+    print(f"lignes fantomes ('Ordre tout' vide) : {len(raw) - len(rows)}")
+    print(f"intitules avec espace parasite      : {[h for h in header if h != h.strip()]}")
+    print(f"lignes dupliquees                   : {len(rows) - len({tuple(map(str, r)) for r in rows})}")
+    pairs = {(str(r[header.index("DDN")]), str(r[header.index("DI")])) for r in rows}
+    print(f"couples (DDN, DI) en double         : {len(rows) - len(pairs)}")
+    calc, rnd = header.index("Age calcul"), header.index("Age arrondi")
+    incoherent = sum(1 for r in rows if abs(round(float(r[calc])) - int(r[rnd])) > 1)
+    print(f"'Age calcul' incoherent avec 'Age arrondi' : {incoherent}")
+    for i, name in enumerate(header):
+        values = [r[i] for r in rows]
+        types = collections.Counter(type(v).__name__ for v in values if v is not None)
+        empty = sum(v is None for v in values)
+        if len(types) > 1 or empty:
+            print(f"  {name!r:32} vides={empty:3d} types={dict(types)}")
 
 
 def study_tags(study_dir: Path) -> dict[str, str]:
@@ -56,12 +73,16 @@ def has_tsa_series(study_dir: Path) -> bool:
 def main() -> None:
     sys.stdout.reconfigure(errors="replace")  # consoles cp1252
     root = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_ROOT
-    header, rows = read_sheet(root / XLSX)
+    header, raw = read_sheet(root / XLSX)
+    rows = [r for r in raw if r[0] is not None]  # 'Ordre tout' vide = ligne fantome
     col = {name: i for i, name in enumerate(header)}
     studies = {p.name: p for p in sorted((root / "scan").iterdir()) if p.is_dir()}
 
     print(f"tableur : {len(rows)} lignes utiles, {len(header)} colonnes")
     print(f"etudes  : {len(studies)} dossiers")
+
+    print("\n== proprete du tableur ==")
+    print_quality(header, raw, rows)
 
     keyed = {str(r[col[KEY]]).strip(): r for r in rows if r[col[KEY]]}
     matched = {k: (r, studies[k]) for k, r in keyed.items() if k in studies}

@@ -5,7 +5,7 @@
 > anonymisée, ne doit apparaître ici, dans les tests ou dans les logs.
 
 Tous les chiffres ci-dessous sont produits par `tools/dataset-linkage.py`, rejouable sur la
-copie locale du dataset. Mesures du 2026-08-09 (issue #9).
+copie locale du dataset. Mesures du 2026-08-09.
 
 ## Contenu
 
@@ -22,9 +22,9 @@ L'horodatage des dossiers `scan/` est celui de l'export (janvier 2021), pas celu
 
 ## La jointure : la colonne `CODES`
 
-La question ouverte de #9 (« comment rattacher une ligne à une étude ? ») a une réponse
-directe : la dernière colonne du tableur, `CODES`, **contient le nom du dossier d'étude**.
-Elle est renseignée sur exactement 150 lignes.
+Comment rattacher une ligne du tableur à une étude DICOM ? La réponse est directe : la
+dernière colonne, `CODES`, **contient le nom du dossier d'étude**. Elle est renseignée sur
+exactement 150 lignes.
 
 | Mesure | Valeur |
 |---|---|
@@ -67,9 +67,9 @@ Ce qui est **établi par les données** :
 | `S+` | 250/651 positifs, sans lien avec `AIT/AVC` (9/250 contre 8/401) : ce n'est pas une colonne de complication. **Seul candidat plausible au caractère symptomatique pré-opératoire** — non confirmé. |
 | `cplication J30` | Composite « une complication dans les 30 jours » : 87 positifs, qui recouvrent presque toutes les colonnes `cplction N`, `cplction C` et `Hématomes`. Deux lignes `cplction N = 1` restent à `J30 = 0` (saisie). |
 | `cplction N (stroke + periph)` / `cplction C ` | Complications neurologiques (33) et cardiaques (22). |
-| `Hématomes` | 20 positifs, mais **94 cellules vides** — vide ≠ 0, la colonne semble remplie tardivement. |
+| `Hématomes` | 20 positifs, mais **87 cellules vides** — vide ≠ 0, la colonne semble remplie tardivement. |
 | `re inter` / `Anomalie` | Reprise chirurgicale (17) et anomalie per-opératoire (18) ; `Anomalie comm` en donne le texte libre. |
-| `x` | Valeur sentinelle « inconnu » présente sur une ligne, dans plusieurs colonnes. |
+| `x` | Valeur sentinelle « inconnu », présente dans plusieurs colonnes. |
 
 Ce qui **n'existe pas** dans le tableur, et qui compte :
 
@@ -77,6 +77,39 @@ Ce qui **n'existe pas** dans le tableur, et qui compte :
   sur 651 lignes.
 - **Aucun degré de sténose**. Pas de NASCET, pas d'ECST, pas de mesure de diamètre.
 - Aucune ligne de patient **non opéré** : le registre ne contient que des opérés.
+
+## Qualité du tableur : faut-il le nettoyer ?
+
+C'est un fichier tenu à la main, pas un export de base de données. Ce qu'on y trouve :
+
+| Défaut | Ampleur |
+|---|---|
+| Lignes entièrement vides en fin de feuille | 7 (658 → **651 lignes utiles**) |
+| Intitulés de colonne avec espace parasite | `cplction C `, `commentaires ` |
+| Sentinelle `x` mêlée à des colonnes 0/1 | 1 ligne sur `Arterio`, `re inter`, `Anomalie`, `cplction N`, `cplction C `, `cplication J30` |
+| `heure début` / `heure fin` : horaires ou `x` | 56 et 57 lignes en texte |
+| `Durée KOP` : `#VALUE!` propagé par ces `x` | 57 lignes |
+| Texte libre dans une colonne codée | `Anomalie comm` : 18 valeurs texte, 633 valeurs `0` |
+| Vides non distingués de « négatif » | `Hématomes` 87, `S+` et `AIT/AVC` 1 chacune |
+
+Ce qui est **sain**, en revanche : aucune ligne dupliquée, aucun couple `(DDN, DI)` en double,
+`Age calcul` et `Age arrondi` cohérents sur les 651 lignes, colonnes binaires sans valeur
+hors domaine (à part la sentinelle `x`).
+
+**Verdict : pas de nettoyage à produire.** Un fichier nettoyé vivrait forcément dans `data/`,
+qui n'est jamais commité — il ne serait donc partagé avec personne, et la version de
+référence resterait celle du CHU. Le défaut dominant (vide ≠ 0) est une **question de
+sémantique, pas de format** : il se tranche avec un médecin, pas avec un script. Les règles
+de normalisation à appliquer sont donc écrites ici plutôt que codées :
+
+1. Ne garder que les lignes dont `Ordre tout` est renseigné.
+2. `strip()` sur les intitulés de colonne.
+3. `x` et `#VALUE!` → valeur manquante, jamais `0`.
+4. Un vide reste un vide : ne jamais l'imputer à `0` sans confirmation clinique.
+5. `Anomalie comm` est du texte libre : la lire comme telle, la valeur `0` y signifie « rien ».
+
+`tools/dataset-linkage.py` applique la règle 1, et compte `x` et les vides comme des
+catégories à part entière plutôt que de les fondre dans `0`.
 
 ## Effectifs exploitables
 
@@ -89,7 +122,7 @@ Le `StudyDescription` n'est pas un critère fiable ici : 34 études s'annoncent
 « ANGIOSCANNER CEREBRAL » alors qu'elles portent bien une série TSA. C'est la description de
 série qui tranche, pas celle de l'étude.
 
-| Issue | Positifs / 149 appariées | Positifs / 121 exploitables |
+| Issue opératoire | Positifs / 149 appariées | Positifs / 121 exploitables |
 |---|---|---|
 | `cplication J30` | **12** (+1 `x`) | **12** (+1 `x`) |
 | `cplction N` | 7 | 7 |
@@ -100,37 +133,40 @@ série qui tranche, pas celle de l'étude.
 Les 12 complications à J30 tombent toutes dans le sous-ensemble exploitable — l'effectif
 utile pour un apprentissage est donc **121 cas pour 12 événements**.
 
-## Conclusion pour #10
+## Conclusion : la recommandation ne peut pas être apprise sur ce dataset
 
-**#10 n'est pas réalisable tel que spécifié, et pas à cause de l'effectif seul.** Quatre
-obstacles, du plus rédhibitoire au moins :
+Le brief demande, en cible, une recommandation **chiffrée sur la cohorte** : « le patient
+devrait être opéré (% de réussite sans complication) » ou non. Ce dataset ne permet pas de
+l'apprendre, et pas seulement à cause de l'effectif. Quatre obstacles, du plus rédhibitoire
+au moins :
 
-1. **L'issue n'est pas rattachable à une artère.** La sortie de #10 est une probabilité par
-   carotide (NASCET est calculé par côté), mais aucune colonne ne dit quel côté a été opéré.
-   Une complication ne peut pas être attribuée à l'artère mesurée.
-2. **Il n'y a pas de contrefactuel.** Le brief demande « opérer ou ne pas opérer » ; toutes
-   les lignes du registre sont des patients opérés. On ne peut pas apprendre le bénéfice
-   d'une abstention sur une cohorte où personne ne s'est abstenu.
-3. **12 événements pour 121 cas exploitables.** Même en ignorant 1 et 2, une régression
-   logistique sur âge, sexe, caractère symptomatique et NASCET demande un ordre de grandeur
-   d'événements de plus. Tout pourcentage sorti de 12 événements serait un chiffre sans
-   intervalle utilisable — et la contrainte « un effectif insuffisant se dit » de #10
-   s'appliquerait alors à *tous* les profils.
+1. **L'issue opératoire n'est rattachable à aucune artère.** La sortie visée est une
+   probabilité par carotide (NASCET est calculé par côté), mais aucune colonne ne dit quel
+   côté a été opéré. Une complication ne peut pas être attribuée à l'artère mesurée.
+2. **Il n'y a pas de contrefactuel.** « Opérer ou ne pas opérer » ne s'apprend pas sur une
+   cohorte où toutes les lignes sont des patients opérés : personne ne s'est abstenu, le
+   bénéfice d'une abstention n'est observable nulle part.
+3. **12 événements pour 121 cas exploitables.** Même en ignorant les points 1 et 2, une
+   régression logistique sur âge, sexe, caractère symptomatique et NASCET demande un ordre
+   de grandeur d'événements de plus. Tout pourcentage sorti de 12 événements serait un
+   chiffre sans intervalle de confiance utilisable : la règle « un effectif insuffisant se
+   dit, il ne s'invente pas » s'appliquerait alors à *tous* les profils.
 4. **Le prédicteur central est absent du tableur.** Le NASCET devrait venir de notre propre
-   U-Net, dont la fiabilité n'est pas mesurée (#11) : l'erreur de mesure s'ajouterait au
-   bruit de l'issue.
+   U-Net, dont la fiabilité n'a pas été mesurée : l'erreur de mesure s'ajouterait au bruit
+   de l'issue.
 
-**Ce qui reste livré pour O3 : la table de règles de #4** (`services/ai-api/domain/rules.yaml`),
-qui répond sans données d'issue et reste amendable par un référent médical.
+**Ce qui reste livré pour l'objectif O3 : la table de règles NASCET**
+(`services/ai-api/domain/rules.yaml`), qui répond sans données d'issue et reste amendable
+par un référent médical.
 
-**Ce que le dataset autorise encore**, si on veut un chiffre issu de la cohorte : un **taux
-de base descriptif** (complication à J30 : 87/651 sur le registre complet, 12/149 sur le
-sous-ensemble imagé), présenté comme une statistique de cohorte, jamais comme une prédiction
-individuelle. C'est une décision de #10, pas de #9.
+**Ce que le dataset autorise encore**, si on veut malgré tout un chiffre issu de la cohorte :
+un **taux de base descriptif** (complication à J30 : 87/651 sur le registre complet, 12/149
+sur le sous-ensemble imagé), présenté comme une statistique de cohorte, jamais comme une
+prédiction individuelle.
 
 ## À faire confirmer par un référent médical
 
-- `S+` désigne-t-elle bien le caractère **symptomatique pré-opératoire** ? C'est l'entrée qui
-  manque à la table de règles de #4, et rien dans les données ne tranche.
+- `S+` désigne-t-elle bien le caractère **symptomatique pré-opératoire** ? C'est l'entrée
+  optionnelle `symptomatic` de la table de règles, et rien dans les données ne tranche.
 - Sur `Hématomes`, une cellule vide vaut-elle « pas d'hématome » ou « non renseigné » ?
 - Les 12 discordances de sexe : erreur de saisie du registre, ou mauvais code d'étude ?
