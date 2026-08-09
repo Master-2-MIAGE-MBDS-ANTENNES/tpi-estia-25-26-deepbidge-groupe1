@@ -81,4 +81,4 @@ tenir par le compilateur — à faire le jour où quelqu'un l'aura enfreinte, pa
 - **NASCET/ECST et la recommandation vivent côté backend**, là où sont les masques.
 - **Zéro duplication entre C# et Python** : une règle métier vit à un seul endroit.
 
-Le détail chronologique de ces décisions est dans [`../HISTORY.md`](../HISTORY.md).
+Le détail chronologique de ces décisions est dans [`HISTORY.md`](HISTORY.md).

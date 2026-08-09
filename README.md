@@ -15,7 +15,7 @@ Master 2 MBDS — TPI 2025/2026. Membres : Xan BRION, Valentin TEXIER, Félix CA
 Le dépôt a été entièrement refondu à partir d'un premier prototype (WinForms + Flask,
 dupliqué en plusieurs projets). Le détail de cette refonte — audit de l'existant, décisions
 prises, mapping ancien → nouveau — est conservé dans
-[`HISTORY.md`](HISTORY.md) à titre de trace historique.
+[`docs/HISTORY.md`](docs/HISTORY.md) à titre de trace historique.
 L'état d'origine complet (WinForms x2, ancienne version de l'API) reste accessible via le tag
 Git `legacy-pre-refactor`.
 
@@ -74,20 +74,27 @@ deepbridge/
 │   │   └── infrastructure/
 │   │       ├── http/              # Adaptateur entrant : FastAPI (app, routes, schémas)
 │   │       └── ml/                # Adaptateur sortant : TensorFlow, pixels, masques
+│   ├── models/                    # Poids du U-Net (Git LFS) — lus par ce service seul
+│   ├── tools/                     # Scripts hors service (mesure du dataset)
+│   ├── training/                  # Notebook d'entraînement
 │   └── tests/
 ├── frontend/                      # Client lourd .NET
 │   ├── src/
 │   │   ├── DeepBridge.Dicom/      # Lib DICOM : src/Domain (calcul pur) + src/Infrastructure (lecture)
 │   │   └── DeepBridge.Desktop/    # App Avalonia : src/Presentation + src/Infrastructure
+│   ├── tools/                     # Harnais de calibration + annotations de référence
 │   └── tests/
 ├── contracts/                     # openapi.yaml (source de vérité) + CHANGELOG.md des ruptures
-├── docs/                          # ARCHITECTURE.md, DATASET.md
-├── models/                        # Poids du modèle (Git LFS)
+├── docs/                          # ARCHITECTURE.md, HISTORY.md, DATASET.md
 ├── data/                          # Dataset local, jamais commité (voir ci-dessous)
-├── tools/                         # Scripts de mesure hors application (dataset, calibration)
 ├── DeepBridge.slnx                # Solution .NET (les quatre projets de frontend/)
-└── HISTORY.md                     # Journal des décisions
+└── README.md
 ```
+
+Quatre dossiers versionnés à la racine (plus `data/`, ignoré), et chacun a un propriétaire
+évident : le back, le front, ce qui est **entre** les deux (`contracts/`), et ce qui parle
+des deux (`docs/`). Tout le reste — poids du modèle, scripts, annotations — vit chez celui
+qui s'en sert.
 
 Le découpage interne est décrit dans [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) : trois
 couches, une seule direction de dépendance, et les deux tests qui l'empêchent de dériver.
@@ -201,24 +208,24 @@ du crâne à la crosse aortique.
 
 Le tableur se rattache aux études par sa colonne `CODES` (149 des 150 études appariées, dont
 121 portent une série carotidienne). Colonnes, sémantique, effectifs et limites du dataset :
-[`docs/DATASET.md`](docs/DATASET.md), mesuré par `tools/dataset-linkage.py`.
+[`docs/DATASET.md`](docs/DATASET.md), mesuré par `backend/tools/dataset-linkage.py`.
 
-### Outil de validation (`tools/neck-validation.cs`)
+### Outil de validation (`frontend/tools/neck-validation.cs`)
 
 Application .NET « file-based » (pas de `.csproj`, hors solution — elle dépend du dataset,
 qui n'est pas dans le dépôt) :
 
 ```bash
-dotnet run tools/neck-validation.cs -- survey  <racine scan>              # inventaire des séries
-dotnet run tools/neck-validation.cs -- profile <racine scan> <sortie> [n] [saut]
-dotnet run tools/neck-validation.cs -- sweep   <sortie> <annotations.csv>
+dotnet run frontend/tools/neck-validation.cs -- survey  <racine scan>              # inventaire des séries
+dotnet run frontend/tools/neck-validation.cs -- profile <racine scan> <sortie> [n] [saut]
+dotnet run frontend/tools/neck-validation.cs -- sweep   <sortie> <annotations.csv>
 ```
 
 `profile` ne lit les pixels qu'une fois et met en cache, par coupe, un histogramme des
 niveaux de gris (n'importe quel seuil d'air se recalcule ensuite par somme préfixe) plus une
 reconstruction coronale graduée servant de support d'annotation. `sweep` rejoue ces courbes
 à travers `NeckDetectionService.SelectNeckRange` — le vrai code, pas une réimplémentation —
-pour toutes les combinaisons de seuils. Voir `HISTORY.md` pour la calibration retenue.
+pour toutes les combinaisons de seuils. Voir `docs/HISTORY.md` pour la calibration retenue.
 
 ## Principes d'architecture
 
@@ -252,7 +259,7 @@ pour toutes les combinaisons de seuils. Voir `HISTORY.md` pour la calibration re
 | Hooks Git | **pre-commit** (`.pre-commit-config.yaml`) | Un seul outil pour les deux langages |
 | Secrets | **gitleaks** (via pre-commit) | — |
 | CI | **GitHub Actions** (`.github/workflows/ci.yml`) | Jobs `python` et `dotnet` sur PR vers `main` |
-| Gros fichiers | **Git LFS** (`.gitattributes`) | `models/*.h5` |
+| Gros fichiers | **Git LFS** (`.gitattributes`) | `backend/models/*.h5` |
 
 Installer les hooks une fois après clone :
 
@@ -366,7 +373,7 @@ vérifie n'en est pas une :
 
 ## Documentation complémentaire
 
-- [`HISTORY.md`](HISTORY.md) — trace historique de la
+- [`docs/HISTORY.md`](docs/HISTORY.md) — trace historique de la
   refonte (audit de l'existant, décisions prises, mapping ancien → nouveau).
 - [`contracts/CHANGELOG.md`](contracts/CHANGELOG.md) — historique des
   ruptures de compatibilité du contrat HTTP.

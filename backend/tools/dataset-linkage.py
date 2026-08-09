@@ -4,10 +4,10 @@ Ne sort que des agregats : aucune ligne patient, aucun identifiant, jamais.
 Les chiffres publies dans docs/DATASET.md viennent d'ici.
 
     python -m venv .venv && .venv/Scripts/pip install pydicom openpyxl
-    .venv/Scripts/python tools/dataset-linkage.py [data/dataset_chu_nice_2020_2021]
+    .venv/Scripts/python backend/tools/dataset-linkage.py [racine du dataset]
 
 ponytail: pydicom/openpyxl ne sont pas des dependances du projet (script one-shot,
-le dataset est fige) ; venv jetable plutot qu'alourdir services/ai-api.
+le dataset est fige) ; venv jetable plutot qu'alourdir backend/.
 """
 
 import collections
@@ -19,7 +19,7 @@ from pathlib import Path
 import openpyxl
 import pydicom
 
-DEFAULT_ROOT = Path("data/dataset_chu_nice_2020_2021")
+DEFAULT_ROOT = Path(__file__).resolve().parents[2] / "data" / "dataset_chu_nice_2020_2021"
 XLSX = "BaseCarotideAnonymisée.xlsx"
 KEY = "CODES"  # colonne portant le nom du dossier d'etude DICOM
 OUTCOMES = ["cplication J30", "cplction N (stroke + periph)", "cplction C ", "Hématomes", "re inter"]
@@ -58,7 +58,10 @@ def study_tags(study_dir: Path) -> dict[str, str]:
 
 
 def has_tsa_series(study_dir: Path) -> bool:
-    """Vrai si l'etude porte une serie carotidienne exploitable (convention README : SeriesDescription TSA*)."""
+    """Vrai si l'etude porte une serie carotidienne exploitable.
+
+    Convention du README : SeriesDescription commencant par TSA.
+    """
     for series in (x for sub in study_dir.iterdir() if sub.is_dir() for x in sub.iterdir() if x.is_dir()):
         first = next(series.glob("*.dcm"), None)
         if first is None:
@@ -107,8 +110,10 @@ def main() -> None:
     agree = sum(n for (fh, s), n in sex.items() if (fh == 1) == (s == "M"))
     print(f"sexe concordant (1=homme, 0=femme) : {agree}/{total}")
     print(f"detail : { {f'{k[0]}/{k[1]}': v for k, v in sorted(sex.items(), key=lambda x: -x[1])} }")
-    print(f"StudyDate - DI (jours) : n={len(deltas)} min={min(deltas)} median={statistics.median(deltas)} max={max(deltas)}")
-    print(f"  scan avant l'intervention : {sum(d <= 0 for d in deltas)}  dont dans l'annee : {sum(-365 <= d <= 0 for d in deltas)}")
+    median = statistics.median(deltas)
+    print(f"StudyDate - DI (jours) : n={len(deltas)} min={min(deltas)} median={median} max={max(deltas)}")
+    before, within_year = sum(d <= 0 for d in deltas), sum(-365 <= d <= 0 for d in deltas)
+    print(f"  scan avant l'intervention : {before}  dont dans l'annee : {within_year}")
     print(f"PatientID distincts sur les etudes appariees : {len(pids)}")
 
     print("\n== couverture carotidienne ==")

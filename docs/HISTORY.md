@@ -28,10 +28,16 @@ HTTP remonte à `contracts/`, parce qu'il n'appartient ni à l'un ni à l'autre.
 d'inventé : domaine / cas d'usage / adaptateurs, le découpage classique.
 
 ```
-backend/src/{domain,application,infrastructure/{http,ml}}
-frontend/src/{DeepBridge.Dicom,DeepBridge.Desktop}   (chacun Domain|Presentation + Infrastructure)
-contracts/  docs/  models/  data/  tools/
+backend/src/{domain,application,infrastructure/{http,ml}}   + models/ tools/ training/ tests/
+frontend/src/{DeepBridge.Dicom,DeepBridge.Desktop}          + tools/ tests/
+contracts/  docs/  data/
 ```
+
+Quatre dossiers versionnés à la racine, pas sept. `models/` (poids du U-Net) et le script de
+mesure du dataset sont descendus dans `backend/`, qui est leur seul consommateur ; le harnais
+de calibration du cou et ses annotations de référence dans `frontend/`, pour la même raison ;
+`HISTORY.md` a rejoint `docs/`. Ce qui reste en haut est ce qui n'appartient à personne en
+particulier : les deux exécutables, le contrat **entre** eux, et la doc qui parle des deux.
 
 ### Ce que le déplacement a fait apparaître
 
@@ -227,7 +233,7 @@ Quatre obstacles, et le premier suffit :
 4. **Le NASCET n'est pas dans le tableur** : il viendrait de notre U-Net, dont la fiabilité
    n'a pas été mesurée. L'erreur de mesure s'ajouterait au bruit de l'issue.
 
-Le tout est mesuré par `tools/dataset-linkage.py` (rejouable, n'imprime que des agrégats) et
+Le tout est mesuré par `backend/tools/dataset-linkage.py` (rejouable, n'imprime que des agrégats) et
 écrit dans `docs/DATASET.md`. Ce que le dataset autorise encore, si on veut un chiffre issu
 de la cohorte, c'est un **taux de base descriptif** — jamais une prédiction individuelle.
 
@@ -415,7 +421,7 @@ deviennent pilotables de l'extérieur : série vide ⇒ `ArgumentException` (au 
 **l'outil de calibration devait rejouer le vrai code de décision, pas une copie.** Une
 réimplémentation de l'algorithme dans le banc d'essai aurait mesuré la copie.
 
-### Étape 2 — le banc d'essai (`tools/neck-validation.cs`)
+### Étape 2 — le banc d'essai (`frontend/tools/neck-validation.cs`)
 
 Tester 2 520 combinaisons de seuils en relisant 65 Go de DICOM à chaque fois est
 irréaliste. Le mode `profile` ne lit donc les pixels **qu'une seule fois** et met en cache,

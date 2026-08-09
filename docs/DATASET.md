@@ -4,7 +4,7 @@
 > décrit des **colonnes et des effectifs**, jamais des lignes : aucune donnée patient, même
 > anonymisée, ne doit apparaître ici, dans les tests ou dans les logs.
 
-Tous les chiffres ci-dessous sont produits par `tools/dataset-linkage.py`, rejouable sur la
+Tous les chiffres ci-dessous sont produits par `backend/tools/dataset-linkage.py`, rejouable sur la
 copie locale du dataset. Mesures du 2026-08-09.
 
 ## Contenu
@@ -108,7 +108,7 @@ de normalisation à appliquer sont donc écrites ici plutôt que codées :
 4. Un vide reste un vide : ne jamais l'imputer à `0` sans confirmation clinique.
 5. `Anomalie comm` est du texte libre : la lire comme telle, la valeur `0` y signifie « rien ».
 
-`tools/dataset-linkage.py` applique la règle 1, et compte `x` et les vides comme des
+`backend/tools/dataset-linkage.py` applique la règle 1, et compte `x` et les vides comme des
 catégories à part entière plutôt que de les fondre dans `0`.
 
 ## Effectifs exploitables

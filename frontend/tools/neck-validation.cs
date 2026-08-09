@@ -1,11 +1,11 @@
-#:project ../frontend/src/DeepBridge.Dicom/DeepBridge.Dicom.csproj
+#:project ../src/DeepBridge.Dicom/DeepBridge.Dicom.csproj
 // Calibration harness for the neck-detection heuristic (objective O1).
 // Runs against the CHU Nice dataset, which never enters Git — hence a file-based
 // app kept out of the solution rather than a test.
 //
-//   dotnet run tools/neck-validation.cs -- survey  <scan-root>
-//   dotnet run tools/neck-validation.cs -- profile <scan-root> <out-dir> [sample] [skip]
-//   dotnet run tools/neck-validation.cs -- sweep   <out-dir> <annotations.csv>
+//   dotnet run frontend/tools/neck-validation.cs -- survey  <scan-root>
+//   dotnet run frontend/tools/neck-validation.cs -- profile <scan-root> <out-dir> [sample] [skip]
+//   dotnet run frontend/tools/neck-validation.cs -- sweep   <out-dir> <annotations.csv>
 //
 // profile reads every slice once and caches what calibration needs: a 256-bin
 // histogram of the windowed slice (any air threshold is a prefix sum of it) plus a
