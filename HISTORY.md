@@ -40,6 +40,46 @@ il ne parcourt pas le disque.
 
 ---
 
+## 2026-08-09 — Le contrat devient vérifiable, et il mentait déjà
+
+### Le problème
+
+`openapi.yaml` était déclaré source de vérité, mais rien ne le vérifiait : le client C#
+généré n'était comparé à rien, et le schéma que FastAPI produit à partir des modèles
+Pydantic n'était comparé à rien non plus. Trois artefacts libres de diverger en silence.
+
+### Ce que la comparaison a trouvé
+
+Écart réel, trouvé dès la première exécution : le service annonçait sur `422` le
+`HTTPValidationError` par défaut de FastAPI, **que les gestionnaires d'erreurs ne renvoient
+jamais** — ils renvoient un `ErrorResponse`, comme le contrat le décrit. La documentation
+servie sur `/docs` était donc fausse sur le seul cas d'erreur qu'un client rencontre
+vraiment. Les codes d'erreur du contrat sont maintenant déclarés sur la route ; le schéma
+servi et le contrat disent la même chose.
+
+Second écart, plus subtil : `warnings` portait un `default_factory`, que Pydantic ne fait pas
+apparaître dans le schéma. Le contrat le promettait `required`, le schéma servi ne montrait
+aucune garantie. Un défaut littéral (recopié par instance en Pydantic v2) rend la garantie
+visible.
+
+### Ce que le test compare, et ce qu'il ne compare pas
+
+Comparer les deux documents en entier ne produirait que du bruit : descriptions, exemples,
+`nullable` traduit autrement. Le test vise ce sur quoi un client se casse — chemins,
+méthodes, codes de statut, noms de propriétés, et la sémantique de `required` **selon le
+sens** :
+
+- **en entrée**, `required` est une contrainte : les ensembles doivent être égaux, sinon le
+  service accepte ce que le contrat refuse ;
+- **en sortie**, `required` est une promesse : le champ doit être obligatoire *ou* porter un
+  défaut côté Pydantic — dans les deux cas il est toujours sérialisé.
+
+Côté client, un job CI régénère le `StenosisApiClient.Generated.cs` et échoue si le fichier
+committé diffère. La version de NSwag y est figée : sans ça, l'en-tête du fichier généré
+change tout seul et le garde-fou devient un faux positif.
+
+---
+
 ## 2026-08-09 — Le visualiseur parle enfin à l'API
 
 ### Le problème
