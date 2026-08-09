@@ -35,6 +35,7 @@
     </ItemGroup>
 
     <ItemGroup>
-      <ProjectReference Include="..\DeepBridge.Dicom\DeepBridge.Dicom.csproj" />
+      <ProjectReference Include="..\DeepBridge.Dicom.Domain\DeepBridge.Dicom.Domain.csproj" />
+      <ProjectReference Include="..\DeepBridge.Dicom.Infrastructure\DeepBridge.Dicom.Infrastructure.csproj" />
     </ItemGroup>
 </Project>

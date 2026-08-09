@@ -11,6 +11,58 @@ L'état d'origine du dépôt, avant la refonte, reste accessible via le tag Git
 
 ---
 
+## 2026-08-10 — Le compilateur garde la frontière, il ne la commente plus
+
+### Ce qui a été reproché, et à raison
+
+La veille, `Domain` et `Infrastructure` vivaient dans le même projet C#, avec l'argument
+« on scindera le jour où quelqu'un l'enfreindra ». Objection reçue en revue : créer un second
+projet coûte quelques minutes, attendre l'infraction coûte l'infraction. Une règle qui ne
+protège qu'après le premier accident n'est pas une protection.
+
+### Ce qui a changé
+
+`DeepBridge.Dicom` devient deux projets :
+
+- `DeepBridge.Dicom.Domain` — `Models`, `Imaging`, `Neck`, `Volume`. **Aucun
+  `PackageReference`.**
+- `DeepBridge.Dicom.Infrastructure` — `Reading` (EvilDICOM, disque), qui référence le domaine.
+
+Vérifié en le cassant volontairement : un `using EvilDICOM.Core;` ajouté dans le domaine
+produit `error CS0246`, pas une remarque de relecture. La ligne a été retirée aussitôt.
+
+Coût réel : cinq projets dans la solution au lieu de quatre, un `.csproj` de vingt lignes, et
+le harnais de calibration qui déclare désormais les deux projets. Aucune ligne de logique
+touchée.
+
+### Trois autres points de la même revue
+
+**Le cadrage cervical côté client** reste côté client, mais le raisonnement est maintenant
+écrit dans `ARCHITECTURE.md` : la plage détectée est une proposition que l'utilisateur
+corrige à la souris, donc un mauvais cadrage coûte deux clics et pas un redéploiement. Et
+l'alternative se chiffre : déporter le cadrage veut dire envoyer 28 à 80 Mo par examen contre
+20 Mo de plafond. Le jour où l'heuristique bougera souvent, ce sont les **seuils** qui
+sortiront du binaire, pas le calcul.
+
+**« Zéro duplication »** était une promesse trop large. Reformulée partout en *zéro
+duplication de la logique décisionnelle* : les tags DICOM, le schéma OpenAPI et les modèles
+Pydantic décrivent bien les mêmes données trois fois. Ce qui compte est que deux des trois
+soient générés ou vérifiés depuis le contrat, jamais recopiés.
+
+**RFC 7807** n'est pas adopté, et la raison est écrite plutôt que sous-entendue : le contrat
+porte déjà un `code` énuméré, NSwag en fait un `enum ErrorCode`, et le ViewModel fait un
+`switch` dessus — il n'analyse aucun message. Le standard n'apporterait ici qu'une rupture de
+contrat pour un unique consommateur qui n'y gagne rien. À rouvrir le jour où un consommateur
+externe apparaît.
+
+### Au passage
+
+Le paquet Poetry s'appelait encore `ai-api`. Renommé `deepbridge-backend` — sans coût depuis
+que l'environnement vit dans `backend/.venv` : un venv in-project est indexé sur le chemin,
+pas sur le nom.
+
+---
+
 ## 2026-08-09 — `backend/` et `frontend/`, et une seule direction de dépendance
 
 ### Le problème

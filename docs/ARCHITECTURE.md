@@ -50,12 +50,11 @@ donc un appel direct dans la racine de composition, sans interface pour faire jo
 
 ## `frontend/src`
 
-| Projet | Couche | Contenu |
+| Projet | Contenu | Dépendances |
 |---|---|---|
-| `DeepBridge.Dicom` | `src/Domain/` | `Models`, `Imaging` (fenêtrage), `Neck` (détection), `Volume` — calcul pur, aucun accès disque |
-| | `src/Infrastructure/` | `Reading` — EvilDICOM, système de fichiers |
-| `DeepBridge.Desktop` | `src/Presentation/` | `Views` (Avalonia) + `ViewModels` |
-| | `src/Infrastructure/` | `Api` (client HTTP généré + sa configuration), `Rendering` (bitmaps, PNG, OpenGL) |
+| `DeepBridge.Dicom.Domain` | `Models`, `Imaging` (fenêtrage), `Neck` (détection), `Volume` — calcul pur | **aucune** |
+| `DeepBridge.Dicom.Infrastructure` | `Reading` — EvilDICOM, système de fichiers | EvilDICOM, `…Dicom.Domain` |
+| `DeepBridge.Desktop` | `src/Presentation/` (Views + ViewModels), `src/Infrastructure/` (`Api`, `Rendering`) | Avalonia, les deux ci-dessus |
 
 Les ViewModels orchestrent, ils ne calculent pas. `StenosisAnalysisViewModel` reçoit le
 client HTTP et l'encodeur PNG par construction : il se teste sans serveur et sans interface.
@@ -70,15 +69,52 @@ Une règle que rien ne vérifie redevient une intention en trois commits.
 - Job CI `contrat -> client C#` : régénère le client NSwag, échoue s'il diffère du fichier
   committé.
 
-Côté C#, la séparation `Domain` / `Infrastructure` tient aujourd'hui à la convention et à la
-revue : les deux couches vivent dans le même projet. Les scinder en deux `.csproj` la ferait
-tenir par le compilateur — à faire le jour où quelqu'un l'aura enfreinte, pas avant.
+Côté C#, la séparation tient au **compilateur** : `DeepBridge.Dicom.Domain` n'a aucun
+`PackageReference`. Un `using EvilDICOM.Core;` ajouté dans le domaine ne produit pas une
+remarque en revue, il produit `error CS0246` (vérifié en ajoutant la ligne, puis retirée).
 
 ## Décisions qui portent ce découpage
 
 - **Le cadrage cervical se fait côté client** : le contrat ne transporte que des images
   déjà cadrées, jamais un chemin serveur.
 - **NASCET/ECST et la recommandation vivent côté backend**, là où sont les masques.
-- **Zéro duplication entre C# et Python** : une règle métier vit à un seul endroit.
+- **Zéro duplication de la logique décisionnelle** entre C# et Python : une règle qui décide
+  vit à un seul endroit. La duplication *structurelle* est, elle, inévitable — les tags
+  DICOM, le schéma OpenAPI et les modèles Pydantic décrivent les mêmes données trois fois.
+  Elle est tenue honnête par génération et vérification depuis le contrat (client NSwag,
+  `test_contract.py`), jamais par recopie manuelle.
 
 Le détail chronologique de ces décisions est dans [`HISTORY.md`](HISTORY.md).
+
+## Deux frontières discutables, et pourquoi elles sont là
+
+### Le cadrage cervical se fait dans le client
+
+**Le prix** : améliorer l'heuristique de détection du cou demande de redéployer le client
+lourd, là où le backend se met à jour en un clic. Les seuils calibrés
+(`NeckDetectionSettings`) sont compilés dans le binaire.
+
+**Ce qui rend le prix acceptable** : le cadrage n'est jamais une décision finale. La plage
+détectée n'est qu'une **proposition** — l'utilisateur la corrige avec les bornes `Min`/`Max`
+avant d'analyser. Un mauvais cadrage coûte deux clics au radiologue, pas un redéploiement.
+
+**Ce qui rendrait l'alternative coûteuse** : déporter le cadrage côté serveur veut dire
+envoyer la série entière. Une coupe pèse ~57 Ko encodée (mesuré) ; une série TSA en compte
+500 à 1 400, soit 28 à 80 Mo par examen, contre 20 Mo de plafond aujourd'hui.
+
+**Le jour où l'heuristique bouge souvent**, la sortie n'est pas de déplacer le calcul mais de
+sortir les seuils du binaire : les servir depuis le backend, comme `rules.yaml` l'est déjà
+pour la conduite à tenir.
+
+### Les erreurs voyagent en enveloppe maison, pas en RFC 7807
+
+Le contrat décrit `{"error": {"code": ..., "message": ...}}` avec **un `code` énuméré**
+(`VALIDATION_ERROR`, `NO_IMAGE_PROVIDED`, `STENOSIS_NOT_MEASURABLE`, `REQUEST_TOO_LARGE`,
+`MODEL_NOT_LOADED`, `INTERNAL_ERROR`, `HTTP_ERROR`). NSwag en génère un `enum ErrorCode`, et
+le ViewModel fait un `switch` dessus — aucun message n'est analysé comme du texte.
+
+RFC 7807 apporterait `type`/`title`/`status`/`detail` en `application/problem+json`, donc un
+format reconnu hors du projet. Ce que le client en tirerait de plus est nul ici : il consomme
+déjà un code machine typé. La bascule serait une rupture de contrat (nouvelle version d'URL,
+client régénéré, ViewModel repris) pour un seul consommateur qui n'y gagne rien. À rouvrir si
+un consommateur externe apparaît — là, le standard vaudra son coût.
