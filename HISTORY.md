@@ -4,10 +4,65 @@ Ce fichier garde la trace des **décisions techniques** : pourquoi on a changé 
 ce qu'on a écarté, et comment on l'a vérifié. Il sert de base au rapport de projet.
 
 État actuel du dépôt et démarrage : `README.md`. Ruptures du contrat HTTP :
-`packages/contracts/CHANGELOG.md`. Travail clinique restant (O1/O2/O3) : issues GitHub.
+`contracts/CHANGELOG.md`. Travail clinique restant (O1/O2/O3) : issues GitHub.
 
 L'état d'origine du dépôt, avant la refonte, reste accessible via le tag Git
 `legacy-pre-refactor`.
+
+---
+
+## 2026-08-09 — `backend/` et `frontend/`, et une seule direction de dépendance
+
+### Le problème
+
+`services/`, `packages/`, `apps/` : trois racines pour deux exécutables, et rien dans les
+noms ne disait où était le métier. À l'intérieur, `services/ai-api/api/` contenait
+l'orchestration complète — décoder, segmenter, mesurer, recommander — dans le fichier de
+routes. Le cas d'usage n'existait nulle part en tant que tel : il n'était testable qu'à
+travers HTTP, et n'aurait pas survécu à un deuxième point d'entrée.
+
+### Le découpage retenu
+
+Deux racines, `backend/` et `frontend/`, chacune avec son `src/` et ses `tests/`. Le contrat
+HTTP remonte à `contracts/`, parce qu'il n'appartient ni à l'un ni à l'autre. Rien
+d'inventé : domaine / cas d'usage / adaptateurs, le découpage classique.
+
+```
+backend/src/{domain,application,infrastructure/{http,ml}}
+frontend/src/{DeepBridge.Dicom,DeepBridge.Desktop}   (chacun Domain|Presentation + Infrastructure)
+contracts/  docs/  models/  data/  tools/
+```
+
+### Ce que le déplacement a fait apparaître
+
+L'orchestration est sortie de `routes.py` vers `application/analyze_series.py`, derrière un
+port `CarotidSegmenter`. Trois conséquences concrètes :
+
+- le cas d'usage lève des erreurs **métier** (`NoDecodableImageError`,
+  `NoMeasurableCarotidError`) ; c'est l'adaptateur HTTP qui décide qu'elles valent `400` ou
+  `422`. Le métier ne connaît plus les codes de statut ;
+- `routes.py` est passé de 110 lignes d'orchestration à une traduction ;
+- les tests d'API qui substituaient `api.routes.extract_carotid_areas` substituent désormais
+  l'adaptateur : ils ne passent plus par le module de routes pour atteindre les pixels.
+
+**Un seul port a été créé**, parce qu'il a deux implémentations réelles (le U-Net, et un
+double en test). Le chargement de `rules.yaml` n'en a qu'une : il reste un appel direct dans
+la racine de composition, sans interface décorative.
+
+### La règle est vérifiée, pas seulement écrite
+
+`backend/tests/test_layers.py` lit les imports de `domain/` et `application/` et échoue si
+l'un d'eux touche FastAPI, TensorFlow, OpenCV, Pydantic ou la configuration. Sans ce test, la
+direction des dépendances tiendrait à la relecture — c'est-à-dire à rien, dans trois commits.
+
+Côté C#, `Domain` et `Infrastructure` restent dans le même projet : la séparation tient à la
+convention. La scinder en deux `.csproj` la ferait tenir par le compilateur ; ce sera justifié
+le jour où quelqu'un l'aura enfreinte, pas avant.
+
+### Vérifié
+
+97 tests pytest, 58 tests C#, `ruff`, `mypy`, `dotnet format`, `dotnet build -warnaserror`,
+et la régénération NSwag du client (aucun diff après changement du chemin de sortie).
 
 ---
 
@@ -209,7 +264,7 @@ ni les lire ni les corriger, et où un chiffre affiché n'est plus rattachable �
 
 ### La décision
 
-Les seuils vivent dans `services/ai-api/domain/rules.yaml` : liste ordonnée, la première
+Les seuils vivent dans `backend/src/domain/rules.yaml` : liste ordonnée, la première
 règle dont toutes les conditions sont vraies gagne. `domain/recommendation.py` ne fait que
 valider cette table et la parcourir — aucun seuil en dur dans le Python. Un référent médical
 amende un fichier de données, pas du code.
@@ -612,7 +667,7 @@ avec O2.
 ## 2026-08-04 — Les Views court-circuitaient les ViewModels
 
 **Le problème.** Le découpage en dossiers avait l'air propre, mais les Views Avalonia
-(`.axaml.cs`) appelaient directement les services métier de `packages/dicom-core`, sautant
+(`.axaml.cs`) appelaient directement les services métier de `frontend/src/DeepBridge.Dicom`, sautant
 la couche ViewModel. Plus un ViewModel mort et dupliqué, un `Model` qui faisait de l'I/O,
 et ~250 lignes de `INotifyPropertyChanged` écrites à la main.
 
@@ -640,7 +695,7 @@ Le parsing DICOM sort de `DicomMetadata` (qui redevient une DTO) vers
 **Le problème.** Un service Flask et un client C# écrit à la main : deux représentations du
 même contrat HTTP, désynchronisables en silence.
 
-**Décision.** `packages/contracts/openapi.yaml` devient la source de vérité, le client C#
+**Décision.** `contracts/openapi.yaml` devient la source de vérité, le client C#
 est **généré** par NSwag. Un changement d'API qui casse le client casse maintenant la
 compilation, pas la démo.
 
@@ -671,7 +726,7 @@ C'est un écart entre le plan et l'exécution.
 
 **Décision :** reconstruire, en séparant ce que l'original mélangeait.
 - `VolumePointCloudBuilder` (dicom-core) — reconstruction volumique **pure**, sans GL.
-- `Volume3DControl` (apps/desktop) — rendu sur `Avalonia.OpenGL`, déjà inclus dans le
+- `Volume3DControl` (frontend/src/DeepBridge.Desktop) — rendu sur `Avalonia.OpenGL`, déjà inclus dans le
   paquet Avalonia, au lieu d'`OpenTK.GLControl` qui est WinForms-only.
 
 Le point structurant : **le volume est calculable et testable sans GPU ni fenêtre.** C'est

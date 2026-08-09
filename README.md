@@ -21,10 +21,10 @@ Git `legacy-pre-refactor`.
 
 | Module | Rôle | Techno | État |
 |---|---|---|---|
-| [`apps/desktop/`](apps/desktop/) (`DeepBridge.Desktop`) | Visualiseur DICOM 2D/3D multiplateforme | C#, .NET 10, Avalonia | Lecture, aperçu, fenêtrage, détection heuristique du cou, rendu 3D (OpenGL) |
-| [`packages/dicom-core/`](packages/dicom-core/) (`DeepBridge.DicomCore`) | Moteur DICOM partagé, zéro dépendance UI | C#, .NET 10 | Lecture de série, fenêtrage, détection du cou, reconstruction volumique — testé (xUnit) |
-| [`services/ai-api/`](services/ai-api/) | Segmentation des carotides (U-Net) + degrés de sténose NASCET/ECST | Python (Poetry), FastAPI, TensorFlow, OpenCV | API contractualisée (OpenAPI), testée (pytest) |
-| [`packages/contracts/`](packages/contracts/) | Contrat HTTP entre `apps/desktop` et `services/ai-api` | OpenAPI (NSwag) | Source de vérité, client C# généré |
+| [`frontend/src/DeepBridge.Desktop/`](frontend/src/DeepBridge.Desktop/) (`DeepBridge.Desktop`) | Visualiseur DICOM 2D/3D multiplateforme | C#, .NET 10, Avalonia | Lecture, aperçu, fenêtrage, détection heuristique du cou, rendu 3D (OpenGL) |
+| [`frontend/src/DeepBridge.Dicom/`](frontend/src/DeepBridge.Dicom/) (`DeepBridge.Dicom`) | Moteur DICOM partagé, zéro dépendance UI | C#, .NET 10 | Lecture de série, fenêtrage, détection du cou, reconstruction volumique — testé (xUnit) |
+| [`backend/`](backend/) | Segmentation des carotides (U-Net) + degrés de sténose NASCET/ECST | Python (Poetry), FastAPI, TensorFlow, OpenCV | API contractualisée (OpenAPI), testée (pytest) |
+| [`contracts/`](contracts/) | Contrat HTTP entre `frontend/src/DeepBridge.Desktop` et `backend` | OpenAPI (NSwag) | Source de vérité, client C# généré |
 
 **Ce qui fonctionne de bout en bout aujourd'hui :** ouvrir une série DICOM dans le
 visualiseur, la parcourir en 2D, ajuster le fenêtrage, localiser le cou par heuristique,
@@ -37,7 +37,7 @@ dont ils sont issus. L'heuristique en pixels de la V1 est abandonnée.
 
 À partir de ce degré NASCET, l'API produit une **conduite à tenir par carotide** (objectif
 O3, filet de sécurité) : `recommendation_{left,right}`, issue de la table de règles
-déclarative et versionnée `services/ai-api/domain/rules.yaml`. Chaque sortie porte la règle
+déclarative et versionnée `backend/src/domain/rules.yaml`. Chaque sortie porte la règle
 qui l'a produite et la version de la table. **Ces seuils sont un squelette de travail non
 validé cliniquement**, à faire relire par un référent médical — cf. [Avertissement](#avertissement).
 Les entrées `symptomatic`, `patient_age_years` et `patient_sex` sont optionnelles ; absentes,
@@ -67,29 +67,42 @@ plutôt que dans ce README.
 
 ```
 deepbridge/
-├── apps/desktop/            # Client lourd Avalonia — UI + ViewModels (MVVM)
-├── packages/
-│   ├── dicom-core/          # Lib C# — lecture DICOM, fenêtrage, détection du cou, volume 3D
-│   └── contracts/           # openapi.yaml (source de vérité) + CHANGELOG.md des ruptures
-├── services/ai-api/         # Service Python FastAPI — segmentation U-Net, NASCET/ECST, règles O3
-├── models/                  # Poids du modèle (Git LFS)
-├── data/                    # Dataset local, jamais commité (voir ci-dessous)
-├── docs/DATASET.md          # Ce que contient le dataset CHU Nice et ce qu'on peut en tirer
-├── DeepBridge.slnx          # Solution .NET (apps/desktop + packages/dicom-core)
-└── HISTORY.md  # Trace historique de la refonte
+├── backend/                       # Service Python — FastAPI + U-Net
+│   ├── src/
+│   │   ├── domain/                # Cœur métier : NASCET/ECST, table de règles. Aucune dépendance.
+│   │   ├── application/           # Cas d'usage + ports (ce que le métier attend du dehors)
+│   │   └── infrastructure/
+│   │       ├── http/              # Adaptateur entrant : FastAPI (app, routes, schémas)
+│   │       └── ml/                # Adaptateur sortant : TensorFlow, pixels, masques
+│   └── tests/
+├── frontend/                      # Client lourd .NET
+│   ├── src/
+│   │   ├── DeepBridge.Dicom/      # Lib DICOM : src/Domain (calcul pur) + src/Infrastructure (lecture)
+│   │   └── DeepBridge.Desktop/    # App Avalonia : src/Presentation + src/Infrastructure
+│   └── tests/
+├── contracts/                     # openapi.yaml (source de vérité) + CHANGELOG.md des ruptures
+├── docs/                          # ARCHITECTURE.md, DATASET.md
+├── models/                        # Poids du modèle (Git LFS)
+├── data/                          # Dataset local, jamais commité (voir ci-dessous)
+├── tools/                         # Scripts de mesure hors application (dataset, calibration)
+├── DeepBridge.slnx                # Solution .NET (les quatre projets de frontend/)
+└── HISTORY.md                     # Journal des décisions
 ```
+
+Le découpage interne est décrit dans [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) : trois
+couches, une seule direction de dépendance, et les deux tests qui l'empêchent de dériver.
 
 ## Démarrage rapide
 
-### Visualiseur desktop (`apps/desktop`)
+### Visualiseur desktop (`frontend/src/DeepBridge.Desktop`)
 
 Prérequis : .NET SDK 10+, environnement graphique (Windows/Linux/macOS).
 
 ```bash
-dotnet run --project apps/desktop/DeepBridge.Desktop.csproj
+dotnet run --project frontend/src/DeepBridge.Desktop/DeepBridge.Desktop.csproj
 ```
 
-Ou en ciblant la solution complète (inclut `packages/dicom-core`) :
+Ou en ciblant la solution complète (inclut `frontend/src/DeepBridge.Dicom`) :
 
 ```bash
 dotnet build DeepBridge.slnx
@@ -104,22 +117,22 @@ Pour l'analyse des carotides, le service IA ci-dessous doit tourner. Si son URL 
 `http://localhost:8000` :
 
 ```bash
-DEEPBRIDGE_API_URL=http://mon-hote:8000 dotnet run --project apps/desktop/DeepBridge.Desktop.csproj
+DEEPBRIDGE_API_URL=http://mon-hote:8000 dotnet run --project frontend/src/DeepBridge.Desktop/DeepBridge.Desktop.csproj
 ```
 
-### Service IA (`services/ai-api`)
+### Service IA (`backend`)
 
 Prérequis : [Poetry](https://python-poetry.org/), Python 3.12 ou 3.13.
 
 ```bash
-cd services/ai-api
+cd backend
 poetry install
-poetry run uvicorn api.main:create_app --factory --reload
+poetry run uvicorn infrastructure.http.app:create_app --factory --reload --app-dir src
 ```
 
 L'API écoute par défaut sur `http://127.0.0.1:8000` (docs interactives sur `/docs`).
 
-Endpoints (v1, cf. [`packages/contracts/openapi.yaml`](packages/contracts/openapi.yaml)) :
+Endpoints (v1, cf. [`contracts/openapi.yaml`](contracts/openapi.yaml)) :
 
 - `GET /api/v2/health` — vivacité + état du modèle
 - `POST /api/v2/detect-stenosis` — coupes (PNG base64) + `pixel_spacing_mm` → masques de
@@ -211,10 +224,10 @@ pour toutes les combinaisons de seuils. Voir `HISTORY.md` pour la calibration re
 
 1. **Une responsabilité, un module.** Un module fait une chose. Un fichier de 1000 lignes
    est un bug de conception.
-2. **Le contrat avant le code.** `packages/contracts/openapi.yaml` fait foi. Le client C#
-   (`apps/desktop/src/Services/StenosisApiClient.Generated.cs`) est généré (NSwag), jamais
+2. **Le contrat avant le code.** `contracts/openapi.yaml` fait foi. Le client C#
+   (`frontend/src/DeepBridge.Desktop/src/Infrastructure/Api/StenosisApiClient.Generated.cs`) est généré (NSwag), jamais
    écrit à la main.
-3. **Le domaine ne dépend de rien.** Les règles cliniques (`services/ai-api/domain/`)
+3. **Le domaine ne dépend de rien.** Les règles cliniques (`backend/src/domain/`)
    n'importent ni FastAPI, ni TensorFlow, ni le système de fichiers. Elles sont testables en
    microsecondes.
 4. **Les dépendances pointent vers l'intérieur.** UI → Core → Domaine. Jamais l'inverse.
@@ -278,10 +291,10 @@ pre-commit install
 
 | Zone | Exigence |
 |---|---|
-| `services/ai-api/domain/` | Tests exhaustifs, cas limites inclus (division par zéro, entrée manquante, masque vide) |
-| `packages/dicom-core/src/Neck/` | Tests sur séries réelles anonymisées |
-| `packages/dicom-core/src/Reading/` | Tests sur DICOM malformés |
-| UI (`apps/desktop/src/Views/`) | Non requis |
+| `backend/src/domain/` | Tests exhaustifs, cas limites inclus (division par zéro, entrée manquante, masque vide) |
+| `frontend/src/DeepBridge.Dicom/src/Neck/` | Tests sur séries réelles anonymisées |
+| `frontend/src/DeepBridge.Dicom/src/Reading/` | Tests sur DICOM malformés |
+| UI (`frontend/src/DeepBridge.Desktop/src/Views/`) | Non requis |
 
 Une PR qui touche `domain/` sans test est refusée.
 
@@ -314,10 +327,10 @@ gitleaks, fin de fichier / espaces en fin de ligne, blocage des gros fichiers ho
 
 Un job rouge bloque le merge. Aucun contournement.
 
-## Contrat HTTP (`packages/contracts/openapi.yaml`)
+## Contrat HTTP (`contracts/openapi.yaml`)
 
-`openapi.yaml` est la source de vérité du transport entre `apps/desktop` et
-`services/ai-api`. Le client C# en est généré (NSwag), jamais écrit à la main.
+`openapi.yaml` est la source de vérité du transport entre `frontend/src/DeepBridge.Desktop` et
+`backend`. Le client C# en est généré (NSwag), jamais écrit à la main.
 
 Règles non négociables :
 
@@ -325,7 +338,7 @@ Règles non négociables :
 - Un calcul impossible produit une erreur explicite, jamais `0.0` en silence.
 - `warnings[]` remonte les dégradations non bloquantes (coupes ignorées, confiance basse).
 - Toute rupture de compatibilité ⇒ nouvelle version d'URL + entrée dans
-  [`packages/contracts/CHANGELOG.md`](packages/contracts/CHANGELOG.md).
+  [`contracts/CHANGELOG.md`](contracts/CHANGELOG.md).
 - `pixel_spacing_mm` est obligatoire en entrée depuis la V2 (objectif O2) : absent ou non
   positif ⇒ `422`, jamais de repli silencieux sur des pixels.
 
@@ -333,8 +346,8 @@ Deux garde-fous rendent ces règles vérifiables, parce qu'une source de vérit�
 vérifie n'en est pas une :
 
 - **Contrat → client C#.** La CI régénère le client et échoue si le fichier committé diffère.
-  Après toute modification du contrat : `cd packages/contracts && nswag run nswag.json`.
-- **Contrat ↔ service.** `services/ai-api/tests/test_contract.py` compare le schéma servi par
+  Après toute modification du contrat : `cd contracts && nswag run nswag.json`.
+- **Contrat ↔ service.** `backend/tests/test_contract.py` compare le schéma servi par
   FastAPI au `openapi.yaml` : chemins, méthodes, codes de statut, noms de propriétés, et
   garantie de présence des champs promis en sortie. Comparaison ciblée, pas égalité stricte —
   descriptions et exemples ont le droit de diverger.
@@ -355,7 +368,7 @@ vérifie n'en est pas une :
 
 - [`HISTORY.md`](HISTORY.md) — trace historique de la
   refonte (audit de l'existant, décisions prises, mapping ancien → nouveau).
-- [`packages/contracts/CHANGELOG.md`](packages/contracts/CHANGELOG.md) — historique des
+- [`contracts/CHANGELOG.md`](contracts/CHANGELOG.md) — historique des
   ruptures de compatibilité du contrat HTTP.
 - [`docs/DATASET.md`](docs/DATASET.md) — ce que contient le dataset CHU Nice (colonnes,
   effectifs, jointure tableur ↔ études) et ce qu'on peut légitimement en tirer.

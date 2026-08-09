@@ -1,4 +1,4 @@
-#:project ../packages/dicom-core/DeepBridge.DicomCore.csproj
+#:project ../frontend/src/DeepBridge.Dicom/DeepBridge.Dicom.csproj
 // Calibration harness for the neck-detection heuristic (objective O1).
 // Runs against the CHU Nice dataset, which never enters Git — hence a file-based
 // app kept out of the solution rather than a test.
@@ -13,10 +13,10 @@
 // through the real NeckDetectionService.SelectNeckRange.
 using System.Globalization;
 using System.IO.Compression;
-using DeepBridge.DicomCore.Imaging;
-using DeepBridge.DicomCore.Models;
-using DeepBridge.DicomCore.Neck;
-using DeepBridge.DicomCore.Reading;
+using DeepBridge.Dicom.Domain.Imaging;
+using DeepBridge.Dicom.Domain.Models;
+using DeepBridge.Dicom.Domain.Neck;
+using DeepBridge.Dicom.Infrastructure.Reading;
 using EvilDICOM.Core;
 using EvilDICOM.Core.Helpers;
 

@@ -1,0 +1,120 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+        x:Class="DeepBridge.Desktop.Presentation.Views.DicomViewer"
+        Title="DicomViewr">
+    <DockPanel Margin="10">
+        <Grid ColumnDefinitions="300, *, 300">
+            <Grid Grid.Column="0" Margin="5">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <Grid Grid.Row="0" ColumnDefinitions="*, *">
+                    <StackPanel Grid.Column="0" Grid.Row="0" Spacing="5">
+                        <TextBlock Text="Patient Id" />
+                        <TextBlock Text="Patient Name" />
+                        <TextBlock Text="Patient Sex" />
+                        <TextBlock Text="Modality" />
+                        <TextBlock Text="Resolution" />
+                        <TextBlock Text="Start Point" />
+                        <TextBlock Text="End Point" />
+                        <TextBlock Text="Area" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Grid.Row="0" Spacing="5">
+                        <TextBlock x:Name="PatientIdInfo" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="PatientNameInfo" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="PatientSexInfo" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="ModalityInfo" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="ResolutionInfo" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="StartPointInfo" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="EndPointInfo" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="AreaInfo" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Grid>
+                <StackPanel Grid.Row="1" Spacing="2">
+                    <Button Content="Réinitialiser les sélections" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="ResetSelection_Click"></Button>
+                    <Button Content="Localiser le cou" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="NeckDetect_Click"></Button>
+                    <!-- Trois états : indéterminé = inconnu, jamais assimilé à « asymptomatique ». -->
+                    <CheckBox x:Name="SymptomaticCheck" IsThreeState="True" IsChecked="{x:Null}"
+                              Content="Patient symptomatique (AIT/AVC)"/>
+                    <Button x:Name="AnalyzeButton" Content="Analyser les carotides" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="AnalyzeStenosis_Click"></Button>
+                    <Button Content="3D Render" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="Render3D_Click"></Button>
+                </StackPanel>
+            </Grid>
+            <DockPanel Grid.Column="1" Margin="5">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <Image x:Name="SliceRepresentation" Stretch="Uniform"/>
+                    <!-- Masque de segmentation aligné sur la coupe : même cellule, même Stretch.
+                         Il revient en 256x256 (résolution du modèle) et la coupe est en 512x512 :
+                         les deux étant carrés, Stretch="Uniform" suffit à les superposer. -->
+                    <Image x:Name="MaskOverlay" Stretch="Uniform" Opacity="0.4" IsVisible="False"/>
+                    <StackPanel Grid.Row="1">
+                        <TextBlock x:Name="SliceInformation" TextAlignment="Center"></TextBlock>
+                        <Slider x:Name="SliceSlider"
+                                TickFrequency="1"
+                                IsSnapToTickEnabled="True"
+                                Orientation="Horizontal"
+                                ValueChanged="SliceSlider_ValueChanged"/>
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                            <TextBlock Text="Min" VerticalAlignment="Center"/>
+                            <NumericUpDown x:Name="MinSlice" Value="1" Increment="1" Minimum="0" Maximum="1"/>
+                            <TextBlock Text="Max" VerticalAlignment="Center"/>
+                            <NumericUpDown x:Name="MaxSlice" Value="1" Increment="1" Minimum="0" Maximum="1"/>
+                        </StackPanel>
+
+                    </StackPanel>
+                </Grid>
+            </DockPanel>
+            <DockPanel Grid.Column="2" Margin="5">
+                <StackPanel Orientation="Vertical">
+                    <TextBlock x:Name="WindowCenterSliderLabel" TextAlignment="Center" Text="Window Center"></TextBlock>
+                    <Slider x:Name="WindowCenterSlider"
+                            TickFrequency="1"
+                            Minimum="-1"
+                            Maximum="800"
+                            IsSnapToTickEnabled="True"
+                            Orientation="Horizontal"
+                            ValueChanged="WindowCenterSlider_ValueChanged"/>
+                    <TextBlock x:Name="WindowWidthSliderLabel" TextAlignment="Center" Text="Window Width"></TextBlock>
+                    <Slider x:Name="WindowWidthSlider"
+                            TickFrequency="1"
+                            Minimum="-1"
+                            Maximum="4000"
+                            IsSnapToTickEnabled="True"
+                            Orientation="Horizontal"
+                            ValueChanged="WindowWidthSlider_ValueChanged"/>
+
+                    <ComboBox
+                        x:Name="WindowOptimisationComboBox"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Stretch"
+                        SelectionChanged="WindowOptimisationComboBox_SelectionChanged"/>
+
+                    <Separator Margin="0,10"/>
+                    <TextBlock Text="Sténose (ai-api)" FontWeight="Bold"/>
+                    <ScrollViewer MaxHeight="520">
+                        <StackPanel Spacing="4">
+                            <TextBlock x:Name="AnalysisStatus" TextWrapping="Wrap"/>
+                            <TextBlock Text="Carotide gauche" FontWeight="Bold"/>
+                            <TextBlock x:Name="LeftMeasurementInfo" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="LeftRecommendationInfo" TextWrapping="Wrap"/>
+                            <TextBlock Text="Carotide droite" FontWeight="Bold"/>
+                            <TextBlock x:Name="RightMeasurementInfo" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="RightRecommendationInfo" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="AnalysisWarnings" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="AnalysisMethod" TextWrapping="Wrap" FontSize="11"/>
+                            <TextBlock x:Name="AnalysisDisclaimer" TextWrapping="Wrap" FontSize="11" FontStyle="Italic"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </StackPanel>
+            </DockPanel>
+        </Grid>
+    </DockPanel>
+</Window>

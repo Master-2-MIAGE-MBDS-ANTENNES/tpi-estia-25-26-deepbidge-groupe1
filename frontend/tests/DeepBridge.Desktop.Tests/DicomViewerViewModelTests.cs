@@ -1,0 +1,93 @@
+using DeepBridge.Dicom.Domain.Models;
+using DeepBridge.Desktop.Presentation.ViewModels;
+
+namespace DeepBridge.Desktop.Tests;
+
+public class DicomViewerViewModelTests
+{
+    private static DicomMetadata Slice(int windowWidth = 100, int windowCenter = 50) =>
+        new() { WindowWidth = windowWidth, WindowCenter = windowCenter, PixelData = [] };
+
+    private static DicomViewerViewModel CreateInitialized(int sliceCount = 3)
+    {
+        var vm = new DicomViewerViewModel();
+        vm.Initialize(Enumerable.Range(0, sliceCount).Select(_ => Slice()).ToArray());
+        return vm;
+    }
+
+    [Fact]
+    public void Initialize_SeedsRangeAndWindowingFromFirstSlice()
+    {
+        var vm = CreateInitialized(sliceCount: 5);
+
+        Assert.Equal(5, vm.SlicesCount);
+        Assert.Equal(1, vm.MinSlice);
+        Assert.Equal(5, vm.MaxSlice);
+        Assert.Equal(100, vm.WindowWidth);
+        Assert.Equal(50, vm.WindowCenter);
+    }
+
+    [Fact]
+    public void Initialize_BuildsWindowingOptions_WithDefaultAndAutomaticAndAllPresets()
+    {
+        var vm = CreateInitialized();
+
+        Assert.Contains(vm.WindowingOptions, o => o.Kind == WindowingOptionKind.Default);
+        Assert.Contains(vm.WindowingOptions, o => o.Kind == WindowingOptionKind.Automatic);
+        Assert.Contains(vm.WindowingOptions, o => o.Kind == WindowingOptionKind.Preset && o.Label == "Cerveau");
+    }
+
+    [Fact]
+    public void ApplyWindowingOption_Default_RestoresCurrentSliceOwnValues()
+    {
+        var vm = CreateInitialized();
+        vm.WindowWidth = 999;
+        vm.WindowCenter = 999;
+
+        vm.ApplyWindowingOption(new WindowingOption("--Par default", WindowingOptionKind.Default));
+
+        Assert.Equal(100, vm.WindowWidth);
+        Assert.Equal(50, vm.WindowCenter);
+    }
+
+    [Fact]
+    public void ApplyWindowingOption_Preset_UsesThePresetValues()
+    {
+        var vm = CreateInitialized();
+        var preset = new DeepBridge.Dicom.Domain.Models.WindowingPreset("Cerveau", 80, 40);
+
+        vm.ApplyWindowingOption(new WindowingOption("Cerveau", WindowingOptionKind.Preset, preset));
+
+        Assert.Equal(80, vm.WindowWidth);
+        Assert.Equal(40, vm.WindowCenter);
+    }
+
+    [Fact]
+    public void ApplyNeckDetectionResult_UpdatesCurrentAndRange()
+    {
+        var vm = CreateInitialized(sliceCount: 10);
+
+        vm.ApplyNeckDetectionResult(new NeckDetectionResult { BestSlice = 4, NeckTop = 2, NeckBottom = 7 });
+
+        Assert.Equal(4, vm.CurrentSlice);
+        Assert.Equal(2, vm.MinSlice);
+        Assert.Equal(7, vm.MaxSlice);
+    }
+
+    [Fact]
+    public void ResetSelection_RestoresFullRangeAndCurrentSliceWindowing()
+    {
+        var vm = CreateInitialized(sliceCount: 10);
+        vm.MinSlice = 3;
+        vm.MaxSlice = 6;
+        vm.WindowWidth = 1;
+        vm.WindowCenter = 1;
+
+        vm.ResetSelection();
+
+        Assert.Equal(1, vm.MinSlice);
+        Assert.Equal(10, vm.MaxSlice);
+        Assert.Equal(100, vm.WindowWidth);
+        Assert.Equal(50, vm.WindowCenter);
+    }
+}

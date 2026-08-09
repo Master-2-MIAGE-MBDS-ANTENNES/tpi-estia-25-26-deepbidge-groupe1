@@ -156,7 +156,7 @@ au moins :
    de l'issue.
 
 **Ce qui reste livré pour l'objectif O3 : la table de règles NASCET**
-(`services/ai-api/domain/rules.yaml`), qui répond sans données d'issue et reste amendable
+(`backend/src/domain/rules.yaml`), qui répond sans données d'issue et reste amendable
 par un référent médical.
 
 **Ce que le dataset autorise encore**, si on veut malgré tout un chiffre issu de la cohorte :
