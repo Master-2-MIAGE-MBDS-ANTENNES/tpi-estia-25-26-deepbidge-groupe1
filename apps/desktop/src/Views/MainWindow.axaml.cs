@@ -1,3 +1,5 @@
+using System;
+using System.IO;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
@@ -46,11 +48,24 @@ public partial class MainWindow : Window
 
     private async void ViewDicomButton_Click(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is MainWindowViewModel ctx)
+        if (DataContext is not MainWindowViewModel ctx)
         {
-            var viewer = new DicomViewer(ctx.SelectedFolder);
-            await viewer.ShowDialog<bool>(this);
+            return;
         }
+
+        DicomViewer viewer;
+        try
+        {
+            viewer = new DicomViewer(ctx.SelectedFolder);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or IOException)
+        {
+            // Séries mélangées ou dossier illisible : le dire, plutôt que fermer l'application.
+            ctx.FolderHint = $"Série inexploitable : {exception.Message}";
+            return;
+        }
+
+        await viewer.ShowDialog<bool>(this);
     }
     #endregion Events
 }

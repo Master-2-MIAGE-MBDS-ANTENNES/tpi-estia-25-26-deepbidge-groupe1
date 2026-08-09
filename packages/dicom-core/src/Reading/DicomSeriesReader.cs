@@ -57,6 +57,10 @@ public class DicomSeriesReader
         return array.OrderBy(slice => slice.SliceLocation).ToArray();
     }
 
+    // Lets the caller tell "wrong folder level" from "empty folder": a leaf series
+    // folder holds the .dcm files itself, its parent holds the series folders.
+    public static int CountDicomFiles(string path) => Directory.GetFiles(path, "*.dcm").Length;
+
     // Skips folders with few .dcm files (reports, annexes): a real cervical
     // series has dozens of slices.
     public static DicomItem[] ListDicomFolders(string rootPath, int minDicomFileCount = 10)

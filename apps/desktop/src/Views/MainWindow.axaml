@@ -11,16 +11,24 @@
         Title="DICOM Viewer - Main">
     <DockPanel Margin="10">
         <!-- Top bar -->
-        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Height="40" Spacing="10">
-            <TextBox x:Name="DirectoryTextBox"
-                     Text="{Binding DefaultDirectory}"
-                     VerticalAlignment="Center"
-                     HorizontalAlignment="Stretch"
-                     Width="800"/>
-            <Button x:Name="BrowseButton"
-                    Content="Browse"
-                    Width="100"
-                    Click="BrowseButton_Click"/>
+        <StackPanel DockPanel.Dock="Top" Spacing="4">
+            <TextBlock Text="Sélectionnez le dossier PARENT des séries : celui qui contient un sous-dossier par série."
+                       FontSize="12" Foreground="Gray"/>
+            <StackPanel Orientation="Horizontal" Height="40" Spacing="10">
+                <TextBox x:Name="DirectoryTextBox"
+                         Text="{Binding DefaultDirectory}"
+                         VerticalAlignment="Center"
+                         HorizontalAlignment="Stretch"
+                         Width="800"/>
+                <Button x:Name="BrowseButton"
+                        Content="Browse"
+                        Width="100"
+                        Click="BrowseButton_Click"/>
+            </StackPanel>
+            <!-- Pourquoi la liste est vide, et quoi faire : jamais d'écran vide muet. -->
+            <TextBlock Text="{Binding FolderHint}"
+                       IsVisible="{Binding FolderHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                       Foreground="OrangeRed" TextWrapping="Wrap"/>
         </StackPanel>
 
         <!-- Main content -->

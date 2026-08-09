@@ -11,6 +11,35 @@ L'état d'origine du dépôt, avant la refonte, reste accessible via le tag Git
 
 ---
 
+## 2026-08-09 — Un écran vide dit maintenant pourquoi il est vide
+
+### Le problème
+
+Sélectionner un dossier au mauvais niveau donnait une liste vide, sans un mot. Sur le dataset
+CHU Nice l'arborescence fait quatre niveaux (`scan/<étude>_CT/<étude>/<UID>/*.dcm`) et trois
+d'entre eux produisent cette liste vide : l'erreur était la règle, pas l'exception. Le
+2026-08-07, l'application a été crue cassée alors qu'elle fonctionnait.
+
+### La correction
+
+Le message dit ce qui a été trouvé et quoi faire, et il distingue les deux cas qui se
+ressemblent à l'écran : « ce dossier est une série (40 coupes) : sélectionnez son dossier
+parent » quand les `.dcm` sont dans le dossier choisi, « aucune série d'au moins 10 coupes
+ici » sinon. Un libellé permanent au-dessus du sélecteur annonce le niveau attendu.
+
+La cause racine n'était pas seulement le silence, c'était que **rien ne rattrapait ce que
+`dicom-core` lève**. Un dossier illisible ou une série mélangée remontait jusqu'à un
+gestionnaire d'événement `void` — c'est-à-dire jusqu'à la fermeture de l'application.
+Les deux chemins (sélection d'une série, ouverture du visualiseur) attrapent désormais
+`IOException` / `InvalidOperationException` et écrivent la raison dans le même bandeau, avec
+un filtre `when` : les exceptions qu'on ne sait pas expliquer continuent de remonter plutôt
+que d'être avalées.
+
+`DicomSeriesReader.CountDicomFiles` reste dans `dicom-core` : le ViewModel décide du message,
+il ne parcourt pas le disque.
+
+---
+
 ## 2026-08-09 — Le visualiseur parle enfin à l'API
 
 ### Le problème
