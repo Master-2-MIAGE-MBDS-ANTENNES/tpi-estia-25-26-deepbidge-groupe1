@@ -1,5 +1,5 @@
 #:project ../packages/dicom-core/DeepBridge.DicomCore.csproj
-// Calibration harness for the neck-detection heuristic (issue #2 / O1).
+// Calibration harness for the neck-detection heuristic (objective O1).
 // Runs against the CHU Nice dataset, which never enters Git — hence a file-based
 // app kept out of the solution rather than a test.
 //
