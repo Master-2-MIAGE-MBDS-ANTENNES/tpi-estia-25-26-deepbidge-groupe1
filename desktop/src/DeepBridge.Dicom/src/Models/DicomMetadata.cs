@@ -21,6 +21,13 @@ public class DicomMetadata
     // guaranteed square. Null when the tag is missing: no invented default.
     public double? PixelSpacingRow { get; set; }
     public double? PixelSpacingColumn { get; set; }
+    // (0020,0037) DS[6] — direction cosines, in patient space, of the axis along a row
+    // (first three) and along a column (last three). With (0020,0032) it places every pixel
+    // of this slice in 3D, whatever the acquisition plane: axial, sagittal, coronal, oblique.
+    // Null when absent: the geometry is then unknown, never assumed.
+    public double[]? ImageOrientationPatient { get; set; }
+    // (0020,0032) DS[3] — patient-space position, in mm, of the centre of pixel (0,0).
+    public double[]? ImagePositionPatient { get; set; }
     public DateTime? StudyDate { get; set; }          // (0008,0020) DA
     public DateTime? PatientBirthDate { get; set; }   // (0010,0030) DA
     // (0010,1010) AS, or derived from birth date + study date. Null if neither is present.

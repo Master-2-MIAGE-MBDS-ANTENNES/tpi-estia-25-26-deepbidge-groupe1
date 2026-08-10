@@ -34,6 +34,8 @@ public static class DicomMetadataMapper
             SliceLocation = Convert.ToDouble(dicomObject.FindFirst(TagHelper.SliceLocation)?.DData ?? 0),
             PixelSpacingRow = pixelSpacing?.Row,
             PixelSpacingColumn = pixelSpacing?.Column,
+            ImageOrientationPatient = ReadDecimals(dicomObject, TagHelper.ImageOrientationPatient, 6),
+            ImagePositionPatient = ReadDecimals(dicomObject, TagHelper.ImagePositionPatient, 3),
             StudyDate = studyDate,
             PatientBirthDate = birthDate,
             PatientAgeYears = ParseAgeString(ageRaw) ?? AgeInYearsAt(birthDate, studyDate),
@@ -59,6 +61,24 @@ public static class DicomMetadataMapper
         double row = Convert.ToDouble(values[0]);
         double column = Convert.ToDouble(values[1]);
         return row > 0 && column > 0 ? (row, column) : null;
+    }
+
+    // A geometry tag read short is worse than no geometry at all: it would place voxels
+    // somewhere plausible and wrong. Partial reads yield null.
+    private static double[]? ReadDecimals(DICOMObject dicomObject, Tag tag, int count)
+    {
+        if (dicomObject.FindFirst(tag)?.DData_ is not IList values || values.Count < count)
+        {
+            return null;
+        }
+
+        var result = new double[count];
+        for (int i = 0; i < count; i++)
+        {
+            result[i] = Convert.ToDouble(values[i]);
+        }
+
+        return result;
     }
 
     private static DateTime? ReadDate(DICOMObject dicomObject, Tag tag) =>
