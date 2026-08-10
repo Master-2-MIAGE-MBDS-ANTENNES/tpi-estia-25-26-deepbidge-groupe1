@@ -118,6 +118,120 @@ public class VolumePointCloudBuilderTests
         Assert.Equal(2, cloud.PointCount);
     }
 
+    // A full CHU series is ~570 slices of 512x512: at the requested stride that is ~37M points,
+    // minutes of work and hundreds of MB. The stride has to widen on its own.
+    [Fact]
+    public void Build_WidensStride_WhenTheRequestedRangeWouldBlowUp()
+    {
+        bool[,] mask = new bool[256, 256];
+        for (int y = 0; y < 256; y++)
+        {
+            for (int x = 0; x < 256; x++)
+            {
+                mask[y, x] = true;
+            }
+        }
+
+        var slices = Enumerable.Range(0, 400).Select(_ => CreateSlice(mask)).ToArray();
+
+        var cloud = VolumePointCloudBuilder.Build(
+            slices, 0, 399, pixelStride: 1, windowWidth: WindowWidth, windowCenter: WindowCenter);
+
+        // Every pixel is tissue, so without the guard this would be 400 * 256 * 256 = 26M points.
+        Assert.InRange(cloud.PointCount, 1, 4_000_000);
+    }
+
+    // The slices are transverse: the axis they stack along is head-to-feet, and the camera
+    // renders with Y up. Stack along anything else and the patient lies on their side.
+    [Fact]
+    public void Build_StacksSlicesAlongTheVerticalAxis_HeadTowardsPositiveY()
+    {
+        bool[,] mask = { { true } };
+        var slices = new[] { CreateSlice(mask), CreateSlice(mask) };
+
+        var cloud = VolumePointCloudBuilder.Build(
+            slices, 0, 1, pixelStride: 1, windowWidth: WindowWidth, windowCenter: WindowCenter);
+
+        Assert.Equal(2, cloud.PointCount);
+        (float x, float y, float z) first = (cloud.Positions[0], cloud.Positions[1], cloud.Positions[2]);
+        (float x, float y, float z) last = (cloud.Positions[3], cloud.Positions[4], cloud.Positions[5]);
+
+        Assert.Equal(first.x, last.x);
+        Assert.Equal(first.z, last.z);
+        // Slices are sorted by ascending SliceLocation, so the later one is the more superior.
+        Assert.True(last.y > first.y, "The last slice must sit above the first one.");
+    }
+
+    // The point of reading ImageOrientationPatient: the head goes up because DICOM patient
+    // space says +Z is towards the head, not because the slices were stacked head to feet.
+    // These three acquisitions stack along three different patient axes.
+
+    [Fact]
+    public void Build_PutsTheHeadUp_OnASagittalSeries()
+    {
+        // Row axis towards the back, column axis towards the feet: the slice normal is left-right.
+        bool[,] mask = { { true }, { true } };
+        var slice = CreateSlice(mask);
+        slice.ImageOrientationPatient = [0, 1, 0, 0, 0, -1];
+        slice.ImagePositionPatient = [0, 0, 0];
+
+        var cloud = VolumePointCloudBuilder.Build(
+            [slice], 0, 0, pixelStride: 1, windowWidth: WindowWidth, windowCenter: WindowCenter);
+
+        Assert.Equal(2, cloud.PointCount);
+        // Row 0 is the superior end of the slice, so it has to render above row 1.
+        Assert.True(cloud.Positions[1] > cloud.Positions[4], "Row 0 must sit above row 1.");
+    }
+
+    [Fact]
+    public void Build_PutsTheHeadUp_OnACoronalSeries()
+    {
+        // Row axis to the patient's left, column axis towards the feet.
+        bool[,] mask = { { true }, { true } };
+        var slice = CreateSlice(mask);
+        slice.ImageOrientationPatient = [1, 0, 0, 0, 0, -1];
+        slice.ImagePositionPatient = [0, 0, 0];
+
+        var cloud = VolumePointCloudBuilder.Build(
+            [slice], 0, 0, pixelStride: 1, windowWidth: WindowWidth, windowCenter: WindowCenter);
+
+        Assert.True(cloud.Positions[1] > cloud.Positions[4], "Row 0 must sit above row 1.");
+    }
+
+    [Fact]
+    public void Build_PutsTheHeadUp_OnAnAxialSeries_FromSlicePositionNotSliceIndex()
+    {
+        bool[,] mask = { { true } };
+        var inferior = CreateSlice(mask);
+        inferior.ImageOrientationPatient = [1, 0, 0, 0, 1, 0];
+        inferior.ImagePositionPatient = [0, 0, 0];
+
+        var superior = CreateSlice(mask);
+        superior.ImageOrientationPatient = [1, 0, 0, 0, 1, 0];
+        superior.ImagePositionPatient = [0, 0, 10];
+
+        var cloud = VolumePointCloudBuilder.Build(
+            [inferior, superior], 0, 1, pixelStride: 1, windowWidth: WindowWidth, windowCenter: WindowCenter);
+
+        Assert.True(cloud.Positions[4] > cloud.Positions[1], "The slice higher in Z must render higher.");
+    }
+
+    // Swapping two axes without negating a third mirrors the volume. Telling the left carotid
+    // from the right one is the whole job, so this is not a cosmetic concern.
+    [Fact]
+    public void Build_DoesNotMirror_ThePatientLeftRightAxis()
+    {
+        bool[,] mask = { { true, true } };
+        var slice = CreateSlice(mask);
+        slice.ImageOrientationPatient = [1, 0, 0, 0, 1, 0]; // Column index runs to the patient's left.
+        slice.ImagePositionPatient = [0, 0, 0];
+
+        var cloud = VolumePointCloudBuilder.Build(
+            [slice], 0, 0, pixelStride: 1, windowWidth: WindowWidth, windowCenter: WindowCenter);
+
+        Assert.True(cloud.Positions[3] > cloud.Positions[0], "Patient left must stay on the +X side.");
+    }
+
     [Fact]
     public void Build_Throws_WhenSlicesEmpty()
     {

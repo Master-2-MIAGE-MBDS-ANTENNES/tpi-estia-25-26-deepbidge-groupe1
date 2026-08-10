@@ -39,7 +39,8 @@
                     <Button Content="Localiser le cou" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="NeckDetect_Click"></Button>
                     <!-- Trois états : indéterminé = inconnu, jamais assimilé à « asymptomatique ». -->
                     <CheckBox x:Name="SymptomaticCheck" IsThreeState="True" IsChecked="{x:Null}"
-                              Content="Patient symptomatique (AIT/AVC)"/>
+                              Content="Patient symptomatique (AIT/AVC)"
+                              ToolTip.Tip="Coché = symptomatique, décoché = asymptomatique, tiret = inconnu. N'agit que sur le seuil de la recommandation clinique, pas sur les mesures ni sur l'image."/>
                     <Button x:Name="AnalyzeButton" Content="Analyser les carotides" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="AnalyzeStenosis_Click"></Button>
                     <Button Content="3D Render" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="Render3D_Click"></Button>
                 </StackPanel>
@@ -62,39 +63,51 @@
                                 IsSnapToTickEnabled="True"
                                 Orientation="Horizontal"
                                 ValueChanged="SliceSlider_ValueChanged"/>
+                        <TextBlock Text="Plage de coupes envoyée à l'analyse et à la vue 3D"
+                                   FontSize="11" Opacity="0.7" Margin="0,6,0,2"/>
                         <StackPanel Orientation="Horizontal" Spacing="2">
-                            <TextBlock Text="Min" VerticalAlignment="Center"/>
-                            <NumericUpDown x:Name="MinSlice" Value="1" Increment="1" Minimum="0" Maximum="1"/>
-                            <TextBlock Text="Max" VerticalAlignment="Center"/>
-                            <NumericUpDown x:Name="MaxSlice" Value="1" Increment="1" Minimum="0" Maximum="1"/>
+                            <TextBlock Text="De" VerticalAlignment="Center"/>
+                            <NumericUpDown x:Name="MinSlice" Value="1" Increment="1" Minimum="0" Maximum="1"
+                                           ValueChanged="SliceRange_ValueChanged"/>
+                            <TextBlock Text="à" VerticalAlignment="Center"/>
+                            <NumericUpDown x:Name="MaxSlice" Value="1" Increment="1" Minimum="0" Maximum="1"
+                                           ValueChanged="SliceRange_ValueChanged"/>
                         </StackPanel>
+                        <TextBlock x:Name="RangeHint" FontSize="11" Opacity="0.7" TextWrapping="Wrap"/>
 
                     </StackPanel>
                 </Grid>
             </DockPanel>
             <DockPanel Grid.Column="2" Margin="5">
                 <StackPanel Orientation="Vertical">
-                    <TextBlock x:Name="WindowCenterSliderLabel" TextAlignment="Center" Text="Window Center"></TextBlock>
+                    <TextBlock Text="Fenêtrage" FontWeight="Bold"/>
+                    <TextBlock Text="Quelle plage de densités (Hounsfield) est étalée du noir au blanc. Hors plage : tout noir ou tout blanc."
+                               FontSize="11" Opacity="0.7" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                    <!-- Bornes = plage Hounsfield utile d'un scanner. -1 était un minimum absurde :
+                         il écrasait tout préréglage négatif (Poumon, centre -600) en le clampant. -->
+                    <TextBlock x:Name="WindowCenterSliderLabel" TextAlignment="Center" Text="Centre (HU)"></TextBlock>
                     <Slider x:Name="WindowCenterSlider"
                             TickFrequency="1"
-                            Minimum="-1"
-                            Maximum="800"
+                            Minimum="-1024"
+                            Maximum="3071"
                             IsSnapToTickEnabled="True"
                             Orientation="Horizontal"
                             ValueChanged="WindowCenterSlider_ValueChanged"/>
-                    <TextBlock x:Name="WindowWidthSliderLabel" TextAlignment="Center" Text="Window Width"></TextBlock>
+                    <TextBlock x:Name="WindowWidthSliderLabel" TextAlignment="Center" Text="Largeur (HU)"></TextBlock>
                     <Slider x:Name="WindowWidthSlider"
                             TickFrequency="1"
-                            Minimum="-1"
+                            Minimum="1"
                             Maximum="4000"
                             IsSnapToTickEnabled="True"
                             Orientation="Horizontal"
                             ValueChanged="WindowWidthSlider_ValueChanged"/>
 
+                    <TextBlock Text="Préréglage" Margin="0,6,0,2"/>
                     <ComboBox
                         x:Name="WindowOptimisationComboBox"
                         HorizontalAlignment="Stretch"
                         HorizontalContentAlignment="Stretch"
+                        ToolTip.Tip="Couples centre/largeur usuels. « Angiographie (Carotides) » est celui adapté à cet examen."
                         SelectionChanged="WindowOptimisationComboBox_SelectionChanged"/>
 
                     <Separator Margin="0,10"/>

@@ -11,6 +11,111 @@ L'état d'origine du dépôt, avant la refonte, reste accessible via le tag Git
 
 ---
 
+## 2026-08-11 — La recette manuelle, ou ce qu'aucun test ne pouvait voir
+
+### Le problème
+
+La refonte des 2026-08-03/04 s'est faite sans environnement graphique ni dataset.
+Compilation, formatage et 59 tests verts — mais rien n'avait jamais été affiché à l'écran.
+La recette manuelle de #7 a été passée sur une série de 572 coupes.
+
+Six défauts sont apparus, et ils ont un trait commun qui vaut plus que leur liste :
+**tous vivent à la frontière entre le code et une plateforme.** Pilote OpenGL, test de
+survol d'Avalonia, redimensionnement Skia, limite HTTP du service. Aucune suite de tests
+ne les voit, parce qu'un test remplace précisément la plateforme par une hypothèse sur
+son comportement. Le seul instrument qui les détecte est un écran.
+
+### Trois corrections qui portent une décision
+
+**Les voxels sont placés par la géométrie que la coupe porte, plus par leur index.** La
+vue 3D couchait le patient sur le côté : le volume était empilé sur Z alors que la caméra
+a Y en haut. Corriger l'axe suffisait pour cette série et était faux pour toute autre — la
+correction supposait des coupes transverses, c'est-à-dire exactement l'hypothèse qui posait
+problème. `ImageOrientationPatient` (0020,0037) et `ImagePositionPatient` (0020,0032),
+jusqu'ici jamais lus, donnent la position réelle de chaque pixel. L'espace patient DICOM
+est défini contre le patient et non contre l'acquisition : +Z est la tête *par définition*.
+Axial, sagittal, coronal et oblique sortent donc tous à l'endroit sans qu'aucune convention
+sur « l'axe des coupes » n'intervienne.
+
+Le piège, au passage : mettre la tête en haut demande d'échanger deux axes, et **échanger
+deux axes produit une image miroir**. Sur un logiciel dont le travail est de distinguer la
+carotide gauche de la droite, ce n'est pas cosmétique. Un troisième axe est négativé pour
+conserver l'orientation, et un test échoue si on le retire.
+
+**Une sentinelle ne peut pas vivre dans le domaine des valeurs légales.** `-1` signifiait
+« prends le fenêtrage de la coupe » dans le moteur de rendu — mais -1 HU est un centre de
+fenêtre parfaitement valide, et le curseur avait `Minimum="-1"`. Tout préréglage négatif
+était donc écrasé deux fois : clampé par le curseur, puis réinterprété comme « valeur par
+défaut ». Le préréglage Poumon, centre -600, ne pouvait pas fonctionner. Sentinelle
+remplacée par `null`, bornes portées à la plage Hounsfield utile.
+
+**Le client encode à la résolution de travail du service.** Une plage cervicale de 156
+coupes pesait 23 Mo contre 20 de plafond. Le service redimensionne pourtant chaque coupe en
+256×256 avant l'inférence : le 512×512 payait quatre fois le prix de pixels jetés à
+l'arrivée. La réduction se fait sur les octets en niveaux de gris, par moyenne de bloc et
+non par plus proche voisin — une lumière carotidienne fait quelques pixels de large, et
+échantillonner un pixel sur deux peut la perdre entre deux lignes.
+
+### Les trois autres
+
+`glUniformMatrix4fv` était appelé avec `transpose=true`. System.Numerics écrit ses matrices
+en convention ligne, GLSL les lit en convention colonne : poser les lignes dans un envoi
+colonne-major produit déjà la transposée voulue, et `transpose=true` annulait cette
+conversion. GLES 2.0 rejette de surcroît `transpose=true` (INVALID_VALUE) : les uniformes
+n'étaient jamais posées, et rien ne pouvait s'afficher.
+
+Un `OpenGlControlBase` dessine sur une surface GL, pas dans la scène Avalonia. Le test de
+survol suit la géométrie dessinée, n'en trouve aucune, et traite le contrôle comme un trou
+par lequel tous les événements pointeur passaient : la caméra orbitale était inatteignable.
+
+L'encodage PNG de la plage tenait le thread UI, et les deux `NumericUpDown` de la plage de
+coupes n'étaient reliés à aucun gestionnaire — les modifier n'avait aucun effet.
+
+### Ce que la lecture du code a trouvé, que l'écran ne montrait pas
+
+Les aires de lumière sont mesurées sur le masque 256² du modèle, puis converties avec le
+`pixel_spacing` de la grille 512² d'origine. **Les diamètres absolus en mm sont
+sous-estimés d'un facteur 2.** NASCET et ECST n'en souffrent pas, ce sont des rapports où
+le facteur se simplifie — ce qui est précisément ce qui a masqué le défaut. Non corrigé
+dans la foulée : cela déplace des valeurs cliniques et aucun test ne couvre la conversion
+pixels → mm de bout en bout. Ouvert en #34.
+
+### Le verdict d'ergonomie, et l'arbitrage qui en sort
+
+Le fond n'est pas la mise en page : **l'application expose son pipeline au lieu de
+l'intention clinique**. « Localiser le cou », « De/À », « Analyser les carotides » sont les
+étapes internes du traitement offertes comme autant de boutons. La région cervicale n'est
+pas ce que cherche un praticien, et choisir deux index dans 572 coupes est un travail que
+le logiciel sait faire.
+
+Décision retenue : **tout est automatique à l'ouverture de l'étude, sans aucun bouton.** Un
+bouton dont on sait qu'on l'appuiera toujours n'ajoute pas une décision, il ajoute un
+geste. La coupe s'affiche immédiatement et reste manipulable ; la chaîne détection →
+segmentation → mesures travaille derrière et se pose quand elle est prête. Effet de bord :
+la plage par défaut cesse d'être « toute la série », donc le dépassement de taille
+disparaît structurellement. Ce que l'automatisme oblige en retour à traiter — annuler
+l'analyse quand on change d'étude, ne jamais laisser un panneau vide et muet en cas
+d'échec, assumer un envoi de données patient sans acte explicite — est écrit dans #36.
+
+Douze issues sont ouvertes à la suite de cette recette, de la persistance au cadre
+réglementaire. **#31 (RGPD / HDS) est posée en préalable à tout stockage** : le choix de
+l'hébergement et du chiffrement découle du cadre, et se rattrape mal une fois les données
+dedans.
+
+### Vérifié
+
+- 67 tests, dont les trois orientations d'acquisition, l'absence de miroir, la borne du
+  nuage de points et le rééchantillonnage.
+- À l'écran, sur une série de 572 coupes : console propre au lancement, analyse aboutie,
+  vue 3D affichée, caméra orbitale répondant à la souris.
+
+### Non vérifié
+
+Le placement par géométrie DICOM n'a été vu à l'écran sur aucune série non transverse — le
+dataset n'en contient pas. Les tests couvrent le calcul, pas le rendu.
+
+---
+
 ## 2026-08-10 — Le compilateur garde la frontière, il ne la commente plus
 
 ### Ce qui a été reproché, et à raison

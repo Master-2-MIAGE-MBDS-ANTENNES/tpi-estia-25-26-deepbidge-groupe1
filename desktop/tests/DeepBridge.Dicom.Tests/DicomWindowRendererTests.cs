@@ -63,4 +63,45 @@ public class DicomWindowRendererTests
 
         Assert.Equal(0, result[0]);
     }
+
+    [Fact]
+    public void Resample_AveragesEachBlock_OnAHalvingReduction()
+    {
+        // 4x4 split into four 2x2 blocks of 0, 40, 80 and 255.
+        byte[] source =
+        [
+            0, 0, 40, 40,
+            0, 0, 40, 40,
+            80, 80, 255, 255,
+            80, 80, 255, 255,
+        ];
+
+        var result = DicomWindowRenderer.Resample(source, 4, 4, 2, 2);
+
+        Assert.Equal<byte[]>([0, 40, 80, 255], result);
+    }
+
+    // Dropping pixels instead of averaging can lose a lumen that is only a few pixels across.
+    [Fact]
+    public void Resample_KeepsABrightPixel_ThatNearestNeighbourWouldDrop()
+    {
+        var source = new byte[4 * 4];
+        source[(1 * 4) + 1] = 200; // Inside the first block, but not on the sampled corner.
+
+        var result = DicomWindowRenderer.Resample(source, 4, 4, 2, 2);
+
+        Assert.Equal(50, result[0]); // 200 / 4 pixels.
+    }
+
+    [Fact]
+    public void Resample_HandlesEnlargement_WithoutReadingOutOfBounds()
+    {
+        byte[] source = [10, 20, 30, 40];
+
+        var result = DicomWindowRenderer.Resample(source, 2, 2, 4, 4);
+
+        Assert.Equal(16, result.Length);
+        Assert.Equal(10, result[0]);
+        Assert.Equal(40, result[^1]);
+    }
 }

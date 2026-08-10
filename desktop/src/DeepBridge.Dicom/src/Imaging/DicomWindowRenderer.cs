@@ -5,22 +5,19 @@ namespace DeepBridge.Dicom.Imaging;
 // Applies windowing (width/center) to raw DICOM pixels, producing 8-bit grayscale.
 public class DicomWindowRenderer
 {
-    public static byte[] ConvertToGrayscaleBytes(DicomMetadata metadata, int windowWidth = -1, int windowCenter = -1)
+    /// <param name="windowWidth">`null` to use the value carried by the slice itself.</param>
+    /// <param name="windowCenter">`null` to use the slice's own. Never a sentinel: -1 HU is a
+    /// legitimate centre, and lung presets sit at -600.</param>
+    public static byte[] ConvertToGrayscaleBytes(
+        DicomMetadata metadata, int? windowWidth = null, int? windowCenter = null)
     {
-        if (windowWidth == -1)
-        {
-            windowWidth = metadata.WindowWidth;
-        }
-
-        if (windowCenter == -1)
-        {
-            windowCenter = metadata.WindowCenter;
-        }
+        int width = Math.Max(1, windowWidth ?? metadata.WindowWidth);
+        int center = windowCenter ?? metadata.WindowCenter;
 
         var pixelDataArray = metadata.PixelData.ToArray();
         var mask = (ushort)(ushort.MaxValue >> (metadata.BitsAllocated - metadata.BitsStored));
         var maxValue = Math.Pow(2, metadata.BitsStored);
-        var windowHalf = ((windowWidth - 1) / 2.0) - 0.5;
+        var windowHalf = ((width - 1) / 2.0) - 0.5;
 
         int pixelCount = metadata.Rows * metadata.Columns;
         var output = new byte[pixelCount];
@@ -38,17 +35,17 @@ public class DicomWindowRenderer
             hounsfield = metadata.RescaleSlope * hounsfield + metadata.RescaleIntercept;
 
             byte intensity;
-            if (hounsfield <= windowCenter - windowHalf)
+            if (hounsfield <= center - windowHalf)
             {
                 intensity = 0;
             }
-            else if (hounsfield >= windowCenter + windowHalf)
+            else if (hounsfield >= center + windowHalf)
             {
                 intensity = 255;
             }
             else
             {
-                intensity = (byte)(((hounsfield - (windowCenter - 0.5)) / (windowWidth - 1) + 0.5) * 255);
+                intensity = (byte)(((hounsfield - (center - 0.5)) / (width - 1) + 0.5) * 255);
             }
 
             output[i] = intensity;
@@ -57,4 +54,47 @@ public class DicomWindowRenderer
         return output;
     }
 
+    /// <summary>Box-average resample of an 8-bit grayscale buffer.</summary>
+    /// <remarks>
+    /// Averaging rather than dropping pixels: a carotid lumen is a handful of pixels across, and
+    /// nearest-neighbour on a 2:1 reduction can drop it entirely between two sampled rows.
+    /// </remarks>
+    public static byte[] Resample(
+        byte[] source, int sourceWidth, int sourceHeight, int targetWidth, int targetHeight)
+    {
+        if (sourceWidth <= 0 || sourceHeight <= 0 || targetWidth <= 0 || targetHeight <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(targetWidth), "Dimensions must be positive.");
+        }
+
+        var output = new byte[targetWidth * targetHeight];
+
+        for (int y = 0; y < targetHeight; y++)
+        {
+            int firstRow = y * sourceHeight / targetHeight;
+            int lastRow = Math.Max(firstRow + 1, (y + 1) * sourceHeight / targetHeight);
+
+            for (int x = 0; x < targetWidth; x++)
+            {
+                int firstColumn = x * sourceWidth / targetWidth;
+                int lastColumn = Math.Max(firstColumn + 1, (x + 1) * sourceWidth / targetWidth);
+
+                int sum = 0;
+                int count = 0;
+                for (int sourceRow = firstRow; sourceRow < lastRow; sourceRow++)
+                {
+                    int rowOffset = sourceRow * sourceWidth;
+                    for (int sourceColumn = firstColumn; sourceColumn < lastColumn; sourceColumn++)
+                    {
+                        sum += source[rowOffset + sourceColumn];
+                        count++;
+                    }
+                }
+
+                output[(y * targetWidth) + x] = (byte)(sum / count);
+            }
+        }
+
+        return output;
+    }
 }

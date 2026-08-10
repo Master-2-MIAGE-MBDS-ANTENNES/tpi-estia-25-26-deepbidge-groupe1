@@ -67,6 +67,7 @@ public partial class DicomViewer : Window
 
         MinSlice.Value = ctx.MinSlice;
         MaxSlice.Value = ctx.MaxSlice;
+        RangeHint.Text = $"{ctx.MaxSlice - ctx.MinSlice + 1} coupes sur {ctx.SlicesCount}";
         #endregion
 
         #region right
@@ -112,8 +113,31 @@ public partial class DicomViewer : Window
         if (DataContext is DicomViewerViewModel ctx)
         {
             ctx.ResetSelection();
+            // Sinon la liste continue d'afficher le préréglage qui vient d'être annulé.
+            WindowOptimisationComboBox.SelectedItem = null;
             ChangeSlice(ctx.CurrentSlice);
         }
+    }
+
+    // Les deux bornes n'étaient reliées à rien : les modifier n'avait aucun effet sur la plage
+    // réellement envoyée à l'analyse et à la vue 3D.
+    private void SliceRange_ValueChanged(object? sender, NumericUpDownValueChangedEventArgs e)
+    {
+        if (DataContext is not DicomViewerViewModel ctx || ctx.Dicoms.Length == 0)
+        {
+            return;
+        }
+
+        int min = (int)(MinSlice.Value ?? 1);
+        int max = (int)(MaxSlice.Value ?? ctx.Dicoms.Length);
+        if (min == ctx.MinSlice && max == ctx.MaxSlice)
+        {
+            return; // Écho de ChangeSlice qui vient d'écrire les bornes : pas de boucle.
+        }
+
+        ctx.MinSlice = Math.Clamp(min, 1, ctx.Dicoms.Length);
+        ctx.MaxSlice = Math.Clamp(max, ctx.MinSlice, ctx.Dicoms.Length);
+        ChangeSlice(ctx.CurrentSlice);
     }
 
     private async void NeckDetect_Click(object? sender, RoutedEventArgs e)
