@@ -4,6 +4,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
         xmlns:vm="using:DeepBridge.Desktop.Presentation.ViewModels"
+        xmlns:dicom="using:DeepBridge.Dicom.Models"
         x:Class="DeepBridge.Desktop.Presentation.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Width="1000" Height="800"
@@ -65,14 +66,21 @@
 
                     <!-- DICOM information -->
                     <StackPanel Grid.Row="0" Spacing="5">
-                        <TextBlock Text="{Binding SelectedFolderSummary.Path, FallbackValue='No Item Selected'}" TextWrapping="Wrap"/>
-                        <TextBlock Text="{Binding SelectedFolderSummary.DicomFilesCount, StringFormat='{}{0} MB'}" TextWrapping="Wrap"/>
-                        <TextBlock Text="{Binding SelectedFolderSummary.FolderSizeMB}" TextWrapping="Wrap"/>
-                        <TextBlock Text="{Binding SelectedFolderSummary.PatientID, StringFormat='Patient Id : {0}'}" TextWrapping="Wrap"/>
-                        <TextBlock Text="{Binding SelectedFolderSummary.PatientName, StringFormat='Patient Name : {0}'}" TextWrapping="Wrap"/>
-                        <TextBlock Text="{Binding SelectedFolderSummary.PatientSex, StringFormat='Patient Sexe : {0}'}" TextWrapping="Wrap"/>
-                        <TextBlock Text="{Binding SelectedFolderSummary.Modality}" TextWrapping="Wrap"/>
-                        <TextBlock Text="{Binding SelectedFolderSummary.Resolution}" TextWrapping="Wrap"/>
+                        <TextBlock Text="No Item Selected"
+                                   IsVisible="{Binding SelectedFolderSummary, Converter={x:Static ObjectConverters.IsNull}}"/>
+                        <!-- DataContext on the panel: no null hop in the binding paths, no startup binding errors. -->
+                        <StackPanel Spacing="5"
+                                    DataContext="{Binding SelectedFolderSummary}"
+                                    x:DataType="dicom:DicomFolderSummary">
+                            <TextBlock Text="{Binding Path}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding DicomFilesCount, StringFormat='{}{0} coupes'}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding FolderSizeMB, StringFormat='{}{0:F1} MB'}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding PatientID, StringFormat='Patient Id : {0}'}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding PatientName, StringFormat='Patient Name : {0}'}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding PatientSex, StringFormat='Patient Sexe : {0}'}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding Modality}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding Resolution}" TextWrapping="Wrap"/>
+                        </StackPanel>
                         <Image Source="{Binding PreviewImage}" Stretch="Uniform" Width="256" Height="256"/>
 
                     </StackPanel>

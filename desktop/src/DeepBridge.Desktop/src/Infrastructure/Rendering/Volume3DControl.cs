@@ -4,15 +4,23 @@ using Avalonia;
 using Avalonia.Input;
 using Avalonia.OpenGL;
 using Avalonia.OpenGL.Controls;
+using Avalonia.Rendering;
 using DeepBridge.Dicom.Volume;
 
 namespace DeepBridge.Desktop.Infrastructure.Rendering;
 
 // OpenGL rendering of the point cloud built by VolumePointCloudBuilder.
 // Uses Avalonia.OpenGL, already in the base Avalonia package: no extra dependency.
-public class Volume3DControl : OpenGlControlBase
+//
+// ICustomHitTest is what makes the orbit camera reachable at all: hit testing follows the
+// geometry a control draws into the Avalonia scene, and this one draws straight to a GL
+// surface. Without it the control is a hole -- every drag and wheel event falls through it.
+public class Volume3DControl : OpenGlControlBase, ICustomHitTest
 {
     private const int GlPoints = 0;
+
+    // Only consulted for points already inside the control's bounds.
+    public bool HitTest(Point point) => true;
 
     public static readonly StyledProperty<VolumePointCloud?> PointCloudProperty =
         AvaloniaProperty.Register<Volume3DControl, VolumePointCloud?>(nameof(PointCloud));
@@ -201,8 +209,9 @@ public class Volume3DControl : OpenGlControlBase
         }
     }
 
-    // Matrix4x4 is row-major, GLSL expects column-major.
-    // transpose=true lets GL convert instead of doing it per frame.
+    // Matrix4x4 is row-vector (v * M); GLSL here is column-vector (M * v), so GL must see the
+    // transpose. Writing the rows into a column-major upload does exactly that -- transpose
+    // MUST stay false: GLES 2.0 rejects transpose=true outright (INVALID_VALUE, uniform unset).
     private static unsafe void SetUniformMatrix(GlInterface gl, int location, Matrix4x4 matrix)
     {
         float* values = stackalloc float[16];
@@ -210,7 +219,7 @@ public class Volume3DControl : OpenGlControlBase
         values[4] = matrix.M21; values[5] = matrix.M22; values[6] = matrix.M23; values[7] = matrix.M24;
         values[8] = matrix.M31; values[9] = matrix.M32; values[10] = matrix.M33; values[11] = matrix.M34;
         values[12] = matrix.M41; values[13] = matrix.M42; values[14] = matrix.M43; values[15] = matrix.M44;
-        gl.UniformMatrix4fv(location, 1, true, values);
+        gl.UniformMatrix4fv(location, 1, false, values);
     }
 
     private void OnPointerPressed(object? sender, PointerPressedEventArgs e)

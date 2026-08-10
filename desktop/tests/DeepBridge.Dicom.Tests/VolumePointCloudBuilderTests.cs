@@ -118,6 +118,29 @@ public class VolumePointCloudBuilderTests
         Assert.Equal(2, cloud.PointCount);
     }
 
+    // A full CHU series is ~570 slices of 512x512: at the requested stride that is ~37M points,
+    // minutes of work and hundreds of MB. The stride has to widen on its own.
+    [Fact]
+    public void Build_WidensStride_WhenTheRequestedRangeWouldBlowUp()
+    {
+        bool[,] mask = new bool[256, 256];
+        for (int y = 0; y < 256; y++)
+        {
+            for (int x = 0; x < 256; x++)
+            {
+                mask[y, x] = true;
+            }
+        }
+
+        var slices = Enumerable.Range(0, 400).Select(_ => CreateSlice(mask)).ToArray();
+
+        var cloud = VolumePointCloudBuilder.Build(
+            slices, 0, 399, pixelStride: 1, windowWidth: WindowWidth, windowCenter: WindowCenter);
+
+        // Every pixel is tissue, so without the guard this would be 400 * 256 * 256 = 26M points.
+        Assert.InRange(cloud.PointCount, 1, 4_000_000);
+    }
+
     [Fact]
     public void Build_Throws_WhenSlicesEmpty()
     {

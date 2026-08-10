@@ -13,7 +13,7 @@ namespace DeepBridge.Desktop.Infrastructure.Rendering;
 // Keeps the Avalonia dependency out of dicom-core, which stays UI-free.
 public class AvaloniaBitmapConverter
 {
-    public static Bitmap ConvertToAvaloniaBitmap(DicomMetadata metadata, int windowWidth = -1, int windowCenter = -1)
+    public static Bitmap ConvertToAvaloniaBitmap(DicomMetadata metadata, int? windowWidth = null, int? windowCenter = null)
     {
         var grayscale = DicomWindowRenderer.ConvertToGrayscaleBytes(metadata, windowWidth, windowCenter);
         var rgba = new byte[grayscale.Length * 4];
@@ -41,12 +41,21 @@ public class AvaloniaBitmapConverter
         return bmp;
     }
 
+    /// <summary>Résolution de travail du modèle (`AI_API_IMG_WIDTH`/`_HEIGHT`).</summary>
+    private static readonly PixelSize ApiInputSize = new(256, 256);
+
     // PNG encoding for the ai-api payload: Avalonia writes PNG, so dicom-core keeps
     // needing no image codec of its own.
-    public static byte[] EncodePng(DicomMetadata metadata, int windowWidth = -1, int windowCenter = -1)
+    //
+    // Downscaled to the resolution the service works at: it resizes every slice to 256x256
+    // before inference anyway, so a 512x512 payload is four times the bytes for pixels that
+    // get thrown away. Same measurements, quarter of the upload.
+    public static byte[] EncodePng(DicomMetadata metadata, int? windowWidth = null, int? windowCenter = null)
     {
         using var stream = new MemoryStream();
-        ConvertToAvaloniaBitmap(metadata, windowWidth, windowCenter).Save(stream);
+        using var slice = ConvertToAvaloniaBitmap(metadata, windowWidth, windowCenter);
+        using var scaled = slice.CreateScaledBitmap(ApiInputSize, BitmapInterpolationMode.MediumQuality);
+        scaled.Save(stream);
         return stream.ToArray();
     }
 

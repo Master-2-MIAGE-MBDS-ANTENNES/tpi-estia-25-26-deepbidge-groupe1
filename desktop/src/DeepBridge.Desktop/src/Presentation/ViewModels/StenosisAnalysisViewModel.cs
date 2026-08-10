@@ -16,6 +16,10 @@ namespace DeepBridge.Desktop.Presentation.ViewModels;
 // HTTP client is injected so this can be tested without a server.
 public partial class StenosisAnalysisViewModel : ObservableObject
 {
+    /// <summary>Doit rester aligné sur `max_content_length_bytes` de l'API (20 Mo), avec une marge
+    /// pour l'enveloppe JSON. Dépassé, le serveur répond 413 après avoir tout reçu.</summary>
+    private const long MaxPayloadBytes = 18L * 1024 * 1024;
+
     private readonly IStenosisApiClient _client;
     private readonly Func<DicomMetadata, byte[]> _encodePng;
 
@@ -96,19 +100,36 @@ public partial class StenosisAnalysisViewModel : ObservableObject
             return;
         }
 
-        var request = new DetectStenosisRequest
-        {
-            Images = slices[first..(last + 1)].Select(_encodePng).ToList(),
-            Pixel_spacing_mm = [rowMm, columnMm],
-            Symptomatic = Symptomatic,
-            Patient_age_years = reference.PatientAgeYears,
-            Patient_sex = ParseSex(reference.PatientSex),
-        };
-
         IsBusy = true;
-        Status = $"Analyse de {request.Images.Count} coupes en cours…";
         try
         {
+            // L'encodage PNG de la plage tenait le thread UI : sur une série entière, l'application
+            // paraissait plantée pendant tout l'encodage, avant même le premier octet réseau.
+            Status = $"Encodage de {last - first + 1} coupes…";
+            var images = await Task.Run(
+                () => slices[first..(last + 1)].Select(_encodePng).ToList(), cancellationToken);
+
+            // Le 413 du serveur arrive après l'upload complet : on mesure avant d'envoyer, et on
+            // dit combien de coupes ont été demandées plutôt que « réduisez la plage ».
+            long payloadBytes = images.Sum(image => (long)image.Length) * 4 / 3;
+            if (payloadBytes > MaxPayloadBytes)
+            {
+                Status = $"{images.Count} coupes = {payloadBytes / (1024 * 1024)} Mo, au-dessus de la "
+                       + $"limite de {MaxPayloadBytes / (1024 * 1024)} Mo du service. Réduisez la plage "
+                       + "(« Localiser le cou » la ramène à la région cervicale).";
+                return;
+            }
+
+            var request = new DetectStenosisRequest
+            {
+                Images = images,
+                Pixel_spacing_mm = [rowMm, columnMm],
+                Symptomatic = Symptomatic,
+                Patient_age_years = reference.PatientAgeYears,
+                Patient_sex = ParseSex(reference.PatientSex),
+            };
+
+            Status = $"Analyse de {request.Images.Count} coupes en cours…";
             Present(await _client.DetectStenosisAsync(request, cancellationToken), first);
         }
         catch (StenosisApiException<ErrorResponse> exception)

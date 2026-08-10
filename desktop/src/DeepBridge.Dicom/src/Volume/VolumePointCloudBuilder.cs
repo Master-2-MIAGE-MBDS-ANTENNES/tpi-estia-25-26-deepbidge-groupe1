@@ -7,14 +7,17 @@ namespace DeepBridge.Dicom.Volume;
 // Knows nothing about GL: testable headless. Rendering lives in DeepBridge.Desktop.
 public static class VolumePointCloudBuilder
 {
+    /// <summary>Upper bound on sampled pixels, before the intensity threshold cuts it further.</summary>
+    private const long MaxPoints = 4_000_000;
+
     public static VolumePointCloud Build(
         DicomMetadata[] slices,
         int minSlice,
         int maxSlice,
         byte intensityThreshold = 40,
         int pixelStride = 2,
-        int windowWidth = -1,
-        int windowCenter = -1)
+        int? windowWidth = null,
+        int? windowCenter = null)
     {
         if (slices.Length == 0)
         {
@@ -26,6 +29,15 @@ public static class VolumePointCloudBuilder
         pixelStride = Math.Max(1, pixelStride);
 
         var first = slices[minSlice];
+
+        // ponytail: widen the stride until the cloud fits the budget, instead of decimating
+        // afterwards. A full 572-slice series at stride 2 is ~37M points -- minutes and GBs.
+        // Raise MaxPoints (or add a real decimation pass) if the preview looks too sparse.
+        long candidates = (long)(maxSlice - minSlice + 1) * first.Rows * first.Columns;
+        while (candidates / ((long)pixelStride * pixelStride) > MaxPoints)
+        {
+            pixelStride++;
+        }
         // ponytail: isotropic fallback when spacing is missing — fine for a preview whose
         // output is normalized anyway. O2's pixel -> mm math must refuse null instead.
         double rowSpacing = first.PixelSpacingRow ?? 1.0;
