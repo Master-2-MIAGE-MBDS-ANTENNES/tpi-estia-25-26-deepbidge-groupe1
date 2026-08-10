@@ -9,7 +9,7 @@ côtés** : le métier ne connaît personne, les adaptateurs connaissent le mét
                             │
         ┌───────────────────┴───────────────────┐
         ▼                                       ▼
-   frontend/  (C#, Avalonia)             backend/  (Python, FastAPI)
+   desktop/  (C#, Avalonia)              backend/  (Python, FastAPI)
    client lourd : lit le DICOM,          calcule : segmente, mesure,
    cadre le cou, affiche                 recommande
 ```
@@ -48,7 +48,7 @@ Un port n'existe que s'il a deux côtés réels. `CarotidSegmenter` en a deux : 
 production, un double dans les tests. Le chargement de `rules.yaml` n'en a qu'un — il reste
 donc un appel direct dans la racine de composition, sans interface pour faire joli.
 
-## `frontend/src`
+## `desktop/src`
 
 | Projet | Contenu | Dépendances |
 |---|---|---|

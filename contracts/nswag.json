@@ -32,7 +32,7 @@
       "requiredPropertiesMustBeDefined": true,
       "generateNullableReferenceTypes": true,
       "jsonLibrary": "SystemTextJson",
-      "output": "../frontend/src/DeepBridge.Desktop/src/Infrastructure/Api/StenosisApiClient.Generated.cs"
+      "output": "../desktop/src/DeepBridge.Desktop/src/Infrastructure/Api/StenosisApiClient.Generated.cs"
     }
   }
 }

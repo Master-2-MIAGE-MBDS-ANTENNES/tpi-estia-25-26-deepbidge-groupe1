@@ -21,11 +21,11 @@ Git `legacy-pre-refactor`.
 
 | Module | Rôle | Techno | État |
 |---|---|---|---|
-| [`frontend/src/DeepBridge.Desktop/`](frontend/src/DeepBridge.Desktop/) (`DeepBridge.Desktop`) | Visualiseur DICOM 2D/3D multiplateforme | C#, .NET 10, Avalonia | Lecture, aperçu, fenêtrage, détection heuristique du cou, rendu 3D (OpenGL) |
-| [`frontend/src/DeepBridge.Dicom.Domain/`](frontend/src/DeepBridge.Dicom.Domain/) | Calcul DICOM pur : fenêtrage, détection du cou, volume 3D. **Aucune dépendance externe** | C#, .NET 10 | Testé (xUnit) |
-| [`frontend/src/DeepBridge.Dicom.Infrastructure/`](frontend/src/DeepBridge.Dicom.Infrastructure/) | Lecture des séries DICOM (EvilDICOM, système de fichiers) | C#, .NET 10 | Testé (xUnit) |
+| [`desktop/src/DeepBridge.Desktop/`](desktop/src/DeepBridge.Desktop/) (`DeepBridge.Desktop`) | Visualiseur DICOM 2D/3D multiplateforme | C#, .NET 10, Avalonia | Lecture, aperçu, fenêtrage, détection heuristique du cou, rendu 3D (OpenGL) |
+| [`desktop/src/DeepBridge.Dicom.Domain/`](desktop/src/DeepBridge.Dicom.Domain/) | Calcul DICOM pur : fenêtrage, détection du cou, volume 3D. **Aucune dépendance externe** | C#, .NET 10 | Testé (xUnit) |
+| [`desktop/src/DeepBridge.Dicom.Infrastructure/`](desktop/src/DeepBridge.Dicom.Infrastructure/) | Lecture des séries DICOM (EvilDICOM, système de fichiers) | C#, .NET 10 | Testé (xUnit) |
 | [`backend/`](backend/) | Segmentation des carotides (U-Net) + degrés de sténose NASCET/ECST | Python (Poetry), FastAPI, TensorFlow, OpenCV | API contractualisée (OpenAPI), testée (pytest) |
-| [`contracts/`](contracts/) | Contrat HTTP entre `frontend/src/DeepBridge.Desktop` et `backend` | OpenAPI (NSwag) | Source de vérité, client C# généré |
+| [`contracts/`](contracts/) | Contrat HTTP entre `desktop/src/DeepBridge.Desktop` et `backend` | OpenAPI (NSwag) | Source de vérité, client C# généré |
 
 **Ce qui fonctionne de bout en bout aujourd'hui :** ouvrir une série DICOM dans le
 visualiseur, la parcourir en 2D, ajuster le fenêtrage, localiser le cou par heuristique,
@@ -79,7 +79,7 @@ deepbridge/
 │   ├── tools/                     # Scripts hors service (mesure du dataset)
 │   ├── training/                  # Notebook d'entraînement
 │   └── tests/
-├── frontend/                      # Client lourd .NET
+├── desktop/                       # Client lourd .NET
 │   ├── src/
 │   │   ├── DeepBridge.Dicom.Domain/          # Calcul pur — zéro PackageReference, et c'est le sujet
 │   │   ├── DeepBridge.Dicom.Infrastructure/  # Lecture DICOM (EvilDICOM, disque)
@@ -89,7 +89,7 @@ deepbridge/
 ├── contracts/                     # openapi.yaml (source de vérité) + CHANGELOG.md des ruptures
 ├── docs/                          # ARCHITECTURE.md, HISTORY.md, DATASET.md
 ├── data/                          # Dataset local, jamais commité (voir ci-dessous)
-├── DeepBridge.slnx                # Solution .NET (les cinq projets de frontend/)
+├── DeepBridge.slnx                # Solution .NET (les cinq projets de desktop/)
 └── README.md
 ```
 
@@ -103,12 +103,12 @@ couches, une seule direction de dépendance, et les deux tests qui l'empêchent 
 
 ## Démarrage rapide
 
-### Visualiseur desktop (`frontend/src/DeepBridge.Desktop`)
+### Visualiseur desktop (`desktop/src/DeepBridge.Desktop`)
 
 Prérequis : .NET SDK 10+, environnement graphique (Windows/Linux/macOS).
 
 ```bash
-dotnet run --project frontend/src/DeepBridge.Desktop/DeepBridge.Desktop.csproj
+dotnet run --project desktop/src/DeepBridge.Desktop/DeepBridge.Desktop.csproj
 ```
 
 Ou en ciblant la solution complète (les cinq projets) :
@@ -126,7 +126,7 @@ Pour l'analyse des carotides, le service IA ci-dessous doit tourner. Si son URL 
 `http://localhost:8000` :
 
 ```bash
-DEEPBRIDGE_API_URL=http://mon-hote:8000 dotnet run --project frontend/src/DeepBridge.Desktop/DeepBridge.Desktop.csproj
+DEEPBRIDGE_API_URL=http://mon-hote:8000 dotnet run --project desktop/src/DeepBridge.Desktop/DeepBridge.Desktop.csproj
 ```
 
 ### Service IA (`backend`)
@@ -216,15 +216,15 @@ Le tableur se rattache aux études par sa colonne `CODES` (149 des 150 études a
 121 portent une série carotidienne). Colonnes, sémantique, effectifs et limites du dataset :
 [`docs/DATASET.md`](docs/DATASET.md), mesuré par `backend/tools/dataset-linkage.py`.
 
-### Outil de validation (`frontend/tools/neck-validation.cs`)
+### Outil de validation (`desktop/tools/neck-validation.cs`)
 
 Application .NET « file-based » (pas de `.csproj`, hors solution — elle dépend du dataset,
 qui n'est pas dans le dépôt) :
 
 ```bash
-dotnet run frontend/tools/neck-validation.cs -- survey  <racine scan>              # inventaire des séries
-dotnet run frontend/tools/neck-validation.cs -- profile <racine scan> <sortie> [n] [saut]
-dotnet run frontend/tools/neck-validation.cs -- sweep   <sortie> <annotations.csv>
+dotnet run desktop/tools/neck-validation.cs -- survey  <racine scan>              # inventaire des séries
+dotnet run desktop/tools/neck-validation.cs -- profile <racine scan> <sortie> [n] [saut]
+dotnet run desktop/tools/neck-validation.cs -- sweep   <sortie> <annotations.csv>
 ```
 
 `profile` ne lit les pixels qu'une fois et met en cache, par coupe, un histogramme des
@@ -238,7 +238,7 @@ pour toutes les combinaisons de seuils. Voir `docs/HISTORY.md` pour la calibrati
 1. **Une responsabilité, un module.** Un module fait une chose. Un fichier de 1000 lignes
    est un bug de conception.
 2. **Le contrat avant le code.** `contracts/openapi.yaml` fait foi. Le client C#
-   (`frontend/src/DeepBridge.Desktop/src/Infrastructure/Api/StenosisApiClient.Generated.cs`) est généré (NSwag), jamais
+   (`desktop/src/DeepBridge.Desktop/src/Infrastructure/Api/StenosisApiClient.Generated.cs`) est généré (NSwag), jamais
    écrit à la main.
 3. **Le domaine ne dépend de rien.** Les règles cliniques (`backend/src/domain/`)
    n'importent ni FastAPI, ni TensorFlow, ni le système de fichiers. Elles sont testables en
@@ -309,9 +309,9 @@ pre-commit install
 | Zone | Exigence |
 |---|---|
 | `backend/src/domain/` | Tests exhaustifs, cas limites inclus (division par zéro, entrée manquante, masque vide) |
-| `frontend/src/DeepBridge.Dicom.Domain/src/Neck/` | Tests sur séries réelles anonymisées |
-| `frontend/src/DeepBridge.Dicom.Infrastructure/src/Reading/` | Tests sur DICOM malformés |
-| UI (`frontend/src/DeepBridge.Desktop/src/Presentation/Views/`) | Non requis |
+| `desktop/src/DeepBridge.Dicom.Domain/src/Neck/` | Tests sur séries réelles anonymisées |
+| `desktop/src/DeepBridge.Dicom.Infrastructure/src/Reading/` | Tests sur DICOM malformés |
+| UI (`desktop/src/DeepBridge.Desktop/src/Presentation/Views/`) | Non requis |
 
 Une PR qui touche `domain/` sans test est refusée.
 
@@ -346,7 +346,7 @@ Un job rouge bloque le merge. Aucun contournement.
 
 ## Contrat HTTP (`contracts/openapi.yaml`)
 
-`openapi.yaml` est la source de vérité du transport entre `frontend/src/DeepBridge.Desktop` et
+`openapi.yaml` est la source de vérité du transport entre `desktop/src/DeepBridge.Desktop` et
 `backend`. Le client C# en est généré (NSwag), jamais écrit à la main.
 
 Règles non négociables :

@@ -6,9 +6,9 @@
             "type": "coreclr",
             "request": "launch",
             "preLaunchTask": "dotnet: build desktop",
-            "program": "${workspaceFolder}/frontend/src/DeepBridge.Desktop/bin/Debug/net10.0/DeepBridge.Desktop.dll",
+            "program": "${workspaceFolder}/desktop/src/DeepBridge.Desktop/bin/Debug/net10.0/DeepBridge.Desktop.dll",
             "args": [],
-            "cwd": "${workspaceFolder}/frontend/src/DeepBridge.Desktop",
+            "cwd": "${workspaceFolder}/desktop/src/DeepBridge.Desktop",
             "stopAtEntry": false,
             "console": "internalConsole"
         },
