@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using DeepBridge.Dicom.Imaging;
@@ -27,6 +28,21 @@ public partial class DicomViewerViewModel : ObservableObject
     [ObservableProperty]
     private int _maxSlice;
 
+    /// <summary>Identité et examen : constants sur toute la série, lus sur la première coupe.
+    /// Aucun champ inventé — ce qui manque le dit, il ne s'affiche pas vide.</summary>
+    [ObservableProperty]
+    private string _patientId = string.Empty;
+
+    /// <summary>Âge et sexe ensemble : ils se lisent comme un seul trait du patient.</summary>
+    [ObservableProperty]
+    private string _patientProfile = string.Empty;
+
+    [ObservableProperty]
+    private string _studyDate = string.Empty;
+
+    [ObservableProperty]
+    private string _modality = string.Empty;
+
     public DicomMetadata[] Dicoms { get; private set; } = [];
 
     public IReadOnlyList<WindowingOption> WindowingOptions { get; private set; } = [];
@@ -45,11 +61,30 @@ public partial class DicomViewerViewModel : ObservableObject
         MinSlice = 1;
         MaxSlice = Dicoms.Length;
 
+        var first = Dicoms.Length > 0 ? Dicoms[0] : null;
+        PatientId = Or(first?.PatientID, "Identifiant absent");
+        PatientProfile = (first?.PatientAgeYears is int age ? $"{age} ans" : "âge inconnu")
+                       + " · " + Sex(first?.PatientSex);
+        StudyDate = first?.StudyDate?.ToString("d", CultureInfo.CurrentCulture) ?? "date inconnue";
+        Modality = Or(first?.Modality, "modalité inconnue");
+
         var options = new List<WindowingOption> { new("--Par default", WindowingOptionKind.Default) };
         options.AddRange(WindowingPresetService.Presets.Select(p => new WindowingOption(p.Label, WindowingOptionKind.Preset, p)));
         options.Add(new WindowingOption("Automatique", WindowingOptionKind.Automatic));
         WindowingOptions = options;
     }
+
+    private static string Or(string? value, string fallback) =>
+        string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
+
+    // PatientSex (0010,0040) : M/F/O sont les seules valeurs du contrat, le reste est inconnu.
+    private static string Sex(string? patientSex) => patientSex?.Trim().ToUpperInvariant() switch
+    {
+        "M" => "homme",
+        "F" => "femme",
+        "O" => "autre",
+        _ => "sexe non renseigné",
+    };
 
     public void ResetSelection()
     {

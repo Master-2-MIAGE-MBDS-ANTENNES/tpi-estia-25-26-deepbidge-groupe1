@@ -3,38 +3,15 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+        xmlns:vm="using:DeepBridge.Desktop.Presentation.ViewModels"
         x:Class="DeepBridge.Desktop.Presentation.Views.DicomViewer"
+        x:DataType="vm:DicomViewerViewModel"
         Title="DicomViewr">
     <DockPanel Margin="10">
-        <Grid ColumnDefinitions="300, *, 300">
-            <Grid Grid.Column="0" Margin="5">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="*"/>
-                    <RowDefinition Height="Auto"/>
-                </Grid.RowDefinitions>
-                <Grid Grid.Row="0" ColumnDefinitions="*, *">
-                    <StackPanel Grid.Column="0" Grid.Row="0" Spacing="5">
-                        <TextBlock Text="Patient Id" />
-                        <TextBlock Text="Patient Name" />
-                        <TextBlock Text="Patient Sex" />
-                        <TextBlock Text="Modality" />
-                        <TextBlock Text="Resolution" />
-                        <TextBlock Text="Start Point" />
-                        <TextBlock Text="End Point" />
-                        <TextBlock Text="Area" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="1" Grid.Row="0" Spacing="5">
-                        <TextBlock x:Name="PatientIdInfo" TextWrapping="Wrap"/>
-                        <TextBlock x:Name="PatientNameInfo" TextWrapping="Wrap"/>
-                        <TextBlock x:Name="PatientSexInfo" TextWrapping="Wrap"/>
-                        <TextBlock x:Name="ModalityInfo" TextWrapping="Wrap"/>
-                        <TextBlock x:Name="ResolutionInfo" TextWrapping="Wrap"/>
-                        <TextBlock x:Name="StartPointInfo" TextWrapping="Wrap"/>
-                        <TextBlock x:Name="EndPointInfo" TextWrapping="Wrap"/>
-                        <TextBlock x:Name="AreaInfo" TextWrapping="Wrap"/>
-                    </StackPanel>
-                </Grid>
-                <StackPanel Grid.Row="1" Spacing="2">
+        <!-- Gauche : les outils. Droite : ce que le logiciel a trouvé. -->
+        <Grid ColumnDefinitions="300, *, 360">
+            <DockPanel Grid.Column="0" Margin="5">
+                <StackPanel DockPanel.Dock="Bottom" Spacing="2">
                     <Button Content="Réinitialiser les sélections" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="ResetSelection_Click"></Button>
                     <Button Content="Localiser le cou" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="NeckDetect_Click"></Button>
                     <!-- Trois états : indéterminé = inconnu, jamais assimilé à « asymptomatique ». -->
@@ -44,7 +21,38 @@
                     <Button x:Name="AnalyzeButton" Content="Analyser les carotides" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="AnalyzeStenosis_Click"></Button>
                     <Button Content="3D Render" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="Render3D_Click"></Button>
                 </StackPanel>
-            </Grid>
+                <StackPanel VerticalAlignment="Top">
+                    <TextBlock Text="Fenêtrage" FontWeight="Bold"/>
+                    <TextBlock Text="Quelle plage de densités (Hounsfield) est étalée du noir au blanc. Hors plage : tout noir ou tout blanc."
+                               FontSize="11" Opacity="0.7" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                    <!-- Bornes = plage Hounsfield utile d'un scanner. -1 était un minimum absurde :
+                         il écrasait tout préréglage négatif (Poumon, centre -600) en le clampant. -->
+                    <TextBlock x:Name="WindowCenterSliderLabel" TextAlignment="Center" Text="Centre (HU)"></TextBlock>
+                    <Slider x:Name="WindowCenterSlider"
+                            TickFrequency="1"
+                            Minimum="-1024"
+                            Maximum="3071"
+                            IsSnapToTickEnabled="True"
+                            Orientation="Horizontal"
+                            ValueChanged="WindowCenterSlider_ValueChanged"/>
+                    <TextBlock x:Name="WindowWidthSliderLabel" TextAlignment="Center" Text="Largeur (HU)"></TextBlock>
+                    <Slider x:Name="WindowWidthSlider"
+                            TickFrequency="1"
+                            Minimum="1"
+                            Maximum="4000"
+                            IsSnapToTickEnabled="True"
+                            Orientation="Horizontal"
+                            ValueChanged="WindowWidthSlider_ValueChanged"/>
+
+                    <TextBlock Text="Préréglage" Margin="0,6,0,2"/>
+                    <ComboBox
+                        x:Name="WindowOptimisationComboBox"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Stretch"
+                        ToolTip.Tip="Couples centre/largeur usuels. « Angiographie (Carotides) » est celui adapté à cet examen."
+                        SelectionChanged="WindowOptimisationComboBox_SelectionChanged"/>
+                </StackPanel>
+            </DockPanel>
             <DockPanel Grid.Column="1" Margin="5">
                 <Grid>
                     <Grid.RowDefinitions>
@@ -78,55 +86,129 @@
                     </StackPanel>
                 </Grid>
             </DockPanel>
+            <!-- Panneau latéral, deux blocs : qui est le patient, puis l'état de ses carotides. -->
             <DockPanel Grid.Column="2" Margin="5">
-                <StackPanel Orientation="Vertical">
-                    <TextBlock Text="Fenêtrage" FontWeight="Bold"/>
-                    <TextBlock Text="Quelle plage de densités (Hounsfield) est étalée du noir au blanc. Hors plage : tout noir ou tout blanc."
-                               FontSize="11" Opacity="0.7" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                    <!-- Bornes = plage Hounsfield utile d'un scanner. -1 était un minimum absurde :
-                         il écrasait tout préréglage négatif (Poumon, centre -600) en le clampant. -->
-                    <TextBlock x:Name="WindowCenterSliderLabel" TextAlignment="Center" Text="Centre (HU)"></TextBlock>
-                    <Slider x:Name="WindowCenterSlider"
-                            TickFrequency="1"
-                            Minimum="-1024"
-                            Maximum="3071"
-                            IsSnapToTickEnabled="True"
-                            Orientation="Horizontal"
-                            ValueChanged="WindowCenterSlider_ValueChanged"/>
-                    <TextBlock x:Name="WindowWidthSliderLabel" TextAlignment="Center" Text="Largeur (HU)"></TextBlock>
-                    <Slider x:Name="WindowWidthSlider"
-                            TickFrequency="1"
-                            Minimum="1"
-                            Maximum="4000"
-                            IsSnapToTickEnabled="True"
-                            Orientation="Horizontal"
-                            ValueChanged="WindowWidthSlider_ValueChanged"/>
 
-                    <TextBlock Text="Préréglage" Margin="0,6,0,2"/>
-                    <ComboBox
-                        x:Name="WindowOptimisationComboBox"
-                        HorizontalAlignment="Stretch"
-                        HorizontalContentAlignment="Stretch"
-                        ToolTip.Tip="Couples centre/largeur usuels. « Angiographie (Carotides) » est celui adapté à cet examen."
-                        SelectionChanged="WindowOptimisationComboBox_SelectionChanged"/>
+                <!-- Bloc 1 : le patient. Hors du défilement, il ne quitte jamais l'écran. -->
+                <Border DockPanel.Dock="Top" BorderBrush="Gray" BorderThickness="1"
+                        CornerRadius="4" Padding="12" Margin="0,0,0,10">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="PATIENT" FontSize="11" FontWeight="Bold" Opacity="0.6"/>
+                        <TextBlock Text="{Binding PatientId}" FontSize="20" FontWeight="SemiBold"
+                                   TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding PatientProfile}" FontSize="13" Opacity="0.85"/>
+                        <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto"
+                              Margin="0,8,0,0">
+                            <TextBlock Text="Examen" FontSize="12" Opacity="0.6" Margin="0,0,10,2"/>
+                            <TextBlock Grid.Column="1" Text="{Binding StudyDate}" FontSize="12"/>
+                            <TextBlock Grid.Row="1" Text="Modalité" FontSize="12" Opacity="0.6" Margin="0,0,10,2"/>
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Modality}" FontSize="12"/>
+                            <TextBlock Grid.Row="2" Text="Coupes" FontSize="12" Opacity="0.6" Margin="0,0,10,0"/>
+                            <TextBlock Grid.Row="2" Grid.Column="1"
+                                       Text="{Binding SlicesCount}" FontSize="12"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
 
-                    <Separator Margin="0,10"/>
-                    <TextBlock Text="Sténose (ai-api)" FontWeight="Bold"/>
-                    <ScrollViewer MaxHeight="520">
-                        <StackPanel Spacing="4">
-                            <TextBlock x:Name="AnalysisStatus" TextWrapping="Wrap"/>
-                            <TextBlock Text="Carotide gauche" FontWeight="Bold"/>
-                            <TextBlock x:Name="LeftMeasurementInfo" TextWrapping="Wrap"/>
-                            <TextBlock x:Name="LeftRecommendationInfo" TextWrapping="Wrap"/>
-                            <TextBlock Text="Carotide droite" FontWeight="Bold"/>
-                            <TextBlock x:Name="RightMeasurementInfo" TextWrapping="Wrap"/>
-                            <TextBlock x:Name="RightRecommendationInfo" TextWrapping="Wrap"/>
-                            <TextBlock x:Name="AnalysisWarnings" TextWrapping="Wrap"/>
-                            <TextBlock x:Name="AnalysisMethod" TextWrapping="Wrap" FontSize="11"/>
-                            <TextBlock x:Name="AnalysisDisclaimer" TextWrapping="Wrap" FontSize="11" FontStyle="Italic"/>
+                <!-- Bloc 2 : l'état des carotides. DataContext posé en code-behind sur ce panneau,
+                     comme dans MainWindow : pas de saut par une propriété nulle au démarrage. -->
+                <DockPanel x:Name="AnalysisPanel" x:DataType="vm:StenosisAnalysisViewModel">
+
+                    <!-- Le disclaimer est une recommandation thérapeutique : hors du défilement,
+                         il ne peut pas être poussé hors de l'écran par un résultat long. -->
+                    <Border DockPanel.Dock="Bottom" BorderBrush="Gray" BorderThickness="1"
+                            CornerRadius="4" Padding="8" Margin="0,8,0,0"
+                            IsVisible="{Binding Disclaimer, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                        <TextBlock Text="{Binding Disclaimer}" FontSize="11" FontStyle="Italic"
+                                   TextWrapping="Wrap"/>
+                    </Border>
+
+                    <ScrollViewer>
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="ÉTAT DES CAROTIDES" FontSize="11" FontWeight="Bold" Opacity="0.6"/>
+
+                            <!-- Attente, erreur, ou plage vide : jamais un panneau muet. -->
+                            <TextBlock Text="{Binding Status}" TextWrapping="Wrap"
+                                       IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+
+                            <!-- Un seul gabarit pour les deux côtés : la symétrie est structurelle. -->
+                            <ItemsControl ItemsSource="{Binding Sides}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Columns="2"/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:CarotidSideViewModel">
+                                        <Border BorderBrush="Gray" BorderThickness="1" CornerRadius="4"
+                                                Padding="8" Margin="0,0,4,0">
+                                            <StackPanel Spacing="4">
+                                                <TextBlock Text="{Binding Label}" FontSize="11" FontWeight="Bold"
+                                                           Opacity="0.6" TextWrapping="Wrap"/>
+
+                                                <!-- Côté non mesurable : la colonne reste et dit pourquoi. -->
+                                                <StackPanel Spacing="4" IsVisible="{Binding !IsMeasured}">
+                                                    <TextBlock Text="Non mesurable" FontSize="14" FontWeight="SemiBold"
+                                                               Foreground="OrangeRed" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{Binding UnmeasurableReason}" FontSize="11"
+                                                               TextWrapping="Wrap"/>
+                                                </StackPanel>
+
+                                                <StackPanel Spacing="4" IsVisible="{Binding IsMeasured}">
+                                                    <!-- La synthèse est la conduite à tenir de l'API : aucun seuil
+                                                         de sténose n'est rejoué ici. -->
+                                                    <TextBlock Text="{Binding Recommendation}" FontSize="14"
+                                                               FontWeight="SemiBold" TextWrapping="Wrap"
+                                                               IsVisible="{Binding HasRecommendation}"/>
+                                                    <TextBlock Text="Aucune conduite à tenir renvoyée pour ce côté."
+                                                               FontSize="12" FontStyle="Italic" TextWrapping="Wrap"
+                                                               IsVisible="{Binding !HasRecommendation}"/>
+
+                                                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto"
+                                                          Margin="0,4,0,0">
+                                                        <TextBlock Text="NASCET" FontSize="12" Opacity="0.6" Margin="0,0,8,0"/>
+                                                        <TextBlock Grid.Column="1" Text="{Binding Nascet}"
+                                                                   FontSize="16" FontWeight="SemiBold"/>
+                                                        <TextBlock Grid.Row="1" Text="ECST" FontSize="12" Opacity="0.6" Margin="0,0,8,0"/>
+                                                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Ecst}"
+                                                                   FontSize="16" FontWeight="SemiBold"/>
+                                                    </Grid>
+
+                                                    <!-- Les diamètres sont ce dont les pourcentages sont issus :
+                                                         subordonnés, jamais au même rang qu'eux. -->
+                                                    <TextBlock Text="calculés à partir de" FontSize="10" Opacity="0.5"
+                                                               Margin="0,4,0,0"/>
+                                                    <TextBlock Text="{Binding Diameters}" FontSize="11" Opacity="0.7"
+                                                               TextWrapping="Wrap"/>
+
+                                                    <TextBlock Text="{Binding Evidence}" FontSize="11" Opacity="0.7"
+                                                               TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                                    <TextBlock Text="{Binding Confidence}" FontSize="11" Opacity="0.7"
+                                                               TextWrapping="Wrap"/>
+
+                                                    <TextBlock Text="{Binding Rationale}" FontSize="11"
+                                                               TextWrapping="Wrap" Margin="0,4,0,0"
+                                                               IsVisible="{Binding HasRecommendation}"/>
+                                                    <TextBlock Text="{Binding Rule}" FontSize="10" Opacity="0.6"
+                                                               TextWrapping="Wrap"
+                                                               IsVisible="{Binding HasRecommendation}"/>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <!-- Un pourcentage ne s'affiche jamais sans nommer sa méthode (contrat 2.1.0). -->
+                            <TextBlock Text="{Binding Method, StringFormat='Méthode : {0}'}" FontSize="11"
+                                       Opacity="0.7" TextWrapping="Wrap"
+                                       IsVisible="{Binding Method, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                            <TextBlock Text="{Binding Warnings}" FontSize="11" Foreground="OrangeRed"
+                                       TextWrapping="Wrap"
+                                       IsVisible="{Binding Warnings, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                         </StackPanel>
                     </ScrollViewer>
-                </StackPanel>
+                </DockPanel>
             </DockPanel>
         </Grid>
     </DockPanel>
