@@ -54,4 +54,47 @@ public class DicomWindowRenderer
         return output;
     }
 
+    /// <summary>Box-average resample of an 8-bit grayscale buffer.</summary>
+    /// <remarks>
+    /// Averaging rather than dropping pixels: a carotid lumen is a handful of pixels across, and
+    /// nearest-neighbour on a 2:1 reduction can drop it entirely between two sampled rows.
+    /// </remarks>
+    public static byte[] Resample(
+        byte[] source, int sourceWidth, int sourceHeight, int targetWidth, int targetHeight)
+    {
+        if (sourceWidth <= 0 || sourceHeight <= 0 || targetWidth <= 0 || targetHeight <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(targetWidth), "Dimensions must be positive.");
+        }
+
+        var output = new byte[targetWidth * targetHeight];
+
+        for (int y = 0; y < targetHeight; y++)
+        {
+            int firstRow = y * sourceHeight / targetHeight;
+            int lastRow = Math.Max(firstRow + 1, (y + 1) * sourceHeight / targetHeight);
+
+            for (int x = 0; x < targetWidth; x++)
+            {
+                int firstColumn = x * sourceWidth / targetWidth;
+                int lastColumn = Math.Max(firstColumn + 1, (x + 1) * sourceWidth / targetWidth);
+
+                int sum = 0;
+                int count = 0;
+                for (int sourceRow = firstRow; sourceRow < lastRow; sourceRow++)
+                {
+                    int rowOffset = sourceRow * sourceWidth;
+                    for (int sourceColumn = firstColumn; sourceColumn < lastColumn; sourceColumn++)
+                    {
+                        sum += source[rowOffset + sourceColumn];
+                        count++;
+                    }
+                }
+
+                output[(y * targetWidth) + x] = (byte)(sum / count);
+            }
+        }
+
+        return output;
+    }
 }

@@ -16,6 +16,11 @@ public class AvaloniaBitmapConverter
     public static Bitmap ConvertToAvaloniaBitmap(DicomMetadata metadata, int? windowWidth = null, int? windowCenter = null)
     {
         var grayscale = DicomWindowRenderer.ConvertToGrayscaleBytes(metadata, windowWidth, windowCenter);
+        return ToBitmap(grayscale, metadata.Columns, metadata.Rows);
+    }
+
+    private static Bitmap ToBitmap(byte[] grayscale, int width, int height)
+    {
         var rgba = new byte[grayscale.Length * 4];
         for (int i = 0, j = 0; i < grayscale.Length; i++, j += 4)
         {
@@ -27,7 +32,7 @@ public class AvaloniaBitmapConverter
         }
 
         var bmp = new WriteableBitmap(
-            new PixelSize(metadata.Columns, metadata.Rows),
+            new PixelSize(width, height),
             new Vector(96, 96),
             PixelFormat.Rgb32,
             AlphaFormat.Opaque
@@ -42,7 +47,8 @@ public class AvaloniaBitmapConverter
     }
 
     /// <summary>Résolution de travail du modèle (`AI_API_IMG_WIDTH`/`_HEIGHT`).</summary>
-    private static readonly PixelSize ApiInputSize = new(256, 256);
+    private const int ApiInputWidth = 256;
+    private const int ApiInputHeight = 256;
 
     // PNG encoding for the ai-api payload: Avalonia writes PNG, so dicom-core keeps
     // needing no image codec of its own.
@@ -50,12 +56,19 @@ public class AvaloniaBitmapConverter
     // Downscaled to the resolution the service works at: it resizes every slice to 256x256
     // before inference anyway, so a 512x512 payload is four times the bytes for pixels that
     // get thrown away. Same measurements, quarter of the upload.
+    //
+    // Resampled on the grayscale bytes rather than through Bitmap.CreateScaledBitmap: Skia
+    // rejects a WriteableBitmap as a resize source ("Invalid source bitmap type"), and this
+    // way the full-resolution bitmap is never allocated at all.
     public static byte[] EncodePng(DicomMetadata metadata, int? windowWidth = null, int? windowCenter = null)
     {
+        var grayscale = DicomWindowRenderer.ConvertToGrayscaleBytes(metadata, windowWidth, windowCenter);
+        var scaled = DicomWindowRenderer.Resample(
+            grayscale, metadata.Columns, metadata.Rows, ApiInputWidth, ApiInputHeight);
+
         using var stream = new MemoryStream();
-        using var slice = ConvertToAvaloniaBitmap(metadata, windowWidth, windowCenter);
-        using var scaled = slice.CreateScaledBitmap(ApiInputSize, BitmapInterpolationMode.MediumQuality);
-        scaled.Save(stream);
+        using var bitmap = ToBitmap(scaled, ApiInputWidth, ApiInputHeight);
+        bitmap.Save(stream);
         return stream.ToArray();
     }
 
