@@ -20,6 +20,10 @@ class SegmentedSeries:
     undecodable_indices: list[int] = field(default_factory=list)
     """Indices, dans les images recues, des coupes qui n'ont pas pu etre decodees."""
 
+    mask_scale: tuple[float, float] = (1.0, 1.0)
+    """Received-image pixels per mask pixel, [row, column].
+    The areas above are counted on the mask grid: this is what puts PixelSpacing on that grid."""
+
 
 class CarotidSegmenter(Protocol):
     def segment(self, images_b64: Sequence[str]) -> SegmentedSeries: ...

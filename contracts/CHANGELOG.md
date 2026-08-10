@@ -3,6 +3,26 @@
 Toute rupture de compatibilité de `openapi.yaml` est listée ici (règles de contrat dans
 `README.md` : « toute rupture ⇒ nouvelle version d'URL + entrée dans ce fichier »).
 
+## 2.1.0 — 2026-08-11 : `pixel_spacing_mm` redit ce qu'il décrit (#34)
+
+**Aucun changement de schéma** : ni champ, ni type, ni obligation ne bougent, la version
+d'URL et la version du contrat non plus. Ce qui change est la **définition** d'un champ
+existant, donc les valeurs qu'un client correct doit y mettre.
+
+- `pixel_spacing_mm` est l'échelle **des images envoyées**, en mm par pixel. Il ne coïncide
+  avec le tag DICOM (0028,0030) que si les coupes partent à la résolution de la grille
+  d'acquisition. Un client qui les redimensionne — `desktop` envoie du 256×256 depuis #7 —
+  doit appliquer le même rapport au spacing, sans quoi les diamètres en mm sortent divisés
+  par ce rapport. C'était le cas : facteur 2.
+- `areas_{left,right}_px2` sont, explicitement, les aires des `masks` renvoyés à côté, pas
+  celles des images envoyées. Valeurs inchangées, description précisée.
+- **Les pourcentages NASCET et ECST ne bougent pas** : ce sont des rapports de diamètres, où
+  toute échelle se simplifie. Seuls `d_stenosis_mm`, `d_distal_mm` et `d_bulb_mm` changent —
+  ils doublent sur une série 512² analysée par `desktop`.
+
+Client C# régénéré depuis ce contrat (`nswag run contracts/nswag.json`) : seuls les
+commentaires de documentation diffèrent.
+
 ## 2.1.0 — 2026-08-08 (Objectif O3, MVP)
 
 **Additif, aucune rupture** : l'URL reste `/api/v2/*`, tous les nouveaux champs d'entrée

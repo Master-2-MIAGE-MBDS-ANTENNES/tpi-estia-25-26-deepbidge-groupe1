@@ -51,8 +51,13 @@ def analyze_series(request: AnalysisRequest, segmenter: CarotidSegmenter, rules:
     if processed == 0:
         raise NoDecodableImageError
 
-    left = _measure("gauche", segmented.areas_left_px2, request.pixel_spacing_mm, warnings)
-    right = _measure("droite", segmented.areas_right_px2, request.pixel_spacing_mm, warnings)
+    # Areas are counted on the mask grid, so the spacing of the slices sent has to follow it.
+    row_mm, column_mm = request.pixel_spacing_mm
+    row_scale, column_scale = segmented.mask_scale
+    mask_spacing_mm = (row_mm * row_scale, column_mm * column_scale)
+
+    left = _measure("gauche", segmented.areas_left_px2, mask_spacing_mm, warnings)
+    right = _measure("droite", segmented.areas_right_px2, mask_spacing_mm, warnings)
     if left is None and right is None:
         raise NoMeasurableCarotidError
 

@@ -46,9 +46,10 @@ public class AvaloniaBitmapConverter
         return bmp;
     }
 
-    /// <summary>Résolution de travail du modèle (`AI_API_IMG_WIDTH`/`_HEIGHT`).</summary>
-    private const int ApiInputWidth = 256;
-    private const int ApiInputHeight = 256;
+    /// <summary>Résolution de travail du modèle (`AI_API_IMG_WIDTH`/`_HEIGHT`), donc celle des
+    /// coupes envoyées : c'est elle que doit décrire le `pixel_spacing_mm` de la requête.</summary>
+    public const int ApiInputWidth = 256;
+    public const int ApiInputHeight = 256;
 
     // PNG encoding for the ai-api payload: Avalonia writes PNG, so dicom-core keeps
     // needing no image codec of its own.

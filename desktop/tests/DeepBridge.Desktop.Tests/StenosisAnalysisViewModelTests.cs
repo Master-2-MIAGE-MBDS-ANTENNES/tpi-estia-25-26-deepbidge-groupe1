@@ -30,9 +30,12 @@ public class StenosisAnalysisViewModelTests
             Task.FromResult(new HealthResponse { Status = "healthy", Model_loaded = true, Version = "2.1.0" });
     }
 
+    // Grille 512² : les coupes partent en 256², donc le spacing envoyé vaut le double du tag.
     private static DicomMetadata Slice(double? spacing = 0.5) =>
         new()
         {
+            Rows = 512,
+            Columns = 512,
             PixelSpacingRow = spacing,
             PixelSpacingColumn = spacing,
             PatientAgeYears = 72,
@@ -90,7 +93,7 @@ public class StenosisAnalysisViewModelTests
 
         var request = Assert.IsType<DetectStenosisRequest>(client.LastRequest);
         Assert.Equal(3, request.Images.Count);
-        Assert.Equal([0.5, 0.5], request.Pixel_spacing_mm);
+        Assert.Equal([1.0, 1.0], request.Pixel_spacing_mm);
         Assert.True(request.Symptomatic);
         Assert.Equal(72, request.Patient_age_years);
         Assert.Equal(DetectStenosisRequestPatient_sex.M, request.Patient_sex);

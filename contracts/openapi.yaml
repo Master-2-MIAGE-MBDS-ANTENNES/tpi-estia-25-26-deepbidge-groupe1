@@ -51,7 +51,7 @@ paths:
       description: |
         Reçoit des coupes déjà cadrées côté client (D1 — le crop cervical se fait en C#,
         jamais en Python : cet endpoint ne connaît aucun chemin serveur, uniquement des
-        images encodées), plus le `PixelSpacing` de la série.
+        images encodées), plus l'échelle de ces images.
 
         Une carotide non mesurable (rien de segmenté, calibre de référence absent d'un
         côté de la lésion) est retournée à `null`, avec le motif nommé dans `warnings` —
@@ -127,7 +127,10 @@ components:
           minItems: 2
           maxItems: 2
           description: >-
-            `PixelSpacing` DICOM (0028,0030), `[ligne, colonne]` en mm. Obligatoire, les
+            Échelle **des images envoyées**, `[ligne, colonne]` en mm par pixel. C'est le
+            `PixelSpacing` DICOM (0028,0030) uniquement si les coupes partent à la
+            résolution de la grille d'acquisition ; un client qui les redimensionne doit
+            l'appliquer au spacing (× taille d'origine / taille envoyée). Obligatoire, les
             deux composantes. Absent ou non positif ⇒ `422`, jamais de repli sur les pixels.
           items:
             type: number
@@ -280,7 +283,9 @@ components:
           items:
             type: number
             format: double
-          description: Aires brutes de la segmentation, en pixels carrés, une par coupe (diagnostic).
+          description: >-
+            Aires brutes de la segmentation, une par coupe (diagnostic). En pixels carrés
+            **des `masks` renvoyés**, pas des images envoyées.
         areas_right_px2:
           type: array
           items:
