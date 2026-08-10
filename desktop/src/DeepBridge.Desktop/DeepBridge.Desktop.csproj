@@ -32,10 +32,11 @@
         <!-- Avalonia pulls 0.21.2, vulnerable (GHSA-xrw6-gwf8-vvr9). Pinned up.
              Drop once Avalonia ships >= 0.21.3. -->
         <PackageReference Include="Tmds.DBus.Protocol" Version="0.21.3" />
+        <!-- src/Infrastructure/Reading/ est le seul endroit qui parle a EvilDICOM. -->
+        <PackageReference Include="EvilDICOM" Version="3.0.8998.340" />
     </ItemGroup>
 
     <ItemGroup>
-      <ProjectReference Include="..\DeepBridge.Dicom.Domain\DeepBridge.Dicom.Domain.csproj" />
-      <ProjectReference Include="..\DeepBridge.Dicom.Infrastructure\DeepBridge.Dicom.Infrastructure.csproj" />
+      <ProjectReference Include="..\DeepBridge.Dicom\DeepBridge.Dicom.csproj" />
     </ItemGroup>
 </Project>

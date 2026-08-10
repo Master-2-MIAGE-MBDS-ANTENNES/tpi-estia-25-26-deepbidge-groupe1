@@ -1,7 +1,7 @@
-using DeepBridge.Dicom.Domain.Imaging;
-using DeepBridge.Dicom.Domain.Models;
+using DeepBridge.Dicom.Imaging;
+using DeepBridge.Dicom.Models;
 
-namespace DeepBridge.Dicom.Domain.Volume;
+namespace DeepBridge.Dicom.Volume;
 
 // One point per pixel above the threshold, from windowed DICOM slices.
 // Knows nothing about GL: testable headless. Rendering lives in DeepBridge.Desktop.

@@ -1,5 +1,5 @@
 using System.Net.Http;
-using DeepBridge.Dicom.Domain.Models;
+using DeepBridge.Dicom.Models;
 using DeepBridge.Desktop.Infrastructure.Api.Generated;
 using DeepBridge.Desktop.Presentation.ViewModels;
 

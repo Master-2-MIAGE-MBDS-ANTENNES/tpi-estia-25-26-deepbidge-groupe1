@@ -3,7 +3,7 @@ using System.IO;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
-using DeepBridge.Dicom.Domain.Models;
+using DeepBridge.Dicom.Models;
 using DeepBridge.Desktop.Presentation.ViewModels;
 
 namespace DeepBridge.Desktop.Presentation.Views;

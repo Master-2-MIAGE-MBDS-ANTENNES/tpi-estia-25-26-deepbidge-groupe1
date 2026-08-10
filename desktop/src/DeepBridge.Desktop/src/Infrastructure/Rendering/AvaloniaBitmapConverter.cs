@@ -4,8 +4,8 @@ using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
-using DeepBridge.Dicom.Domain.Imaging;
-using DeepBridge.Dicom.Domain.Models;
+using DeepBridge.Dicom.Imaging;
+using DeepBridge.Dicom.Models;
 
 namespace DeepBridge.Desktop.Infrastructure.Rendering;
 

@@ -4,7 +4,7 @@ using Avalonia;
 using Avalonia.Input;
 using Avalonia.OpenGL;
 using Avalonia.OpenGL.Controls;
-using DeepBridge.Dicom.Domain.Volume;
+using DeepBridge.Dicom.Volume;
 
 namespace DeepBridge.Desktop.Infrastructure.Rendering;
 

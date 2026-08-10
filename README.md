@@ -22,8 +22,7 @@ Git `legacy-pre-refactor`.
 | Module | Rôle | Techno | État |
 |---|---|---|---|
 | [`desktop/src/DeepBridge.Desktop/`](desktop/src/DeepBridge.Desktop/) (`DeepBridge.Desktop`) | Visualiseur DICOM 2D/3D multiplateforme | C#, .NET 10, Avalonia | Lecture, aperçu, fenêtrage, détection heuristique du cou, rendu 3D (OpenGL) |
-| [`desktop/src/DeepBridge.Dicom.Domain/`](desktop/src/DeepBridge.Dicom.Domain/) | Calcul DICOM pur : fenêtrage, détection du cou, volume 3D. **Aucune dépendance externe** | C#, .NET 10 | Testé (xUnit) |
-| [`desktop/src/DeepBridge.Dicom.Infrastructure/`](desktop/src/DeepBridge.Dicom.Infrastructure/) | Lecture des séries DICOM (EvilDICOM, système de fichiers) | C#, .NET 10 | Testé (xUnit) |
+| [`desktop/src/DeepBridge.Dicom/`](desktop/src/DeepBridge.Dicom/) | Calcul DICOM pur : fenêtrage, détection du cou, volume 3D. **Aucune dépendance externe** | C#, .NET 10 | Testé (xUnit) |
 | [`backend/`](backend/) | Segmentation des carotides (U-Net) + degrés de sténose NASCET/ECST | Python (Poetry), FastAPI, TensorFlow, OpenCV | API contractualisée (OpenAPI), testée (pytest) |
 | [`contracts/`](contracts/) | Contrat HTTP entre `desktop/src/DeepBridge.Desktop` et `backend` | OpenAPI (NSwag) | Source de vérité, client C# généré |
 
@@ -81,15 +80,14 @@ deepbridge/
 │   └── tests/
 ├── desktop/                       # Client lourd .NET
 │   ├── src/
-│   │   ├── DeepBridge.Dicom.Domain/          # Calcul pur — zéro PackageReference, et c'est le sujet
-│   │   ├── DeepBridge.Dicom.Infrastructure/  # Lecture DICOM (EvilDICOM, disque)
-│   │   └── DeepBridge.Desktop/               # App Avalonia : src/Presentation + src/Infrastructure
+│   │   ├── DeepBridge.Dicom/      # Calcul pur — zéro PackageReference, et c'est le sujet
+│   │   └── DeepBridge.Desktop/    # App Avalonia + lecture DICOM : src/Presentation, src/Infrastructure
 │   ├── tools/                     # Harnais de calibration + annotations de référence
 │   └── tests/
 ├── contracts/                     # openapi.yaml (source de vérité) + CHANGELOG.md des ruptures
 ├── docs/                          # ARCHITECTURE.md, HISTORY.md, DATASET.md
 ├── data/                          # Dataset local, jamais commité (voir ci-dessous)
-├── DeepBridge.slnx                # Solution .NET (les cinq projets de desktop/)
+├── DeepBridge.slnx                # Solution .NET (les quatre projets de desktop/)
 └── README.md
 ```
 
@@ -111,7 +109,7 @@ Prérequis : .NET SDK 10+, environnement graphique (Windows/Linux/macOS).
 dotnet run --project desktop/src/DeepBridge.Desktop/DeepBridge.Desktop.csproj
 ```
 
-Ou en ciblant la solution complète (les cinq projets) :
+Ou en ciblant la solution complète (les quatre projets) :
 
 ```bash
 dotnet build DeepBridge.slnx
@@ -245,7 +243,7 @@ pour toutes les combinaisons de seuils. Voir `docs/HISTORY.md` pour la calibrati
    microsecondes.
 4. **Les dépendances pointent vers l'intérieur.** UI → Core → Domaine. Jamais l'inverse.
 5. **Aucune logique métier dans l'UI.** Un `.axaml.cs` orchestre, il ne calcule pas ; c'est
-   le rôle du ViewModel et des projets `DeepBridge.Dicom.*`.
+   le rôle du ViewModel et de `DeepBridge.Dicom`.
 6. **Zéro duplication de la logique décisionnelle entre C# et Python.** Une règle qui décide
    vit à un seul endroit — le crop cervical en C# (le client détient déjà la série),
    NASCET/ECST et la recommandation en Python (c'est là que sont les masques). La duplication
@@ -309,8 +307,8 @@ pre-commit install
 | Zone | Exigence |
 |---|---|
 | `backend/src/domain/` | Tests exhaustifs, cas limites inclus (division par zéro, entrée manquante, masque vide) |
-| `desktop/src/DeepBridge.Dicom.Domain/src/Neck/` | Tests sur séries réelles anonymisées |
-| `desktop/src/DeepBridge.Dicom.Infrastructure/src/Reading/` | Tests sur DICOM malformés |
+| `desktop/src/DeepBridge.Dicom/src/Neck/` | Tests sur séries réelles anonymisées |
+| `desktop/src/DeepBridge.Desktop/src/Infrastructure/Reading/` | Tests sur DICOM malformés |
 | UI (`desktop/src/DeepBridge.Desktop/src/Presentation/Views/`) | Non requis |
 
 Une PR qui touche `domain/` sans test est refusée.

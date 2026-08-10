@@ -22,18 +22,29 @@ protège qu'après le premier accident n'est pas une protection.
 
 ### Ce qui a changé
 
-`DeepBridge.Dicom` devient deux projets :
+Le client est découpé en **deux projets, et la frontière est tenue par le compilateur** :
 
-- `DeepBridge.Dicom.Domain` — `Models`, `Imaging`, `Neck`, `Volume`. **Aucun
-  `PackageReference`.**
-- `DeepBridge.Dicom.Infrastructure` — `Reading` (EvilDICOM, disque), qui référence le domaine.
+- `DeepBridge.Dicom` — `Models`, `Imaging`, `Neck`, `Volume`. **Aucun `PackageReference`.**
+- `DeepBridge.Desktop` — Avalonia, EvilDICOM, et `src/Infrastructure/` où vivent les trois
+  adaptateurs vers le dehors : `Api` (HTTP), `Reading` (DICOM sur disque), `Rendering` (GL).
 
-Vérifié en le cassant volontairement : un `using EvilDICOM.Core;` ajouté dans le domaine
+Vérifié en le cassant volontairement : un `using EvilDICOM.Core;` ajouté dans le calcul pur
 produit `error CS0246`, pas une remarque de relecture. La ligne a été retirée aussitôt.
 
-Coût réel : cinq projets dans la solution au lieu de quatre, un `.csproj` de vingt lignes, et
-le harnais de calibration qui déclare désormais les deux projets. Aucune ligne de logique
-touchée.
+**Pourquoi deux et pas trois.** `Reading` a d'abord reçu son propre projet, par symétrie avec
+le `domain`/`application`/`infrastructure` du backend. Il ne le méritait pas : 177 lignes dans
+deux fichiers, un seul consommateur, et un `.csproj` de plus pour une frontière que personne ne
+risquait de franchir à l'envers. La symétrie entre les deux langages n'est pas un objectif en
+soi — le backend a trois couches parce qu'il a un cas d'usage à isoler, le client n'en a pas.
+
+**Pourquoi deux et pas un.** Trois réglages de `DeepBridge.Desktop.csproj` ne sont scopables
+que par projet : `AllowUnsafeBlocks` (interop pointeurs du rendu GL), `NoWarn NU1701`
+(EvilDICOM ne livre qu'un binaire .NET Framework) et `OutputType=WinExe`. Tout fusionner
+étendrait ces trois relâchements au calcul pur, et ferait dépendre d'Avalonia les 25 tests qui
+n'en ont pas besoin. Le nom ne portant plus le mot « Domain », c'est un commentaire en bas de
+`DeepBridge.Dicom.csproj` qui porte désormais la consigne.
+
+Coût réel : quatre projets dans la solution, aucune ligne de logique touchée.
 
 ### Trois autres points de la même revue
 

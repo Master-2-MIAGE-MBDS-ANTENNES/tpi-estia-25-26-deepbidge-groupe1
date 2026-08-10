@@ -1,6 +1,6 @@
-using DeepBridge.Dicom.Domain.Models;
+using DeepBridge.Dicom.Models;
 
-namespace DeepBridge.Dicom.Domain.Imaging;
+namespace DeepBridge.Dicom.Imaging;
 
 // Applies windowing (width/center) to raw DICOM pixels, producing 8-bit grayscale.
 public class DicomWindowRenderer

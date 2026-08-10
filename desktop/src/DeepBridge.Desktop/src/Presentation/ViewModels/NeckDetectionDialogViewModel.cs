@@ -3,8 +3,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using DeepBridge.Dicom.Domain.Models;
-using DeepBridge.Dicom.Domain.Neck;
+using DeepBridge.Dicom.Models;
+using DeepBridge.Dicom.Neck;
 
 namespace DeepBridge.Desktop.Presentation.ViewModels;
 

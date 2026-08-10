@@ -1,8 +1,8 @@
 using System;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
-using DeepBridge.Dicom.Domain.Models;
-using DeepBridge.Dicom.Domain.Volume;
+using DeepBridge.Dicom.Models;
+using DeepBridge.Dicom.Volume;
 
 namespace DeepBridge.Desktop.Presentation.ViewModels;
 

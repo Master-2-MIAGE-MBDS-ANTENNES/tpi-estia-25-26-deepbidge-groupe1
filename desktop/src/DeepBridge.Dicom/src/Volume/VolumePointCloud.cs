@@ -1,4 +1,4 @@
-namespace DeepBridge.Dicom.Domain.Volume;
+namespace DeepBridge.Dicom.Volume;
 
 // Positions normalized to [-0.5, 0.5] per axis, one intensity (0..1) per point.
 // The renderer uploads these arrays to GPU buffers.

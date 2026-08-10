@@ -1,10 +1,12 @@
+using System;
 using System.Collections;
-using DeepBridge.Dicom.Domain.Models;
+using System.Collections.Generic;
+using DeepBridge.Dicom.Models;
 using EvilDICOM.Core;
 using EvilDICOM.Core.Helpers;
 using Tag = EvilDICOM.Core.Element.Tag;
 
-namespace DeepBridge.Dicom.Infrastructure.Reading;
+namespace DeepBridge.Desktop.Infrastructure.Reading;
 
 public static class DicomMetadataMapper
 {

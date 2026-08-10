@@ -1,7 +1,7 @@
-using DeepBridge.Dicom.Domain.Imaging;
-using DeepBridge.Dicom.Domain.Models;
+using DeepBridge.Dicom.Imaging;
+using DeepBridge.Dicom.Models;
 
-namespace DeepBridge.Dicom.Domain.Neck;
+namespace DeepBridge.Dicom.Neck;
 
 public class NeckDetectionService
 {
