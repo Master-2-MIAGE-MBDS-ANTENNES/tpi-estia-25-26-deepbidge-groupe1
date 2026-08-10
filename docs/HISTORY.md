@@ -63,7 +63,7 @@ pas sur le nom.
 
 ---
 
-## 2026-08-09 — `backend/` et `frontend/`, et une seule direction de dépendance
+## 2026-08-09 — `backend/` et `desktop/`, et une seule direction de dépendance
 
 ### Le problème
 
@@ -75,19 +75,19 @@ travers HTTP, et n'aurait pas survécu à un deuxième point d'entrée.
 
 ### Le découpage retenu
 
-Deux racines, `backend/` et `frontend/`, chacune avec son `src/` et ses `tests/`. Le contrat
+Deux racines, `backend/` et `desktop/`, chacune avec son `src/` et ses `tests/`. Le contrat
 HTTP remonte à `contracts/`, parce qu'il n'appartient ni à l'un ni à l'autre. Rien
 d'inventé : domaine / cas d'usage / adaptateurs, le découpage classique.
 
 ```
 backend/src/{domain,application,infrastructure/{http,ml}}   + models/ tools/ training/ tests/
-frontend/src/{DeepBridge.Dicom,DeepBridge.Desktop}          + tools/ tests/
+desktop/src/{DeepBridge.Dicom,DeepBridge.Desktop}          + tools/ tests/
 contracts/  docs/  data/
 ```
 
 Quatre dossiers versionnés à la racine, pas sept. `models/` (poids du U-Net) et le script de
 mesure du dataset sont descendus dans `backend/`, qui est leur seul consommateur ; le harnais
-de calibration du cou et ses annotations de référence dans `frontend/`, pour la même raison ;
+de calibration du cou et ses annotations de référence dans `desktop/`, pour la même raison ;
 `HISTORY.md` a rejoint `docs/`. Ce qui reste en haut est ce qui n'appartient à personne en
 particulier : les deux exécutables, le contrat **entre** eux, et la doc qui parle des deux.
 
@@ -473,7 +473,7 @@ deviennent pilotables de l'extérieur : série vide ⇒ `ArgumentException` (au 
 **l'outil de calibration devait rejouer le vrai code de décision, pas une copie.** Une
 réimplémentation de l'algorithme dans le banc d'essai aurait mesuré la copie.
 
-### Étape 2 — le banc d'essai (`frontend/tools/neck-validation.cs`)
+### Étape 2 — le banc d'essai (`desktop/tools/neck-validation.cs`)
 
 Tester 2 520 combinaisons de seuils en relisant 65 Go de DICOM à chaque fois est
 irréaliste. Le mode `profile` ne lit donc les pixels **qu'une seule fois** et met en cache,
@@ -725,7 +725,7 @@ avec O2.
 ## 2026-08-04 — Les Views court-circuitaient les ViewModels
 
 **Le problème.** Le découpage en dossiers avait l'air propre, mais les Views Avalonia
-(`.axaml.cs`) appelaient directement les services métier de `frontend/src/DeepBridge.Dicom`, sautant
+(`.axaml.cs`) appelaient directement les services métier de `desktop/src/DeepBridge.Dicom`, sautant
 la couche ViewModel. Plus un ViewModel mort et dupliqué, un `Model` qui faisait de l'I/O,
 et ~250 lignes de `INotifyPropertyChanged` écrites à la main.
 
@@ -784,7 +784,7 @@ C'est un écart entre le plan et l'exécution.
 
 **Décision :** reconstruire, en séparant ce que l'original mélangeait.
 - `VolumePointCloudBuilder` (dicom-core) — reconstruction volumique **pure**, sans GL.
-- `Volume3DControl` (frontend/src/DeepBridge.Desktop) — rendu sur `Avalonia.OpenGL`, déjà inclus dans le
+- `Volume3DControl` (desktop/src/DeepBridge.Desktop) — rendu sur `Avalonia.OpenGL`, déjà inclus dans le
   paquet Avalonia, au lieu d'`OpenTK.GLControl` qui est WinForms-only.
 
 Le point structurant : **le volume est calculable et testable sans GPU ni fenêtre.** C'est

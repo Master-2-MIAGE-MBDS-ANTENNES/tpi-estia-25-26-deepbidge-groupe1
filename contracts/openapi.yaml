@@ -5,7 +5,7 @@ info:
   version: 2.1.0
   description: |
     Contrat de `backend` (segmentation U-Net des carotides). Source de vérité
-    unique du transport HTTP entre `frontend/src/DeepBridge.Desktop` et `backend` — voir
+    unique du transport HTTP entre `desktop/src/DeepBridge.Desktop` et `backend` — voir
     `HISTORY.md` (décision D3) et `README.md` (règles de contrat).
 
     **État V2 (2026-08-07) : degrés de sténose NASCET et ECST, en millimètres.**

@@ -25,14 +25,14 @@ de fonctionner sans modification.
 - `GET /api/v2/health` renvoie `version: "2.1.0"`.
 
 Client C# régénéré depuis ce contrat (`nswag run contracts/nswag.json`). Il est
-consommé par `frontend/src/DeepBridge.Desktop` depuis le 2026-08-09.
+consommé par `desktop/src/DeepBridge.Desktop` depuis le 2026-08-09.
 
 ## 2.0.0 — 2026-08-07 (Objectif O2)
 
 Rupture de compatibilité : `/api/v1/*` est **remplacé** par `/api/v2/*`, pas doublé.
 L'heuristique en pixels annoncée comme abandonnée ci-dessous l'est effectivement — la
 maintenir en parallèle aurait été maintenir un pourcentage sans fondement clinique.
-Aucun consommateur n'était câblé sur la V1 (`frontend/src/DeepBridge.Desktop` n'appelait encore aucun
+Aucun consommateur n'était câblé sur la V1 (`desktop/src/DeepBridge.Desktop` n'appelait encore aucun
 endpoint), donc aucun client déployé ne casse.
 
 - **Retiré.** `stenosis_left_heuristic_percent`, `stenosis_right_heuristic_percent`,
@@ -60,7 +60,7 @@ Premier contrat versionné. Remplace l'API Flask non contractualisée
 `/api/process-single`).
 
 - `GET /api/v1/health`, `POST /api/v1/detect-stenosis` uniquement. `/api/process-single`
-  n'a aucun consommateur (`frontend/src/DeepBridge.Desktop` n'appelle encore aucun endpoint) : abandonné,
+  n'a aucun consommateur (`desktop/src/DeepBridge.Desktop` n'appelle encore aucun endpoint) : abandonné,
   pas migré — cohérent avec « deux endpoints, pas plus tant qu'un besoin réel n'est pas
   démontré ».
 - `/api/detect-stenosis-center` (chemin DICOM fourni par le client, path traversal)

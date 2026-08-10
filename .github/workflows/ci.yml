@@ -91,4 +91,4 @@ jobs:
         run: nswag run nswag.json
 
       - name: Fail if the committed client is stale
-        run: git diff --exit-code frontend/src/DeepBridge.Desktop/src/Infrastructure/Api/StenosisApiClient.Generated.cs
+        run: git diff --exit-code desktop/src/DeepBridge.Desktop/src/Infrastructure/Api/StenosisApiClient.Generated.cs

@@ -4,7 +4,7 @@
         {
             "label": "dotnet: build desktop",
             "type": "shell",
-            "command": "dotnet build frontend/src/DeepBridge.Desktop/DeepBridge.Desktop.csproj",
+            "command": "dotnet build desktop/src/DeepBridge.Desktop/DeepBridge.Desktop.csproj",
             "problemMatcher": "$msCompile",
             "group": "build",
             "detail": "Build DeepBridge.Desktop (prealable au lancement en debug, cf. launch.json)."

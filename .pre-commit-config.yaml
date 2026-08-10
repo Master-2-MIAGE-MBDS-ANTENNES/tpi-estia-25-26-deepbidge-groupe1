@@ -36,12 +36,12 @@ repos:
     hooks:
       - id: gitleaks
 
-  # C# (frontend/): format via the root solution
+  # C# (desktop/): format via the root solution
   - repo: local
     hooks:
       - id: dotnet-format
         name: dotnet format (DeepBridge.slnx)
         entry: dotnet format DeepBridge.slnx --verify-no-changes
         language: system
-        files: ^(frontend/(src|tests)/|DeepBridge\.slnx)
+        files: ^(desktop/(src|tests)/|DeepBridge\.slnx)
         pass_filenames: false
