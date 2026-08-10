@@ -31,6 +31,7 @@ class TensorFlowCarotidSegmenter(CarotidSegmenter):
         areas_right: list[float] = []
         masks: list[str] = []
         undecodable: list[int] = []
+        mask_scale = (1.0, 1.0)
 
         for index, image_b64 in enumerate(images_b64):
             try:
@@ -40,10 +41,13 @@ class TensorFlowCarotidSegmenter(CarotidSegmenter):
                 undecodable.append(index)
                 continue
 
+            # Areas come out on the working grid, the caller's PixelSpacing describes the slices sent.
+            # ponytail: the last decoded slice sets the scale, one per slice if a series ever mixes sizes.
+            mask_scale = (image.shape[0] / height, image.shape[1] / width)
             mask = self._model.predict_mask(preprocess_image(image, width, height), width, height)
             area_left, area_right = extract_carotid_areas(mask)
             areas_left.append(area_left)
             areas_right.append(area_right)
             masks.append(encode_mask_png_base64(mask, width, height))
 
-        return SegmentedSeries(areas_left, areas_right, masks, undecodable)
+        return SegmentedSeries(areas_left, areas_right, masks, undecodable, mask_scale)

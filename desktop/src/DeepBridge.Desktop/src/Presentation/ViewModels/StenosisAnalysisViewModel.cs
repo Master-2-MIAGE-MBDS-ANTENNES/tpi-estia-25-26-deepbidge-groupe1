@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using DeepBridge.Dicom.Models;
 using DeepBridge.Desktop.Infrastructure.Api.Generated;
+using DeepBridge.Desktop.Infrastructure.Rendering;
 
 namespace DeepBridge.Desktop.Presentation.ViewModels;
 
@@ -120,10 +121,16 @@ public partial class StenosisAnalysisViewModel : ObservableObject
                 return;
             }
 
+            // Le service mesure les aires sur les coupes envoyées, pas sur la grille du DICOM :
+            // le PixelSpacing du tag décrirait une résolution que l'API ne voit jamais (#34).
             var request = new DetectStenosisRequest
             {
                 Images = images,
-                Pixel_spacing_mm = [rowMm, columnMm],
+                Pixel_spacing_mm =
+                [
+                    rowMm * reference.Rows / AvaloniaBitmapConverter.ApiInputHeight,
+                    columnMm * reference.Columns / AvaloniaBitmapConverter.ApiInputWidth,
+                ],
                 Symptomatic = Symptomatic,
                 Patient_age_years = reference.PatientAgeYears,
                 Patient_sex = ParseSex(reference.PatientSex),

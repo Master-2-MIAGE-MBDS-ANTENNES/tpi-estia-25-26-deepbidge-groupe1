@@ -31,8 +31,8 @@ visualiseur, la parcourir en 2D, ajuster le fenêtrage, localiser le cou par heu
 visualiser un rendu 3D du volume.
 
 L'API calcule les deux degrés de sténose standards, **NASCET et ECST, en millimètres**
-(objectif O2) : `POST /api/v2/detect-stenosis` prend les coupes cadrées et le `PixelSpacing`
-de la série, et retourne les deux pourcentages côte à côte par carotide, avec les diamètres
+(objectif O2) : `POST /api/v2/detect-stenosis` prend les coupes cadrées et leur échelle en
+mm par pixel, et retourne les deux pourcentages côte à côte par carotide, avec les diamètres
 dont ils sont issus. L'heuristique en pixels de la V1 est abandonnée.
 
 À partir de ce degré NASCET, l'API produit une **conduite à tenir par carotide** (objectif
@@ -355,7 +355,9 @@ Règles non négociables :
 - Toute rupture de compatibilité ⇒ nouvelle version d'URL + entrée dans
   [`contracts/CHANGELOG.md`](contracts/CHANGELOG.md).
 - `pixel_spacing_mm` est obligatoire en entrée depuis la V2 (objectif O2) : absent ou non
-  positif ⇒ `422`, jamais de repli silencieux sur des pixels.
+  positif ⇒ `422`, jamais de repli silencieux sur des pixels. Il décrit **les images
+  envoyées**, pas la grille d'acquisition : un client qui redimensionne ses coupes applique
+  le même rapport au spacing (#34).
 
 Deux garde-fous rendent ces règles vérifiables, parce qu'une source de vérité que rien ne
 vérifie n'en est pas une :

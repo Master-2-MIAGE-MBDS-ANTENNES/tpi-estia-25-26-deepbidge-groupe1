@@ -11,6 +11,83 @@ L'état d'origine du dépôt, avant la refonte, reste accessible via le tag Git
 
 ---
 
+## 2026-08-11 — `pixel_spacing_mm` décrit les images envoyées, pas la grille du scanner
+
+### Le problème
+
+Les aires de lumière sont comptées sur le masque du modèle, qui travaille en 256²
+(`AI_API_IMG_WIDTH`/`_HEIGHT`). `lumen_diameters_mm` les convertissait avec le
+`PixelSpacing` du tag DICOM (0028,0030), c'est-à-dire l'échelle de la grille 512²
+d'acquisition. Une aire comptée dans une grille, une échelle prise dans une autre :
+facteur 2 en linéaire, 4 en surface. NASCET et ECST n'en souffrent pas — ce sont des
+rapports de diamètres, l'échelle s'y simplifie, et c'est exactement ce qui a masqué le
+défaut. **Les diamètres absolus, eux, sortaient divisés par deux**, et un seuil exprimé en
+millimètres appliqué à `d_stenosis_mm` aurait conclu à tort.
+
+### La piste de l'issue ne tenait pas contre le code
+
+#34 proposait de rapporter le rapport d'échelle côté service : `segment()` connaît la
+taille d'entrée et la taille de travail, donc leur rapport, et l'information reste là où
+elle existe plutôt que de dépendre de la bonne foi du client. Sauf que depuis #7 le client
+encode déjà en 256×256 pour ne plus dépasser la limite de 20 Mo : **la taille d'entrée du
+service *est* sa taille de travail**, le rapport calculé vaut 1, et cette correction seule
+n'aurait rien déplacé. La résolution d'acquisition est détruite par le client avant même
+que la requête parte ; aucune correction interne au service ne peut la retrouver.
+
+### La décision
+
+La responsabilité est coupée là où chaque côté sait quelque chose, en deux moitiés dont
+aucune ne suffit seule.
+
+**Le contrat redéfinit `pixel_spacing_mm` : l'échelle des images envoyées, en mm par
+pixel.** Ni champ, ni type, ni obligation ne changent — la définition, si. Le client est
+le seul à connaître à la fois la grille d'origine et la résolution qu'il émet, donc c'est
+lui qui applique le rapport (× 512 / 256 sur une série 512²). Un service ne peut pas
+deviner ce qu'un client a jeté.
+
+**Le service, lui, convertit de la grille des images reçues vers celle de son masque.**
+C'est la moitié de l'option 2 qui est implémentable, et elle a sa raison propre : 256 est
+un réglage (`AI_API_IMG_WIDTH`), pas une constante. Le jour où il change, les millimètres
+suivent au lieu de se décaler en silence. Le port remonte le rapport avec les aires, le
+cas d'usage l'applique au spacing reçu ; le domaine, lui, ne connaît toujours qu'une
+échelle et des aires.
+
+Écarté : rétablir l'envoi en 512² pour que le service calcule le rapport lui-même — cela
+ramène les 23 Mo et le 413 que #7 venait de fermer. Écarté aussi : ne corriger que le
+client — le service continuerait de supposer que ses 256 sont ceux de tout le monde.
+
+Les `areas_{left,right}_px2` restent dans la grille du masque. Elles sont renvoyées à côté
+des `masks` qu'elles mesurent : les mettre à une autre échelle aurait rendu incohérentes
+deux valeurs voisines de la même réponse.
+
+### Le test qui manquait
+
+Les tests de `stenosis.py` partent d'aires déjà en pixels : ils ne peuvent pas voir que le
+masque et le spacing ne parlent pas de la même grille. `test_pixel_to_mm.py` part d'un
+masque synthétique — une lumière carrée par carotide, dont l'aire de contour vaut
+exactement (côté − 1)² — sur des coupes 512² de spacing connu, et vérifie le diamètre
+attendu en millimètres jusqu'à `SideMeasurement`. Il échoue sans le correctif.
+
+### Vérifié
+
+- `pytest` : **102 tests**, dont le nouveau ; `ruff check`, `ruff format --check` et
+  `mypy` propres. `dotnet test` : **67 tests**.
+- Le nouveau test rendait bien le diamètre de moitié avant correction (vérifié en
+  réappliquant l'ancien code).
+- Client C# régénéré (`nswag run contracts/nswag.json`) : seuls les commentaires de
+  documentation diffèrent, le schéma est inchangé — `test_contract.py` reste vert.
+
+### Non vérifié
+
+Aucun objet de diamètre connu n'a été mesuré. Ce qui est démontré, c'est la cohérence
+interne de la chaîne masque → millimètres, pas la justesse clinique du résultat : un
+fantôme ou une mesure de référence sur une série réelle reste à faire avant de traiter ces
+millimètres comme un chiffre opposable. Rien n'a été revu à l'écran non plus. Enfin, une
+requête mêlant des coupes de résolutions différentes prendrait l'échelle de la dernière
+décodée (marqué `ponytail:` dans `segmenter.py`) ; aucun client ne le fait aujourd'hui.
+
+---
+
 ## 2026-08-11 — La recette manuelle, ou ce qu'aucun test ne pouvait voir
 
 ### Le problème

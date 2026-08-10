@@ -45,7 +45,7 @@ namespace DeepBridge.Desktop.Infrastructure.Api.Generated
         /// <remarks>
         /// Reçoit des coupes déjà cadrées côté client (D1 — le crop cervical se fait en C#,
         /// <br/>jamais en Python : cet endpoint ne connaît aucun chemin serveur, uniquement des
-        /// <br/>images encodées), plus le `PixelSpacing` de la série.
+        /// <br/>images encodées), plus l'échelle de ces images.
         /// <br/>
         /// <br/>Une carotide non mesurable (rien de segmenté, calibre de référence absent d'un
         /// <br/>côté de la lésion) est retournée à `null`, avec le motif nommé dans `warnings` —
@@ -186,7 +186,7 @@ namespace DeepBridge.Desktop.Infrastructure.Api.Generated
         /// <remarks>
         /// Reçoit des coupes déjà cadrées côté client (D1 — le crop cervical se fait en C#,
         /// <br/>jamais en Python : cet endpoint ne connaît aucun chemin serveur, uniquement des
-        /// <br/>images encodées), plus le `PixelSpacing` de la série.
+        /// <br/>images encodées), plus l'échelle de ces images.
         /// <br/>
         /// <br/>Une carotide non mesurable (rien de segmenté, calibre de référence absent d'un
         /// <br/>côté de la lésion) est retournée à `null`, avec le motif nommé dans `warnings` —
@@ -477,7 +477,7 @@ namespace DeepBridge.Desktop.Infrastructure.Api.Generated
         public System.Collections.Generic.ICollection<byte[]> Images { get; set; } = new System.Collections.ObjectModel.Collection<byte[]>();
 
         /// <summary>
-        /// `PixelSpacing` DICOM (0028,0030), `[ligne, colonne]` en mm. Obligatoire, les deux composantes. Absent ou non positif ⇒ `422`, jamais de repli sur les pixels.
+        /// Échelle **des images envoyées**, `[ligne, colonne]` en mm par pixel. C'est le `PixelSpacing` DICOM (0028,0030) uniquement si les coupes partent à la résolution de la grille d'acquisition ; un client qui les redimensionne doit l'appliquer au spacing (× taille d'origine / taille envoyée). Obligatoire, les deux composantes. Absent ou non positif ⇒ `422`, jamais de repli sur les pixels.
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("pixel_spacing_mm")]
         [System.ComponentModel.DataAnnotations.Required]
@@ -670,7 +670,7 @@ namespace DeepBridge.Desktop.Infrastructure.Api.Generated
         public int Processed_images { get; set; } = default!;
 
         /// <summary>
-        /// Aires brutes de la segmentation, en pixels carrés, une par coupe (diagnostic).
+        /// Aires brutes de la segmentation, une par coupe (diagnostic). En pixels carrés **des `masks` renvoyés**, pas des images envoyées.
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("areas_left_px2")]
         [System.ComponentModel.DataAnnotations.Required]
