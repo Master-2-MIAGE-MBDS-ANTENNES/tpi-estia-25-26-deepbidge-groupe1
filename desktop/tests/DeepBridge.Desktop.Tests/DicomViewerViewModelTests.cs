@@ -28,6 +28,43 @@ public class DicomViewerViewModelTests
     }
 
     [Fact]
+    public void Initialize_ReadsThePatientBlockFromTheFirstSlice()
+    {
+        var vm = new DicomViewerViewModel();
+        vm.Initialize(
+        [
+            new DicomMetadata
+            {
+                PatientID = "ANON-0042",
+                PatientAgeYears = 72,
+                PatientSex = "F",
+                Modality = "CT",
+                StudyDate = new DateTime(2024, 3, 12),
+                PixelData = [],
+            },
+        ]);
+
+        Assert.Equal("ANON-0042", vm.PatientId);
+        Assert.Contains("72 ans", vm.PatientProfile);
+        Assert.Contains("femme", vm.PatientProfile);
+        Assert.Contains("2024", vm.StudyDate);
+        Assert.Equal("CT", vm.Modality);
+        Assert.Equal(1, vm.SlicesCount);
+    }
+
+    [Fact]
+    public void Initialize_MissingPatientFields_SayItRatherThanShowingBlanks()
+    {
+        var vm = CreateInitialized();
+
+        Assert.Equal("Identifiant absent", vm.PatientId);
+        Assert.Contains("âge inconnu", vm.PatientProfile);
+        Assert.Contains("sexe non renseigné", vm.PatientProfile);
+        Assert.Equal("date inconnue", vm.StudyDate);
+        Assert.Equal("modalité inconnue", vm.Modality);
+    }
+
+    [Fact]
     public void Initialize_BuildsWindowingOptions_WithDefaultAndAutomaticAndAllPresets()
     {
         var vm = CreateInitialized();

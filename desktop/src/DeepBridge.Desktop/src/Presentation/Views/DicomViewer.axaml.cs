@@ -22,12 +22,17 @@ public partial class DicomViewer : Window
     {
         var ctx = new DicomViewerViewModel();
         ctx.LoadSeries(folder);
-        DataContext = ctx;
 
         // Les coupes partent vers l'API telles qu'elles sont affichées : même fenêtrage.
         _analysis = new StenosisAnalysisViewModel(
             StenosisApi.Create(),
             slice => AvaloniaBitmapConverter.EncodePng(slice, ctx.WindowWidth, ctx.WindowCenter));
+
+        // Le bloc « carotides » se lie à l'analyse, le reste de la fenêtre à la série. Posé
+        // avant celui de la fenêtre, sinon le panneau hérite une seconde du mauvais type et
+        // chaque binding compilé du bloc journalise une erreur.
+        AnalysisPanel.DataContext = _analysis;
+        DataContext = ctx;
 
         WindowOptimisationComboBox.ItemsSource = ctx.WindowingOptions;
 
@@ -49,17 +54,8 @@ public partial class DicomViewer : Window
         ctx.CurrentSlice = index;
         var currentSlice = ctx.Dicoms[index];
 
-        #region left
-        PatientIdInfo.Text = currentSlice.PatientID;
-        PatientNameInfo.Text = currentSlice.PatientName;
-        PatientSexInfo.Text = currentSlice.PatientSex;
-        ModalityInfo.Text = currentSlice.Modality;
-        ResolutionInfo.Text = currentSlice.Rows + " x " + currentSlice.Columns;
-
         SliceRepresentation.Source = AvaloniaBitmapConverter.ConvertToAvaloniaBitmap(currentSlice, ctx.WindowWidth, ctx.WindowCenter);
-        #endregion
 
-        #region center
         SliceInformation.Text = $"Slice {index} of {ctx.SlicesCount - 1}";
         SliceSlider.Minimum = 1;
         SliceSlider.Maximum = ctx.SlicesCount - 1;
@@ -68,9 +64,7 @@ public partial class DicomViewer : Window
         MinSlice.Value = ctx.MinSlice;
         MaxSlice.Value = ctx.MaxSlice;
         RangeHint.Text = $"{ctx.MaxSlice - ctx.MinSlice + 1} coupes sur {ctx.SlicesCount}";
-        #endregion
 
-        #region right
         WindowCenterSliderLabel.Text = $"Window Center : {ctx.WindowCenter}";
         WindowCenterSlider.Value = ctx.WindowCenter;
 
@@ -78,7 +72,6 @@ public partial class DicomViewer : Window
         WindowWidthSlider.Value = ctx.WindowWidth;
 
         UpdateMaskOverlay(index);
-        #endregion
     }
 
     // Le masque n'existe que pour les coupes envoyées à l'API : ailleurs, rien à superposer.
@@ -87,23 +80,6 @@ public partial class DicomViewer : Window
         var mask = _analysis?.MaskForSlice(index);
         MaskOverlay.Source = mask is null ? null : AvaloniaBitmapConverter.DecodePng(mask);
         MaskOverlay.IsVisible = mask is not null;
-    }
-
-    private void ShowAnalysis()
-    {
-        if (_analysis is null)
-        {
-            return;
-        }
-
-        AnalysisStatus.Text = _analysis.Status;
-        LeftMeasurementInfo.Text = _analysis.LeftMeasurement;
-        RightMeasurementInfo.Text = _analysis.RightMeasurement;
-        LeftRecommendationInfo.Text = _analysis.LeftRecommendation;
-        RightRecommendationInfo.Text = _analysis.RightRecommendation;
-        AnalysisWarnings.Text = _analysis.Warnings;
-        AnalysisMethod.Text = _analysis.Method.Length > 0 ? $"Méthode : {_analysis.Method}" : string.Empty;
-        AnalysisDisclaimer.Text = _analysis.Disclaimer;
     }
 
     #region Events
@@ -166,7 +142,7 @@ public partial class DicomViewer : Window
 
         _analysis.Symptomatic = SymptomaticCheck.IsChecked;
         AnalyzeButton.IsEnabled = false;
-        AnalysisStatus.Text = $"Analyse des coupes {ctx.MinSlice} à {ctx.MaxSlice} en cours…";
+        _analysis.Status = $"Analyse des coupes {ctx.MinSlice} à {ctx.MaxSlice} en cours…";
         try
         {
             await _analysis.AnalyzeAsync(ctx.Dicoms, ctx.MinSlice, ctx.MaxSlice);
@@ -175,7 +151,7 @@ public partial class DicomViewer : Window
         {
             // Le ViewModel traite les erreurs du service ; il reste l'encodage des coupes.
             // Sans ce filet, un handler `async void` ferait tomber l'application.
-            AnalysisStatus.Text = $"Échec de l'analyse : {exception.Message}";
+            _analysis.Status = $"Échec de l'analyse : {exception.Message}";
             return;
         }
         finally
@@ -183,7 +159,6 @@ public partial class DicomViewer : Window
             AnalyzeButton.IsEnabled = true;
         }
 
-        ShowAnalysis();
         UpdateMaskOverlay(ctx.CurrentSlice);
     }
 

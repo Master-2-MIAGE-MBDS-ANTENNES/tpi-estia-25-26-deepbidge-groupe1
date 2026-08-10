@@ -100,18 +100,73 @@ public class StenosisAnalysisViewModelTests
     }
 
     [Fact]
+    public async Task AnalyzeAsync_ExposesTheTwoSides_InPanelOrder()
+    {
+        var vm = Create(new FakeApiClient(_ => Response(Measurement(), Measurement())));
+
+        await vm.AnalyzeAsync([Slice(), Slice()], minSlice: 1, maxSlice: 2);
+
+        Assert.Equal(2, vm.Sides.Count);
+        Assert.Equal("Carotide gauche", vm.Sides[0].Label);
+        Assert.Equal("Carotide droite", vm.Sides[1].Label);
+    }
+
+    [Fact]
     public async Task AnalyzeAsync_ShowsBothPercentages_AndTheRuleBehindTheRecommendation()
     {
         var vm = Create(new FakeApiClient(_ => Response(Measurement(), Measurement())));
 
         await vm.AnalyzeAsync([Slice(), Slice(), Slice()], minSlice: 1, maxSlice: 3);
 
-        Assert.Contains("NASCET", vm.LeftMeasurement);
-        Assert.Contains("ECST", vm.LeftMeasurement);
-        Assert.Contains("sympt-50-69-male", vm.LeftRecommendation);
-        Assert.Contains("1.0.0", vm.LeftRecommendation);
+        var left = vm.Sides[0];
+        Assert.Contains("62", left.Nascet);
+        Assert.Contains("78", left.Ecst);
+        Assert.Contains("Endartériectomie", left.Recommendation);
+        Assert.Contains("sympt-50-69-male", left.Rule);
+        Assert.Contains("1.0.0", left.Rule);
         Assert.NotEmpty(vm.Disclaimer);
         Assert.Empty(vm.Status);
+    }
+
+    [Fact]
+    public async Task AnalyzeAsync_ShowsTheDiametersThePercentagesComeFrom()
+    {
+        var vm = Create(new FakeApiClient(_ => Response(Measurement(), Measurement())));
+
+        await vm.AnalyzeAsync([Slice(), Slice()], minSlice: 1, maxSlice: 2);
+
+        var diameters = vm.Sides[0].Diameters;
+        Assert.Contains("mm", diameters);
+        Assert.Contains("lumière", diameters);
+        Assert.Contains("bulbe", diameters);
+    }
+
+    [Fact]
+    public async Task AnalyzeAsync_FormatsConfidenceAsAPercentage()
+    {
+        var vm = Create(new FakeApiClient(_ => Response(Measurement(), Measurement())));
+
+        await vm.AnalyzeAsync([Slice(), Slice()], minSlice: 1, maxSlice: 2);
+
+        // 0.8 se lit « 80 % » : une confiance affichée « 0,80 » se confond avec un pourcentage
+        // de sténose posé à côté d'elle.
+        Assert.Contains("80", vm.Sides[0].Confidence);
+        Assert.DoesNotContain("0,8", vm.Sides[0].Confidence);
+    }
+
+    [Fact]
+    public async Task AnalyzeAsync_MeasuredSideWithoutRecommendation_ShowsNoSynthesis()
+    {
+        // Le contrat autorise `recommendation_right` à `null` : aucun état de synthèse ne peut
+        // alors être dérivé, et aucun seuil n'est rejoué côté client pour en fabriquer un.
+        var vm = Create(new FakeApiClient(_ => Response(Measurement(), Measurement())));
+
+        await vm.AnalyzeAsync([Slice(), Slice()], minSlice: 1, maxSlice: 2);
+
+        var right = vm.Sides[1];
+        Assert.True(right.IsMeasured);
+        Assert.False(right.HasRecommendation);
+        Assert.Empty(right.Rule);
     }
 
     [Fact]
@@ -123,20 +178,39 @@ public class StenosisAnalysisViewModelTests
         // lot => coupe 11 dans la numérotation du curseur.
         await vm.AnalyzeAsync(Enumerable.Range(0, 30).Select(_ => Slice()).ToArray(), minSlice: 10, maxSlice: 20);
 
-        Assert.Contains("coupe 11", vm.LeftMeasurement);
+        Assert.Contains("coupe 11", vm.Sides[0].Evidence);
     }
 
     [Fact]
-    public async Task AnalyzeAsync_UnmeasurableSide_IsNeverZeroPercent()
+    public async Task AnalyzeAsync_UnmeasurableSide_KeepsItsColumnAndShowsItsReason()
     {
         var vm = Create(new FakeApiClient(_ => Response(Measurement(), null)));
 
         await vm.AnalyzeAsync([Slice(), Slice()], minSlice: 1, maxSlice: 2);
 
-        Assert.Contains("Non mesurable", vm.RightMeasurement);
-        Assert.DoesNotContain("%", vm.RightMeasurement);
-        Assert.Empty(vm.RightRecommendation);
-        Assert.Contains("non mesurable", vm.Warnings);
+        var right = vm.Sides[1];
+        Assert.False(right.IsMeasured);
+        Assert.Contains("NO_LUMEN", right.UnmeasurableReason);
+        Assert.Empty(right.Nascet);
+        Assert.Empty(right.Ecst);
+        Assert.False(right.HasRecommendation);
+        // Le motif est dans sa colonne : il ne reste pas aussi dans le bloc global.
+        Assert.Empty(vm.Warnings);
+    }
+
+    [Fact]
+    public async Task AnalyzeAsync_UnmeasurableSideWithoutMatchingWarning_StillSaysSomething()
+    {
+        var vm = Create(new FakeApiClient(_ =>
+        {
+            var response = Response(Measurement(), null);
+            response.Warnings = [];
+            return response;
+        }));
+
+        await vm.AnalyzeAsync([Slice(), Slice()], minSlice: 1, maxSlice: 2);
+
+        Assert.NotEmpty(vm.Sides[1].UnmeasurableReason);
     }
 
     [Fact]
