@@ -6,7 +6,7 @@ using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
-using DeepBridge.Dicom.Domain.Models;
+using DeepBridge.Dicom.Models;
 using DeepBridge.Desktop.Infrastructure.Api.Generated;
 
 namespace DeepBridge.Desktop.Presentation.ViewModels;

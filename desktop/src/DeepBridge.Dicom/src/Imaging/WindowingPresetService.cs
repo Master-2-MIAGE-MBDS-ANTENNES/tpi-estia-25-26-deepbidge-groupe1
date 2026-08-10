@@ -1,6 +1,6 @@
-using DeepBridge.Dicom.Domain.Models;
+using DeepBridge.Dicom.Models;
 
-namespace DeepBridge.Dicom.Domain.Imaging;
+namespace DeepBridge.Dicom.Imaging;
 
 public class WindowingPresetService
 {

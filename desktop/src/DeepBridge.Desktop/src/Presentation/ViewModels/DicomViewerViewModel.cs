@@ -1,9 +1,9 @@
 using System.Collections.Generic;
 using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
-using DeepBridge.Dicom.Domain.Imaging;
-using DeepBridge.Dicom.Domain.Models;
-using DeepBridge.Dicom.Infrastructure.Reading;
+using DeepBridge.Dicom.Imaging;
+using DeepBridge.Dicom.Models;
+using DeepBridge.Desktop.Infrastructure.Reading;
 
 namespace DeepBridge.Desktop.Presentation.ViewModels;
 

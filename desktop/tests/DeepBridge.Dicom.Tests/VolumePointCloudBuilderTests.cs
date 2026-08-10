@@ -1,5 +1,5 @@
-using DeepBridge.Dicom.Domain.Models;
-using DeepBridge.Dicom.Domain.Volume;
+using DeepBridge.Dicom.Models;
+using DeepBridge.Dicom.Volume;
 
 namespace DeepBridge.Dicom.Tests;
 

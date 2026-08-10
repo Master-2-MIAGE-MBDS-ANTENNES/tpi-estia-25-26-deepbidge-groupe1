@@ -1,4 +1,4 @@
-namespace DeepBridge.Dicom.Domain.Models;
+namespace DeepBridge.Dicom.Models;
 
 // Thresholds of the empty-pixel-ratio heuristic (Neck/NeckDetectionService).
 // Defaults calibrated on the CHU Nice dataset — 42 annotated series to choose them,

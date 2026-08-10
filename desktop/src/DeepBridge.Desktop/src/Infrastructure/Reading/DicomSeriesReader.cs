@@ -1,7 +1,11 @@
-using DeepBridge.Dicom.Domain.Models;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using DeepBridge.Dicom.Models;
 using EvilDICOM.Core;
 
-namespace DeepBridge.Dicom.Infrastructure.Reading;
+namespace DeepBridge.Desktop.Infrastructure.Reading;
 
 public class DicomSeriesReader
 {

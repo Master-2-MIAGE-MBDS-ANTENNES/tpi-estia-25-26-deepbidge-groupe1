@@ -52,12 +52,30 @@ donc un appel direct dans la racine de composition, sans interface pour faire jo
 
 | Projet | Contenu | Dépendances |
 |---|---|---|
-| `DeepBridge.Dicom.Domain` | `Models`, `Imaging` (fenêtrage), `Neck` (détection), `Volume` — calcul pur | **aucune** |
-| `DeepBridge.Dicom.Infrastructure` | `Reading` — EvilDICOM, système de fichiers | EvilDICOM, `…Dicom.Domain` |
-| `DeepBridge.Desktop` | `src/Presentation/` (Views + ViewModels), `src/Infrastructure/` (`Api`, `Rendering`) | Avalonia, les deux ci-dessus |
+| `DeepBridge.Dicom` | `Models`, `Imaging` (fenêtrage), `Neck` (détection), `Volume` — calcul pur | **aucune** |
+| `DeepBridge.Desktop` | `src/Presentation/` (Views + ViewModels), `src/Infrastructure/` (`Api`, `Reading`, `Rendering`) | Avalonia, EvilDICOM, `DeepBridge.Dicom` |
 
 Les ViewModels orchestrent, ils ne calculent pas. `StenosisAnalysisViewModel` reçoit le
 client HTTP et l'encodeur PNG par construction : il se teste sans serveur et sans interface.
+
+### Deux projets, et pourquoi pas trois ni un
+
+`Reading` (EvilDICOM, système de fichiers) a eu son propre projet quelques jours, par
+symétrie avec le `domain`/`application`/`infrastructure` du backend. Il ne le méritait
+pas : 177 lignes dans deux fichiers, un seul consommateur, et un `.csproj` de plus à
+maintenir pour une frontière que personne ne risquait de franchir dans le mauvais sens.
+Il est redescendu dans `src/Infrastructure/`, à côté de `Api` et `Rendering`, qui sont
+exactement la même chose — des adaptateurs vers le dehors.
+
+**Un projet unique serait allé trop loin.** La séparation qui reste n'est pas une question
+de goût : `DeepBridge.Dicom` n'a **aucun** `PackageReference`, et trois réglages de
+`DeepBridge.Desktop.csproj` ne sont scopables que par projet — `AllowUnsafeBlocks` (interop
+pointeurs du rendu GL), `NoWarn NU1701` (EvilDICOM ne livre qu'un binaire .NET Framework)
+et `OutputType=WinExe`. Tout fusionner étendrait ces trois relâchements au calcul pur, et
+ferait dépendre d'Avalonia les 25 tests qui n'en ont pas besoin.
+
+La règle qu'on garde tient donc en une phrase : **ce qui calcule ne connaît personne, ce
+qui parle au dehors connaît tout le monde.** Une frontière, pas trois.
 
 ## Ce qui empêche la structure de dériver
 
@@ -69,9 +87,11 @@ Une règle que rien ne vérifie redevient une intention en trois commits.
 - Job CI `contrat -> client C#` : régénère le client NSwag, échoue s'il diffère du fichier
   committé.
 
-Côté C#, la séparation tient au **compilateur** : `DeepBridge.Dicom.Domain` n'a aucun
-`PackageReference`. Un `using EvilDICOM.Core;` ajouté dans le domaine ne produit pas une
+Côté C#, la séparation tient au **compilateur** : `DeepBridge.Dicom` n'a aucun
+`PackageReference`. Un `using EvilDICOM.Core;` ajouté dans le calcul pur ne produit pas une
 remarque en revue, il produit `error CS0246` (vérifié en ajoutant la ligne, puis retirée).
+Depuis que le nom ne dit plus « Domain », c'est le commentaire en bas de
+`DeepBridge.Dicom.csproj` qui porte la consigne — l'y laisser fait partie de la règle.
 
 ## Décisions qui portent ce découpage
 

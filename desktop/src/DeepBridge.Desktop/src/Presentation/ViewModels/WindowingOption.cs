@@ -1,4 +1,4 @@
-using DeepBridge.Dicom.Domain.Models;
+using DeepBridge.Dicom.Models;
 
 namespace DeepBridge.Desktop.Presentation.ViewModels;
 

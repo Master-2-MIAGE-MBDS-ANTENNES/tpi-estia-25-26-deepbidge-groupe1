@@ -1,4 +1,4 @@
-using DeepBridge.Dicom.Infrastructure.Reading;
+using DeepBridge.Desktop.Infrastructure.Reading;
 using EvilDICOM.Core;
 using EvilDICOM.Core.Element;
 using EvilDICOM.Core.Helpers;

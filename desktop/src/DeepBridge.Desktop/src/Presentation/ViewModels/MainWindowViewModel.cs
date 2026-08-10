@@ -3,8 +3,8 @@ using System.Collections.ObjectModel;
 using System.IO;
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
-using DeepBridge.Dicom.Domain.Models;
-using DeepBridge.Dicom.Infrastructure.Reading;
+using DeepBridge.Dicom.Models;
+using DeepBridge.Desktop.Infrastructure.Reading;
 using DeepBridge.Desktop.Infrastructure.Rendering;
 
 namespace DeepBridge.Desktop.Presentation.ViewModels;

@@ -1,5 +1,5 @@
-using DeepBridge.Dicom.Domain.Models;
-using DeepBridge.Dicom.Infrastructure.Reading;
+using DeepBridge.Dicom.Models;
+using DeepBridge.Desktop.Infrastructure.Reading;
 
 namespace DeepBridge.Dicom.Tests;
 

@@ -1,4 +1,4 @@
-namespace DeepBridge.Dicom.Domain.Models;
+namespace DeepBridge.Dicom.Models;
 
 // Pure DTO. Parsing lives in Reading/DicomMetadataMapper.cs so this type
 // stays free of EvilDICOM and I/O.

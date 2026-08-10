@@ -1,4 +1,4 @@
-using DeepBridge.Dicom.Domain.Models;
+using DeepBridge.Dicom.Models;
 using DeepBridge.Desktop.Presentation.ViewModels;
 
 namespace DeepBridge.Desktop.Tests;
@@ -54,7 +54,7 @@ public class DicomViewerViewModelTests
     public void ApplyWindowingOption_Preset_UsesThePresetValues()
     {
         var vm = CreateInitialized();
-        var preset = new DeepBridge.Dicom.Domain.Models.WindowingPreset("Cerveau", 80, 40);
+        var preset = new DeepBridge.Dicom.Models.WindowingPreset("Cerveau", 80, 40);
 
         vm.ApplyWindowingOption(new WindowingOption("Cerveau", WindowingOptionKind.Preset, preset));
 

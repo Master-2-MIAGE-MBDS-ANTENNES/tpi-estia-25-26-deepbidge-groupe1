@@ -1,5 +1,5 @@
-using DeepBridge.Dicom.Domain.Models;
-using DeepBridge.Dicom.Domain.Neck;
+using DeepBridge.Dicom.Models;
+using DeepBridge.Dicom.Neck;
 
 namespace DeepBridge.Dicom.Tests;
 

@@ -1,4 +1,4 @@
-namespace DeepBridge.Dicom.Domain.Models;
+namespace DeepBridge.Dicom.Models;
 
 public class NeckDetectionResult
 {

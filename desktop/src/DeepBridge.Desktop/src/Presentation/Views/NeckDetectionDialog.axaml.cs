@@ -1,6 +1,6 @@
 using System;
 using Avalonia.Controls;
-using DeepBridge.Dicom.Domain.Models;
+using DeepBridge.Dicom.Models;
 using DeepBridge.Desktop.Presentation.ViewModels;
 
 namespace DeepBridge.Desktop.Presentation.Views;
