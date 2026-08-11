@@ -21,14 +21,14 @@ Git `legacy-pre-refactor`.
 
 | Module | Rôle | Techno | État |
 |---|---|---|---|
-| [`desktop/src/DeepBridge.Desktop/`](desktop/src/DeepBridge.Desktop/) (`DeepBridge.Desktop`) | Visualiseur DICOM 2D/3D multiplateforme | C#, .NET 10, Avalonia | Lecture, aperçu, fenêtrage, détection heuristique du cou, rendu 3D (OpenGL) |
+| [`desktop/src/DeepBridge.Desktop/`](desktop/src/DeepBridge.Desktop/) (`DeepBridge.Desktop`) | Visualiseur DICOM 2D/3D multiplateforme | C#, .NET 10, Avalonia | Lecture, aperçu, fenêtrage, analyse automatique des carotides, rendu 3D (OpenGL) |
 | [`desktop/src/DeepBridge.Dicom/`](desktop/src/DeepBridge.Dicom/) | Calcul DICOM pur : fenêtrage, détection du cou, volume 3D. **Aucune dépendance externe** | C#, .NET 10 | Testé (xUnit) |
 | [`backend/`](backend/) | Segmentation des carotides (U-Net) + degrés de sténose NASCET/ECST | Python (Poetry), FastAPI, TensorFlow, OpenCV | API contractualisée (OpenAPI), testée (pytest) |
 | [`contracts/`](contracts/) | Contrat HTTP entre `desktop/src/DeepBridge.Desktop` et `backend` | OpenAPI (NSwag) | Source de vérité, client C# généré |
 
 **Ce qui fonctionne de bout en bout aujourd'hui :** ouvrir une série DICOM dans le
-visualiseur, la parcourir en 2D, ajuster le fenêtrage, localiser le cou par heuristique,
-visualiser un rendu 3D du volume.
+visualiseur, la parcourir en 2D, ajuster le fenêtrage, visualiser un rendu 3D du volume — et
+voir l'analyse des carotides se faire seule, sans appuyer sur quoi que ce soit.
 
 L'API calcule les deux degrés de sténose standards, **NASCET et ECST, en millimètres**
 (objectif O2) : `POST /api/v2/detect-stenosis` prend les coupes cadrées et leur échelle en
@@ -43,12 +43,17 @@ validé cliniquement**, à faire relire par un référent médical — cf. [Aver
 Les entrées `symptomatic`, `patient_age_years` et `patient_sex` sont optionnelles ; absentes,
 elles ne sont pas remplacées par une valeur supposée : la sortie vaut « avis spécialisé requis ».
 
-Le visualiseur **appelle l'API** : bouton « Analyser les carotides », qui envoie la plage
-cervicale sélectionnée (encodée en PNG) à `POST /api/v2/detect-stenosis` et affiche, par
-carotide, NASCET et ECST côte à côte, la conduite à tenir avec la règle et la version de
-table qui l'ont produite, les avertissements et le masque de segmentation superposé à la
-coupe. L'URL du service se règle par la variable d'environnement `DEEPBRIDGE_API_URL`
-(défaut `http://localhost:8000`).
+**L'analyse part seule à l'ouverture de l'étude, sans aucun geste.** La coupe s'affiche
+immédiatement — curseur et fenêtrage répondent tout de suite — pendant qu'une seule chaîne
+enchaîne en arrière-plan région cervicale → segmentation → mesures. Quand c'est prêt, **les
+carotides apparaissent en contour rouge sur la coupe** et le panneau latéral se remplit :
+NASCET et ECST côte à côte, la conduite à tenir avec la règle et la version de table qui
+l'ont produite, les avertissements. La plage retenue devient la plage courante ; les bornes
+Min/Max restent en réglage fin, et « Relancer l'analyse » rejoue après correction manuelle.
+
+L'URL du service se règle par `DEEPBRIDGE_API_URL` (défaut `http://localhost:8000`).
+**Le déclenchement automatique est conditionné à une URL en loopback** : hors de la machine,
+l'envoi redevient une action explicite (cf. [`docs/COMPLIANCE.md`](docs/COMPLIANCE.md) §4).
 
 **Ce qui n'est pas encore fait :** les mesures NASCET/ECST n'ont pas été confrontées aux
 comptes rendus du dataset CHU Nice, et la fiabilité du U-Net hérité n'est pas mesurée.
@@ -117,8 +122,9 @@ dotnet test DeepBridge.slnx
 ```
 
 Dans l'application : sélectionner un dossier parent contenant des sous-dossiers de séries
-DICOM (`*.dcm`), choisir une série, ouvrir le visualiseur, parcourir les coupes, ajuster le
-fenêtrage, lancer la localisation heuristique du cou ou le rendu 3D.
+DICOM (`*.dcm`), choisir une série, ouvrir le visualiseur. L'analyse démarre seule ; les
+coupes se parcourent et le fenêtrage se règle pendant qu'elle tourne. Le rendu 3D reste un
+bouton.
 
 Pour l'analyse des carotides, le service IA ci-dessous doit tourner. Si son URL n'est pas
 `http://localhost:8000` :

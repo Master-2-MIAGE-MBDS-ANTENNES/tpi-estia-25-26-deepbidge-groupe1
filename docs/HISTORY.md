@@ -11,6 +11,88 @@ L'état d'origine du dépôt, avant la refonte, reste accessible via le tag Git
 
 ---
 
+## 2026-08-11 — L'analyse n'a plus de bouton, et les carotides se voient
+
+### Le problème
+
+L'interface demandait trois gestes avant de montrer quoi que ce soit : « Localiser le cou »,
+puis « Analyser les carotides », puis deux index à saisir dans 572 coupes. Et rien ne montrait
+jamais **où** sont les carotides — il fallait lire des pourcentages et faire soi-même le lien
+avec l'image.
+
+Les trois gestes ont un fond commun : ce sont des étapes internes du logiciel, exposées à
+l'utilisateur comme si c'étaient des décisions. La région cervicale n'est pas ce qu'un
+chirurgien cherche, c'est la fenêtre dans laquelle le modèle sait travailler. Choisir deux
+index dans 572 coupes est un travail que le logiciel sait faire, délégué à l'humain. Un
+bouton qu'on sait devoir appuyer à chaque fois n'ajoute aucune décision : il ajoute un geste.
+
+### La décision
+
+**Tout part à l'ouverture de l'étude, et aucune des étapes n'est nommée dans l'interface.**
+`OnOpened` lance la chaîne région cervicale → segmentation → mesures ; la coupe, elle, est
+déjà à l'écran. La détection tourne dans `Task.Run` et non sur le thread UI : l'exigence
+n'est pas seulement que ça marche, c'est que le curseur de coupes réponde pendant ce temps.
+
+`NeckDetectionService` devient un appel interne. `NeckDetectionDialog`, son ViewModel et le
+bouton qui l'ouvrait sont **supprimés** — la boîte de dialogue n'existait que pour montrer
+une étape qui n'a plus à être montrée. « Analyser les carotides » devient « Relancer
+l'analyse » : le chemin de correction après rectification manuelle de la plage, plus le
+chemin normal.
+
+### Contour rouge, pas aplat
+
+Le masque revenait en niveaux de gris à 40 % d'opacité, donc quasi invisible. Le teinter en
+rouge posait une question que l'issue laissait ouverte : aplat ou contour ?
+
+**Contour.** Un aplat, même translucide, recouvre la paroi dont le praticien juge
+l'épaisseur — c'est précisément ce qu'il regarde. Le contour, lui, est opaque : il n'a rien
+à laisser voir au travers, et l'atténuer ne le rendrait que douteux.
+
+L'extraction du contour est du calcul pur, donc elle vit dans `DeepBridge.Dicom`
+(`MaskOutline`) et non dans le convertisseur Avalonia, qui ne fait plus que peindre. Un
+pixel est sur le contour s'il appartient au masque et qu'un de ses quatre voisins n'y est
+pas ; **le bord de l'image compte comme extérieur**, sans quoi une carotide coupée par le
+cadre donnerait un contour ouvert.
+
+### Le loopback devient du code, pas une phrase
+
+`docs/COMPLIANCE.md` §4 conditionnait l'analyse automatique à un service local. C'est
+maintenant `StenosisApi.IsLoopback`, et `Uri.IsLoopback` fait le travail — il couvre
+`localhost`, `127.0.0.1` et `::1` sans qu'on écrive une liste. Hors loopback, l'analyse ne
+part pas seule et le panneau dit pourquoi ; « Relancer l'analyse » reste disponible, et
+c'est alors un acte explicite de l'utilisateur.
+
+Une URL illisible est traitée comme non-loopback : le doute ne s'interprète pas en faveur
+de l'envoi.
+
+### Ce que l'automatisme obligeait à traiter
+
+- **Annulation.** Fermer l'étude annule ce qui tourne (`OnClosed`), et une relance annule la
+  passe précédente. Sans ça, deux inférences se disputeraient la même fenêtre.
+- **Échec.** Une analyse que personne n'a déclenchée ne peut pas échouer en silence : le
+  panneau dit ce qui a manqué et invite à relancer.
+- **Coupes hors plage.** Une coupe non analysée le dit désormais, au lieu de laisser un
+  masque absent passer pour une absence de carotide.
+
+### Vérifié
+
+- `dotnet build -warnaserror`, `dotnet format --verify-no-changes` : propres.
+- `dotnet test` : **90 tests**, dont 9 nouveaux — le contour (carré plein creusé, masque
+  touchant le bord, masque vide, dimensions incohérentes) et la règle de loopback
+  (`localhost`, `127.0.0.1`, `::1`, hôtes distants, URL illisible).
+
+### Non vérifié
+
+- **Rien n'a été revu à l'écran.** Ni le contour rouge sur une vraie coupe, ni la
+  réactivité du curseur pendant la détection, ni le rendu de l'enchaînement complet. C'est
+  exactement le type de défaut que la recette de #7 avait révélé, et il faut y repasser.
+- Le coût d'une inférence par étude ouverte n'est pas mesuré. L'issue le demandait ; la vue
+  ne l'attend jamais, mais le chiffre reste à prendre.
+- Le seuil de binarisation du masque (128) suppose un masque revenant en 0/255. Vrai sur ce
+  que le service renvoie aujourd'hui, non vérifié contre un masque à valeurs continues.
+
+---
+
 ## 2026-08-11 — `pixel_spacing_mm` décrit les images envoyées, pas la grille du scanner
 
 ### Le problème
