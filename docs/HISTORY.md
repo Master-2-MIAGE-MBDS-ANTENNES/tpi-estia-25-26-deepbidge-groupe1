@@ -11,6 +11,74 @@ L'état d'origine du dépôt, avant la refonte, reste accessible via le tag Git
 
 ---
 
+## 2026-08-11 — Le cadre réglementaire posé, et deux issues qui rétrécissent
+
+### Le problème
+
+#30, #32 et #36 attendaient toutes la même réponse : a-t-on le droit d'écrire ces données
+sur disque, contre quoi authentifier, et peut-on envoyer des coupes sans que l'utilisateur
+l'ait demandé ? Faute de cadre écrit, chacune arbitrait dans son coin — ou ne pouvait pas
+avancer.
+
+### Ce que la mesure a corrigé
+
+#31 partait du constat « le nom du patient s'affiche, les études ne sont donc pas
+anonymes ». `docs/DATASET.md` avait déjà mesuré l'inverse sur la forme : `PatientName` vaut
+`CT_<PatientID>`, `PatientBirthDate` est vide. Ce qui s'affiche est un pseudonyme. La
+conclusion tient quand même — pseudonymisé reste une donnée personnelle — mais elle tient
+pour une autre raison que celle écrite dans l'issue.
+
+Le vrai porteur de ré-identification est ailleurs, et son nom affirmait le contraire :
+`BaseCarotideAnonymisée.xlsx` contient la date de naissance complète et la date
+d'intervention. Date de naissance + date d'acte + établissement ré-identifie en pratique.
+**Le fichier est pseudonymisé, pas anonymisé.**
+
+### La décision
+
+`docs/COMPLIANCE.md` — une note courte qui dit ce que le code s'autorise, ce qu'il
+s'interdit, et ce qui reste à confirmer par le responsable du dataset. Deux critères s'y
+révèlent structurants parce qu'ils sont *vérifiables dans le code*, pas seulement écrits :
+
+**Le loopback est la frontière.** Envoyer des coupes à un service qui écoute sur
+`127.0.0.1` ne divulgue rien : la donnée ne quitte pas la machine. C'est ce qui rend
+l'analyse automatique de #36 acceptable sans acte explicite — et c'est aussi ce qui la
+conditionne, puisque le raisonnement tombe dès que `DEEPBRIDGE_API_URL` pointe ailleurs.
+
+**L'HDS vise l'hébergement pour compte de tiers.** Un fichier écrit sur le poste de son
+propre utilisateur n'en est pas un : le stockage local de #30/#25 ne déclenche aucune
+certification. Un historique partagé entre postes, si — il sort donc du périmètre.
+
+### Deux issues qui rétrécissent au lieu de grossir
+
+#32 demandait une authentification. Dans le périmètre retenu — postes de l'équipe, dataset
+pédagogique, aucun acte de soin — un compte local avec mot de passe donnerait l'apparence
+d'un contrôle d'accès sans en être un : le dataset reste lisible dans le système de
+fichiers à côté. Ce qui reste justifié de #32 est le **journal d'accès local**, pas
+l'authentification. Sa dépendance à #31 est levée.
+
+#25 se découpe comme elle le proposait, mais avec le motif écrit : préférences d'interface
+sans condition, historique de résultats sous conditions (local au profil, purgeable, jamais
+commité), historique partagé hors périmètre.
+
+### Vérifié
+
+- Les constats de statut des données sont repris de `docs/DATASET.md`, lui-même produit par
+  `backend/tools/dataset-linkage.py` et rejouable.
+- Aucune donnée patient n'entre dans la note : elle décrit des colonnes et des tags, jamais
+  des valeurs.
+
+### Non vérifié
+
+- **Tout le §2 de la note.** Base légale, périmètre de la convention CHU ↔ université,
+  responsable de traitement : ces faits ne sont pas dans le dépôt et ne peuvent pas en
+  sortir. La note les liste comme à confirmer plutôt que de les supposer.
+- La qualification MDR du produit n'a pas été instruite : le projet s'en tient à ne pas y
+  prétendre et à garder le `disclaimer` non contournable.
+- La condition « loopback » du §4 est écrite, pas encore tenue par du code — c'est à #36
+  de l'implémenter.
+
+---
+
 ## 2026-08-11 — `pixel_spacing_mm` décrit les images envoyées, pas la grille du scanner
 
 ### Le problème
