@@ -389,6 +389,9 @@ vérifie n'en est pas une :
   ruptures de compatibilité du contrat HTTP.
 - [`docs/DATASET.md`](docs/DATASET.md) — ce que contient le dataset CHU Nice (colonnes,
   effectifs, jointure tableur ↔ études) et ce qu'on peut légitimement en tirer.
+- [`docs/COMPLIANCE.md`](docs/COMPLIANCE.md) — cadre RGPD / HDS / MDR sur deux régimes :
+  ce que le code s'autorise aujourd'hui, ce que le déploiement hospitalier ajoutera, et
+  quelles décisions ne peuvent pas attendre.
 - [Issues GitHub](../../issues) — travail restant et dette technique connue.
 
 ## Avertissement
