@@ -3,6 +3,27 @@
 Toute rupture de compatibilité de `openapi.yaml` est listée ici (règles de contrat dans
 `README.md` : « toute rupture ⇒ nouvelle version d'URL + entrée dans ce fichier »).
 
+## 2.1.0 — 2026-08-11 : `masks` montre ce qui a été mesuré (#36)
+
+**Aucun changement de schéma** : ni champ, ni type, ni obligation ne bougent. Ce qui change
+est le **contenu** de `masks`.
+
+- `masks` renvoie désormais le masque **réduit aux deux contours retenus par la mesure**,
+  au lieu du masque brut du modèle. Les deux contours sont exactement ceux dont sortent
+  `areas_left_px2` et `areas_right_px2`.
+- Motif : le masque brut porte des dizaines de taches, et seules deux d'entre elles
+  produisaient les chiffres — sans que rien ne dise lesquelles. Un clinicien voyait une
+  image sans rapport lisible avec les mesures affichées, donc ne pouvait pas juger si le
+  logiciel regardait les bons vaisseaux.
+- Un client qui superposait `masks` à la coupe n'a rien à changer ; il affichera moins de
+  taches, et celles qui comptent.
+
+**Correction de mesure au passage, sans effet de contrat mais avec effet sur les valeurs :**
+la sélection des deux contours prenait les deux **plus à gauche** au lieu des deux **plus
+grands** (la docstring disait « largest », le code triait par abscisse). Sur un masque à
+deux taches — le seul cas que couvraient les tests — les deux coïncident. Sur un masque
+réel, le bruit situé à gauche des vaisseaux était mesuré à leur place.
+
 ## 2.1.0 — 2026-08-11 : `pixel_spacing_mm` redit ce qu'il décrit (#34)
 
 **Aucun changement de schéma** : ni champ, ni type, ni obligation ne bougent, la version
