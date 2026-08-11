@@ -7,7 +7,27 @@
         x:Class="DeepBridge.Desktop.Presentation.Views.DicomViewer"
         x:DataType="vm:DicomViewerViewModel"
         Title="DicomViewr">
-    <DockPanel Margin="10">
+    <Window.Styles>
+        <!-- Bloc d'attente : la forme de ce qui va s'afficher, plutôt qu'un sablier qui ne
+             dit rien. La pulsation signale que ça travaille, sans prétendre à une progression
+             qu'on ne connaît pas. -->
+        <Style Selector="Border.skeleton">
+            <Setter Property="Background" Value="#26808080"/>
+            <Setter Property="CornerRadius" Value="4"/>
+            <Style.Animations>
+                <Animation Duration="0:0:1.3" IterationCount="INFINITE" PlaybackDirection="Alternate">
+                    <KeyFrame Cue="0%">
+                        <Setter Property="Opacity" Value="0.35"/>
+                    </KeyFrame>
+                    <KeyFrame Cue="100%">
+                        <Setter Property="Opacity" Value="1.0"/>
+                    </KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+    </Window.Styles>
+    <Panel>
+    <DockPanel Margin="10" IsVisible="{Binding !IsLoading}">
         <!-- Gauche : les outils. Droite : ce que le logiciel a trouvé. -->
         <Grid ColumnDefinitions="300, *, 360">
             <DockPanel Grid.Column="0" Margin="5">
@@ -17,11 +37,6 @@
                     <CheckBox x:Name="SymptomaticCheck" IsThreeState="True" IsChecked="{x:Null}"
                               Content="Patient symptomatique (AIT/AVC)"
                               ToolTip.Tip="Coché = symptomatique, décoché = asymptomatique, tiret = inconnu. N'agit que sur le seuil de la recommandation clinique, pas sur les mesures ni sur l'image."/>
-                    <!-- L'analyse part seule à l'ouverture (#36). Ce bouton est le chemin de
-                         correction : rejouer après avoir rectifié la plage à la main. -->
-                    <Button x:Name="AnalyzeButton" Content="Relancer l'analyse" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                            ToolTip.Tip="L'analyse se lance seule à l'ouverture de l'étude. Ce bouton la rejoue sur la plage de coupes actuellement affichée."
-                            Click="RelaunchAnalysis_Click"></Button>
                     <Button Content="3D Render" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="Render3D_Click"></Button>
                 </StackPanel>
                 <StackPanel VerticalAlignment="Top">
@@ -141,6 +156,22 @@
                             <TextBlock Text="{Binding Status}" TextWrapping="Wrap"
                                        IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
 
+                            <!-- Le seul bouton d'analyse, et il n'existe que quand il y a
+                                 quelque chose à décider : réessayer après un échec, ou
+                                 autoriser l'envoi vers un service non local. -->
+                            <Button Content="Réessayer l'analyse" HorizontalAlignment="Stretch"
+                                    HorizontalContentAlignment="Center"
+                                    IsVisible="{Binding CanRetry}"
+                                    IsEnabled="{Binding !IsBusy}"
+                                    Click="Retry_Click"/>
+
+                            <!-- Pendant l'inférence, les deux colonnes existent déjà en creux :
+                                 le panneau ne saute pas d'un vide à un résultat. -->
+                            <Grid ColumnDefinitions="*,*" IsVisible="{Binding IsBusy}">
+                                <Border Classes="skeleton" Height="200" Margin="0,0,4,0"/>
+                                <Border Grid.Column="1" Classes="skeleton" Height="200" Margin="4,0,0,0"/>
+                            </Grid>
+
                             <!-- Un seul gabarit pour les deux côtés : la symétrie est structurelle. -->
                             <ItemsControl ItemsSource="{Binding Sides}">
                                 <ItemsControl.ItemsPanel>
@@ -222,4 +253,42 @@
             </DockPanel>
         </Grid>
     </DockPanel>
+
+    <!-- Lecture de la série : la fenêtre est déjà là et montre la forme de ce qui arrive,
+         au lieu de rester figée le temps de lire 500 à 1400 fichiers. -->
+    <DockPanel Margin="10" IsVisible="{Binding IsLoading}">
+        <TextBlock DockPanel.Dock="Bottom" Text="{Binding LoadingStatus}" TextWrapping="Wrap"
+                   Margin="5,10,5,0" Opacity="0.7" HorizontalAlignment="Center"/>
+        <Grid ColumnDefinitions="300, *, 360">
+            <!-- Colonne des outils -->
+            <StackPanel Grid.Column="0" Margin="5" Spacing="10" VerticalAlignment="Top">
+                <Border Classes="skeleton" Height="14" Width="90" HorizontalAlignment="Left"/>
+                <Border Classes="skeleton" Height="10"/>
+                <Border Classes="skeleton" Height="24"/>
+                <Border Classes="skeleton" Height="10" Width="120" HorizontalAlignment="Left"/>
+                <Border Classes="skeleton" Height="24"/>
+                <Border Classes="skeleton" Height="32" Margin="0,10,0,0"/>
+            </StackPanel>
+
+            <!-- La coupe -->
+            <Grid Grid.Column="1" Margin="5" RowDefinitions="*,Auto">
+                <Border Classes="skeleton" Margin="0,0,0,10"/>
+                <StackPanel Grid.Row="1" Spacing="8">
+                    <Border Classes="skeleton" Height="12" Width="160" HorizontalAlignment="Center"/>
+                    <Border Classes="skeleton" Height="20"/>
+                </StackPanel>
+            </Grid>
+
+            <!-- Panneau latéral : patient, puis carotides -->
+            <StackPanel Grid.Column="2" Margin="5" Spacing="10" VerticalAlignment="Top">
+                <Border Classes="skeleton" Height="120"/>
+                <Border Classes="skeleton" Height="12" Width="140" HorizontalAlignment="Left"/>
+                <Grid ColumnDefinitions="*,*">
+                    <Border Classes="skeleton" Height="180" Margin="0,0,4,0"/>
+                    <Border Grid.Column="1" Classes="skeleton" Height="180" Margin="4,0,0,0"/>
+                </Grid>
+            </StackPanel>
+        </Grid>
+    </DockPanel>
+    </Panel>
 </Window>

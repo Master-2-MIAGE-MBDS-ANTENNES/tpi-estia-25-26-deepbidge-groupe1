@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using DeepBridge.Dicom.Imaging;
 using DeepBridge.Dicom.Models;
@@ -10,6 +12,13 @@ namespace DeepBridge.Desktop.Presentation.ViewModels;
 
 public partial class DicomViewerViewModel : ObservableObject
 {
+    /// <summary>Vrai tant que la série n'est pas lue : rien d'autre n'est affichable avant.</summary>
+    [ObservableProperty]
+    private bool _isLoading;
+
+    [ObservableProperty]
+    private string _loadingStatus = string.Empty;
+
     [ObservableProperty]
     private int _currentSlice;
 
@@ -47,7 +56,25 @@ public partial class DicomViewerViewModel : ObservableObject
 
     public IReadOnlyList<WindowingOption> WindowingOptions { get; private set; } = [];
 
-    public void LoadSeries(string folder) => Initialize(DicomSeriesReader.ReadAllDicomFiles(folder));
+    /// <summary>
+    /// Lit la série hors du thread UI. Une série cervicale fait 500 à 1400 fichiers : la lire
+    /// dans le constructeur de la fenêtre gelait l'application avant même qu'elle s'affiche.
+    /// </summary>
+    public async Task LoadSeriesAsync(string folder, CancellationToken cancellationToken = default)
+    {
+        IsLoading = true;
+        LoadingStatus = "Lecture de la série…";
+        try
+        {
+            var slices = await Task.Run(() => DicomSeriesReader.ReadAllDicomFiles(folder), cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            Initialize(slices);
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
 
     // Split from LoadSeries so tests can pass synthetic slices, no real file needed.
     public void Initialize(DicomMetadata[] dicoms)

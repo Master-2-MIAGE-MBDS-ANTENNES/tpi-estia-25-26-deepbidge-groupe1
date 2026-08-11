@@ -65,6 +65,65 @@ c'est alors un acte explicite de l'utilisateur.
 Une URL illisible est traitée comme non-loopback : le doute ne s'interprète pas en faveur
 de l'envoi.
 
+### Le gel au démarrage : la série se lisait sur le thread UI
+
+L'application paraissait plantée à l'ouverture d'une étude. La cause n'était pas l'analyse
+mais **la lecture de la série, faite dans le constructeur de la fenêtre** : 500 à 1400
+fichiers DICOM parsés sur le thread UI, avant que la fenêtre existe. Aucun voile d'attente
+ne pouvait s'afficher, puisque rien n'était encore à l'écran.
+
+Le constructeur ne fait plus que câbler. `OnOpened` enchaîne lecture puis analyse, la
+lecture passant par `Task.Run`. Un seul `CancellationTokenSource` couvre la vie de la
+fenêtre : fermer l'étude annule ce qui tourne, lecture comprise.
+
+L'attente est rendue par un **squelette** — la forme de ce qui va s'afficher, colonne
+d'outils, coupe, panneau à deux carotides — et non par un sablier. Il pulse pour dire que
+ça travaille, sans afficher une progression qu'on ne connaît pas. Le panneau carotides a le
+sien pendant l'inférence : il ne saute plus d'un vide à un résultat.
+
+### Le nombre de coupes n'est plus une question posée à l'utilisateur
+
+Le client mesurait la charge utile et, au-dessus du plafond de 20 Mo, rendait la main :
+« réduisez la plage ». C'est le même défaut que les boutons — un travail que le logiciel
+sait faire, délégué à l'humain, et cette fois au milieu d'un examen.
+
+`StrideForBudget` calcule le pas d'échantillonnage qui fait tenir la plage sous le plafond,
+et l'analyse part. **Décimer plutôt que tronquer** : la couverture anatomique reste entière
+de bout en bout, seule la densité en z baisse. Une sténose fait plusieurs millimètres de
+long, une coupe 0,625 mm — le compromis est du bon côté. L'échantillonnage est dit dans les
+avertissements, jamais tu.
+
+Le pas est vérifié et non supposé : les PNG ne pèsent pas tous pareil, donc le premier pas
+calculé sur la moyenne est réessayé jusqu'à ce que la charge réelle tienne.
+
+**Ce n'est pas la bonne réponse, c'est la réponse disponible côté client.** La bonne serait
+que le service accepte la plage entière — le plafond de 20 Mo est une limite de transport,
+pas une limite clinique, et décimer coûte de la précision en z. Suivi en #45.
+
+### « Ça ne doit jamais échouer » : ce qui est tenable, et ce qui ne l'est pas
+
+Ce qui est tenable, et qui est fait : **les échecs transitoires ne se voient plus**. Un
+service qui démarre, un modèle qui se charge, un réseau qui hoquette — trois tentatives
+espacées, et le praticien ne voit qu'un message d'attente. Seuls 5xx, indisponibilité et
+délai sont réessayés : une requête invalide ne deviendra pas valide en la répétant.
+
+Ce qui n'est pas tenable : promettre qu'aucun échec ne s'affichera jamais. Un service
+éteint, une série sans `PixelSpacing`, un modèle absent — ces cas existent, et les taire
+laisserait un panneau vide sans explication devant quelqu'un qui décide d'une opération.
+**Un écran muet est plus dangereux qu'un message d'échec.** Ils restent donc dits, et
+c'est le seul cas où un bouton d'analyse apparaît.
+
+### Le bouton n'existe que quand il y a quelque chose à décider
+
+« Relancer l'analyse » a été retiré. La question posée en revue était la bonne : à quoi
+sert-il ? Sur le chemin normal, à rien — la plage est trouvée par le logiciel, le nombre de
+coupes aussi, et rien ne reste à arbitrer. Un bouton qui ne porte aucune décision n'est
+qu'un geste de plus, c'est-à-dire le défaut que cette issue corrige.
+
+Il ne subsiste qu'un « Réessayer l'analyse », lié à `CanRetry`, invisible par défaut. Il
+apparaît dans deux cas seulement : un échec définitif, ou un service non local dont l'envoi
+demande l'accord explicite de l'utilisateur (§4 de `COMPLIANCE.md`).
+
 ### Ce que l'automatisme obligeait à traiter
 
 - **Annulation.** Fermer l'étude annule ce qui tourne (`OnClosed`), et une relance annule la
@@ -77,15 +136,22 @@ de l'envoi.
 ### Vérifié
 
 - `dotnet build -warnaserror`, `dotnet format --verify-no-changes` : propres.
-- `dotnet test` : **90 tests**, dont 9 nouveaux — le contour (carré plein creusé, masque
-  touchant le bord, masque vide, dimensions incohérentes) et la règle de loopback
-  (`localhost`, `127.0.0.1`, `::1`, hôtes distants, URL illisible).
+- `dotnet test` : **98 tests**, dont 17 nouveaux — le contour (carré plein creusé, masque
+  touchant le bord, masque vide, dimensions incohérentes), la règle de loopback
+  (`localhost`, `127.0.0.1`, `::1`, hôtes distants, URL illisible) et le budget de coupes
+  (sous plafond, au-dessus, séries de 200 à 1400 coupes, plage vide, plafond nul).
 
 ### Non vérifié
 
-- **Rien n'a été revu à l'écran.** Ni le contour rouge sur une vraie coupe, ni la
-  réactivité du curseur pendant la détection, ni le rendu de l'enchaînement complet. C'est
-  exactement le type de défaut que la recette de #7 avait révélé, et il faut y repasser.
+- **Rien n'a été revu à l'écran.** Ni le contour rouge sur une vraie coupe, ni le squelette
+  d'attente, ni la réactivité du curseur pendant la détection, ni l'enchaînement complet.
+  C'est exactement le type de défaut que la recette de #7 avait révélé, et il faut y
+  repasser. Le gel au démarrage, lui, a une cause identifiée dans le code — la lecture sur
+  le thread UI — mais **la disparition du gel n'a pas été constatée**.
+- Les tentatives automatiques n'ont pas été éprouvées contre un vrai service défaillant :
+  la classification transitoire / définitif est raisonnée, pas mesurée.
+- La décimation n'a jamais tourné sur une série réelle : aucun cas n'a dépassé le plafond
+  pendant les essais, la plage cervicale étant déjà bornée par la détection.
 - Le coût d'une inférence par étude ouverte n'est pas mesuré. L'issue le demandait ; la vue
   ne l'attend jamais, mais le chiffre reste à prendre.
 - Le seuil de binarisation du masque (128) suppose un masque revenant en 0/255. Vrai sur ce

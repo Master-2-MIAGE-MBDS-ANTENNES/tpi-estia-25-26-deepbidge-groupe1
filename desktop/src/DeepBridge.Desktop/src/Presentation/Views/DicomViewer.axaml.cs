@@ -13,9 +13,12 @@ namespace DeepBridge.Desktop.Presentation.Views;
 
 public partial class DicomViewer : Window
 {
+    private readonly string _folder = string.Empty;
+
     private StenosisAnalysisViewModel? _analysis;
 
-    private CancellationTokenSource? _analysisCancellation;
+    /// <summary>Couvre toute la vie de la fenêtre : lecture de la série puis analyse.</summary>
+    private CancellationTokenSource? _work;
 
     // Parameterless constructor required by the Avalonia XAML loader.
     public DicomViewer()
@@ -25,8 +28,8 @@ public partial class DicomViewer : Window
 
     public DicomViewer(string folder) : this()
     {
+        _folder = folder;
         var ctx = new DicomViewerViewModel();
-        ctx.LoadSeries(folder);
 
         // Les coupes partent vers l'API telles qu'elles sont affichées : même fenêtrage.
         _analysis = new StenosisAnalysisViewModel(
@@ -38,6 +41,62 @@ public partial class DicomViewer : Window
         // chaque binding compilé du bloc journalise une erreur.
         AnalysisPanel.DataContext = _analysis;
         DataContext = ctx;
+    }
+
+    // Rien de lourd n'est fait avant que la fenêtre soit à l'écran : ni la lecture de la série,
+    // ni l'analyse. Le constructeur ne fait plus que câbler (#36).
+    protected override void OnOpened(EventArgs e)
+    {
+        base.OnOpened(e);
+        _ = OpenStudyAsync();
+    }
+
+    // Fermer l'étude annule ce qui tourne : sans ça la lecture et l'analyse continueraient sur
+    // une fenêtre morte, et ouvrir une autre étude laisserait deux inférences en concurrence.
+    protected override void OnClosed(EventArgs e)
+    {
+        _work?.Cancel();
+        base.OnClosed(e);
+    }
+
+    /// <summary>
+    /// Lire la série, l'afficher, puis analyser — le tout hors du thread UI. Une série cervicale
+    /// fait 500 à 1400 fichiers : les lire dans le constructeur gelait l'application avant même
+    /// qu'elle s'affiche.
+    /// </summary>
+    private async Task OpenStudyAsync()
+    {
+        if (DataContext is not DicomViewerViewModel ctx)
+        {
+            return;
+        }
+
+        _work?.Cancel();
+        _work = new CancellationTokenSource();
+        var cancellationToken = _work.Token;
+
+        try
+        {
+            await ctx.LoadSeriesAsync(_folder, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (Exception exception)
+        {
+            // Un dossier illisible laisse la fenêtre ouverte en le disant, il ne la fait pas tomber.
+            ctx.LoadingStatus = $"Série illisible : {exception.Message}";
+            ctx.IsLoading = true;
+            return;
+        }
+
+        if (ctx.Dicoms.Length == 0)
+        {
+            ctx.LoadingStatus = "Aucune coupe lisible dans ce dossier.";
+            ctx.IsLoading = true;
+            return;
+        }
 
         WindowOptimisationComboBox.ItemsSource = ctx.WindowingOptions;
 
@@ -47,22 +106,8 @@ public partial class DicomViewer : Window
         MaxSlice.Maximum = ctx.Dicoms.Length;
 
         ChangeSlice(ctx.CurrentSlice);
-    }
 
-    // L'étude s'ouvre sur sa coupe ; l'analyse court derrière sans qu'on l'ait demandée (#36).
-    // Depuis OnOpened et non du constructeur : la fenêtre est affichée avant que le travail parte.
-    protected override void OnOpened(EventArgs e)
-    {
-        base.OnOpened(e);
-        _ = RunAnalysisAsync();
-    }
-
-    // Fermer l'étude annule ce qui tourne : sans ça l'analyse continuerait sur une fenêtre morte,
-    // et ouvrir une autre étude laisserait deux inférences en concurrence.
-    protected override void OnClosed(EventArgs e)
-    {
-        _analysisCancellation?.Cancel();
-        base.OnClosed(e);
+        await RunAnalysisAsync(cancellationToken);
     }
 
     /// <summary>
@@ -70,48 +115,42 @@ public partial class DicomViewer : Window
     /// région cervicale → segmentation → mesures. Relançable telle quelle après correction
     /// manuelle de la plage.
     /// </summary>
-    /// <param name="useCurrentRange">
-    /// `true` pour rejouer sur la plage affichée, `false` pour la faire redécouvrir.
+    /// <param name="userAsked">
+    /// `true` quand l'utilisateur a explicitement demandé l'envoi : seul cas où des coupes
+    /// peuvent partir vers un service non local.
     /// </param>
-    private async Task RunAnalysisAsync(bool useCurrentRange = false)
+    private async Task RunAnalysisAsync(CancellationToken cancellationToken, bool userAsked = false)
     {
         if (DataContext is not DicomViewerViewModel ctx || _analysis is null || ctx.Dicoms.Length == 0)
         {
             return;
         }
 
-        if (!useCurrentRange && !StenosisApi.IsLoopback)
+        if (!userAsked && !StenosisApi.IsLoopback)
         {
             // docs/COMPLIANCE.md §4 : envoyer des coupes sans acte explicite n'est acceptable
             // que tant que le service reste sur cette machine.
-            _analysis.Status = $"Analyse automatique désactivée : le service ({StenosisApi.BaseUrl}) "
-                             + "n'est pas local. Utilisez « Relancer l'analyse » pour l'envoyer.";
+            _analysis.Status = $"Le service ({StenosisApi.BaseUrl}) n'est pas sur cette machine : "
+                             + "l'envoi des coupes demande votre accord.";
+            _analysis.CanRetry = true;
             return;
         }
 
-        _analysisCancellation?.Cancel();
-        _analysisCancellation = new CancellationTokenSource();
-        var cancellationToken = _analysisCancellation.Token;
-
-        AnalyzeButton.IsEnabled = false;
         try
         {
-            if (!useCurrentRange)
-            {
-                _analysis.Status = "Localisation de la région cervicale…";
-                int windowWidth = ctx.WindowWidth;
-                int windowCenter = ctx.WindowCenter;
+            _analysis.Status = "Localisation de la région cervicale…";
+            int windowWidth = ctx.WindowWidth;
+            int windowCenter = ctx.WindowCenter;
 
-                // Hors du thread UI : la détection lit les pixels de la moitié de la série, et
-                // l'exigence de #36 est que le curseur de coupes réponde pendant ce temps.
-                var neck = await Task.Run(
-                    () => NeckDetectionService.DetectNeckAsync(
-                        ctx.Dicoms, windowWidth, windowCenter, cancellationToken: cancellationToken),
-                    cancellationToken);
+            // Hors du thread UI : la détection lit les pixels de la moitié de la série, et
+            // l'exigence de #36 est que le curseur de coupes réponde pendant ce temps.
+            var neck = await Task.Run(
+                () => NeckDetectionService.DetectNeckAsync(
+                    ctx.Dicoms, windowWidth, windowCenter, cancellationToken: cancellationToken),
+                cancellationToken);
 
-                ctx.ApplyNeckDetectionResult(neck);
-                ChangeSlice(ctx.CurrentSlice);
-            }
+            ctx.ApplyNeckDetectionResult(neck);
+            ChangeSlice(ctx.CurrentSlice);
 
             _analysis.Symptomatic = SymptomaticCheck.IsChecked;
             await _analysis.AnalyzeAsync(ctx.Dicoms, ctx.MinSlice, ctx.MaxSlice, cancellationToken);
@@ -119,17 +158,13 @@ public partial class DicomViewer : Window
         }
         catch (OperationCanceledException)
         {
-            // Fenêtre fermée ou relance demandée : il n'y a rien à dire à l'utilisateur.
+            // Fenêtre fermée ou nouvelle passe demandée : il n'y a rien à dire à l'utilisateur.
         }
         catch (Exception exception)
         {
             // Une analyse que personne n'a déclenchée ne doit pas échouer en silence.
-            _analysis.Status = $"Échec de l'analyse : {exception.Message}. Corrigez la plage "
-                             + "si besoin, puis relancez.";
-        }
-        finally
-        {
-            AnalyzeButton.IsEnabled = true;
+            _analysis.Status = $"Échec de l'analyse : {exception.Message}";
+            _analysis.CanRetry = true;
         }
     }
 
@@ -207,10 +242,14 @@ public partial class DicomViewer : Window
         ChangeSlice(ctx.CurrentSlice);
     }
 
-    // Chemin de correction, pas le chemin normal : rejoue sur la plage affichée après que
-    // l'utilisateur l'a rectifiée à la main. Le chemin normal n'a plus de bouton.
-    private async void RelaunchAnalysis_Click(object? sender, RoutedEventArgs e)
-        => await RunAnalysisAsync(useCurrentRange: true);
+    // N'apparaît qu'après un échec, ou quand le service n'est pas local et attend un accord.
+    // Le chemin normal n'a pas de bouton : il n'y aurait rien à décider en l'appuyant.
+    private async void Retry_Click(object? sender, RoutedEventArgs e)
+    {
+        _work?.Cancel();
+        _work = new CancellationTokenSource();
+        await RunAnalysisAsync(_work.Token, userAsked: true);
+    }
 
     private async void Render3D_Click(object? sender, RoutedEventArgs e)
     {
