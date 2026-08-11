@@ -11,7 +11,7 @@ L'état d'origine du dépôt, avant la refonte, reste accessible via le tag Git
 
 ---
 
-## 2026-08-11 — Le cadre réglementaire posé, et deux issues qui rétrécissent
+## 2026-08-11 — Le cadre réglementaire posé, sur deux régimes plutôt qu'un
 
 ### Le problème
 
@@ -19,6 +19,11 @@ L'état d'origine du dépôt, avant la refonte, reste accessible via le tag Git
 sur disque, contre quoi authentifier, et peut-on envoyer des coupes sans que l'utilisateur
 l'ait demandé ? Faute de cadre écrit, chacune arbitrait dans son coin — ou ne pouvait pas
 avancer.
+
+Une première version de la note a répondu pour le seul cadre pédagogique. C'était le
+mauvais périmètre : **l'outil est destiné aux hôpitaux de Nice, sur données réelles.** Une
+note qui ne raisonne que sur aujourd'hui autorise précisément les raccourcis qui coûtent
+cher demain.
 
 ### Ce que la mesure a corrigé
 
@@ -35,30 +40,65 @@ d'intervention. Date de naissance + date d'acte + établissement ré-identifie e
 
 ### La décision
 
-`docs/COMPLIANCE.md` — une note courte qui dit ce que le code s'autorise, ce qu'il
-s'interdit, et ce qui reste à confirmer par le responsable du dataset. Deux critères s'y
-révèlent structurants parce qu'ils sont *vérifiables dans le code*, pas seulement écrits :
+`docs/COMPLIANCE.md` sépare un **régime A** (pédagogique, aujourd'hui) d'un **régime B**
+(déploiement CHU, données réelles), et ne cherche à répondre qu'à une question :
+**quelles décisions peut-on remettre à plus tard sans se piéger ?**
+
+Le critère retenu n'est pas « est-ce exigé aujourd'hui » mais **« est-ce qu'attendre coûte
+plus cher que faire »**. Un écran de connexion s'ajoute en une journée : reportable. Un
+journal d'audit qui pendant un an n'a enregistré personne ne se répare pas rétroactivement,
+les entrées passées sont perdues : **non reportable**. Seules quatre choses tombent du bon
+côté de cette ligne — la qualification dispositif médical, la traçabilité portant une
+identité d'opérateur, le traitement de tout champ d'identité DICOM comme identifiant, et la
+mesure de fiabilité du modèle (#11).
+
+Deux critères restent structurants parce qu'ils sont *vérifiables dans le code* :
 
 **Le loopback est la frontière.** Envoyer des coupes à un service qui écoute sur
-`127.0.0.1` ne divulgue rien : la donnée ne quitte pas la machine. C'est ce qui rend
-l'analyse automatique de #36 acceptable sans acte explicite — et c'est aussi ce qui la
-conditionne, puisque le raisonnement tombe dès que `DEEPBRIDGE_API_URL` pointe ailleurs.
+`127.0.0.1` ne divulgue rien. C'est ce qui rend l'analyse automatique de #36 acceptable
+sans acte explicite — et ce qui la conditionne, puisque le raisonnement tombe dès que
+`DEEPBRIDGE_API_URL` pointe ailleurs. Cette frontière **survit au changement de régime** :
+c'est la même qui sépare « le poste analyse localement » de « des images partent sur le
+réseau de l'établissement ».
 
 **L'HDS vise l'hébergement pour compte de tiers.** Un fichier écrit sur le poste de son
-propre utilisateur n'en est pas un : le stockage local de #30/#25 ne déclenche aucune
-certification. Un historique partagé entre postes, si — il sort donc du périmètre.
+propre utilisateur n'en est pas un ; le stockage local de #30/#25 ne déclenche aucune
+certification. Un service que *nous* exploiterions pour le CHU, si. D'où une conséquence de
+conception : le produit ne doit pas rendre cette troisième situation inévitable.
 
-### Deux issues qui rétrécissent au lieu de grossir
+### Le circuit d'imagerie change la cible du produit
 
-#32 demandait une authentification. Dans le périmètre retenu — postes de l'équipe, dataset
-pédagogique, aucun acte de soin — un compte local avec mot de passe donnerait l'apparence
-d'un contrôle d'accès sans en être un : le dataset reste lisible dans le système de
-fichiers à côté. Ce qui reste justifié de #32 est le **journal d'accès local**, pas
-l'authentification. Sa dépendance à #31 est levée.
+L'application demande aujourd'hui de désigner un dossier, puis une série parmi une
+vingtaine. **Ce geste n'existe pas à l'hôpital** : les images vivent dans un PACS, alimenté
+par le scanner, et le clinicien ouvre une étude en contexte depuis le PACS ou le DPI — il
+ne voit jamais un `.dcm`. Un outil tiers s'y branche par DICOM Q/R ou DICOMweb, et ne compte
+que si ses résultats **repartent dans le dossier** (DICOM SR, capture secondaire, GSPS).
 
-#25 se découpe comme elle le proposait, mais avec le motif écrit : préférences d'interface
-sans condition, historique de résultats sous conditions (local au profil, purgeable, jamais
-commité), historique partagé hors périmètre.
+Trois conséquences, dont une qui tranche une question ouverte :
+
+- Le sélecteur de dossier est un artefact du régime A ; #15 a raison de partir du flux de
+  travail plutôt que de l'arborescence.
+- Le choix de la série doit être automatique — la règle `SeriesDescription` commençant par
+  `TSA` est déjà connue et écrite.
+- **L'historique des analyses n'a pas à vivre dans une base à nous** : en cible il vit dans
+  le PACS et le dossier patient. C'est l'argument décisif contre SQLite pour le point 3 de
+  #25, et il ne vient ni de l'effectif ni du RGPD, mais de l'existence d'une source de
+  vérité ailleurs.
+
+### Ce que les issues deviennent
+
+**#32 ne rétrécit pas, elle se coupe en deux.** En régime A, un compte local avec mot de
+passe donnerait l'apparence d'un contrôle d'accès sans en être un — le dataset reste lisible
+dans le système de fichiers à côté. En régime B l'authentification nominative est
+obligatoire et se décide avec la DSI. Reste donc à faire maintenant la seule moitié non
+reportable : **le journal d'accès, portant une identité d'opérateur dès la première ligne
+écrite.** Sa dépendance à #31 est levée.
+
+**#25** se découpe comme elle le proposait : préférences d'interface sans condition,
+historique de résultats sous conditions (local au profil, purgeable, jamais commité),
+historique partagé hors périmètre. Le « dernier dossier ouvert » reste bon à livrer bien
+qu'il disparaisse en régime B : quelques lignes, utile tous les jours d'ici la soutenance,
+et aucune dette au moment où l'entrée deviendra une worklist.
 
 ### Vérifié
 
@@ -69,13 +109,18 @@ commité), historique partagé hors périmètre.
 
 ### Non vérifié
 
-- **Tout le §2 de la note.** Base légale, périmètre de la convention CHU ↔ université,
-  responsable de traitement : ces faits ne sont pas dans le dépôt et ne peuvent pas en
-  sortir. La note les liste comme à confirmer plutôt que de les supposer.
-- La qualification MDR du produit n'a pas été instruite : le projet s'en tient à ne pas y
-  prétendre et à garder le `disclaimer` non contournable.
-- La condition « loopback » du §4 est écrite, pas encore tenue par du code — c'est à #36
-  de l'implémenter.
+- **Le régime B tout entier est une projection.** Ni calendrier, ni responsable de
+  traitement, ni décision sur le marquage CE ne sont établis. La note le dit et liste ces
+  points comme à confirmer plutôt que de les supposer.
+- **Le §4.5 décrit le standard, pas l'installation du CHU.** PACS, DICOMweb, DPI, renvoi en
+  DICOM SR : rien n'a été confirmé par leur DSI. À faire avant d'en tirer une architecture.
+- Base légale, périmètre de la convention CHU ↔ université, responsable de traitement
+  actuel : ces faits ne sont pas dans le dépôt et ne peuvent pas en sortir.
+- La qualification MDR n'a pas été instruite auprès d'un organisme notifié. Le projet s'en
+  tient à ne pas prétendre au statut de dispositif médical et à garder le `disclaimer` non
+  contournable.
+- La condition « loopback » est écrite, pas encore tenue par du code — c'est à #36 de
+  l'implémenter.
 
 ---
 
