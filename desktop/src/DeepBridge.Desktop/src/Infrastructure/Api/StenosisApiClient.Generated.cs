@@ -681,7 +681,7 @@ namespace DeepBridge.Desktop.Infrastructure.Api.Generated
         public System.Collections.Generic.ICollection<double> Areas_right_px2 { get; set; } = new System.Collections.ObjectModel.Collection<double>();
 
         /// <summary>
-        /// Masques binaires de segmentation, un par coupe traitée, PNG encodé en base64.
+        /// Masques binaires, un par coupe traitée, PNG encodé en base64. Réduits aux **deux contours effectivement mesurés** — ceux dont sortent `areas_left_px2` et `areas_right_px2` — et non au masque brut du modèle. Ce qui s'affiche est donc ce qui a été mesuré, et un vaisseau mal retenu se voit.
         /// </summary>
         [System.Text.Json.Serialization.JsonPropertyName("masks")]
         [System.ComponentModel.DataAnnotations.Required]
