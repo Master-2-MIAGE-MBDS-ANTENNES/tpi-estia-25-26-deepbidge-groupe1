@@ -124,6 +124,32 @@ Il ne subsiste qu'un « Réessayer l'analyse », lié à `CanRetry`, invisible p
 apparaît dans deux cas seulement : un échec définitif, ou un service non local dont l'envoi
 demande l'accord explicite de l'utilisateur (§4 de `COMPLIANCE.md`).
 
+### La recette a trouvé le défaut, et il était à la même frontière que les précédents
+
+Premier lancement réel : **l'application tombe** dès qu'on bouge le curseur de coupes.
+
+```
+System.NotSupportedException: CopyPixels is not supported for this bitmap type
+   at Avalonia.Media.Imaging.Bitmap.CopyPixels(...)
+   at AvaloniaBitmapConverter.DecodeMaskAsRedOutline(...)
+```
+
+Un `Bitmap` décodé par Skia depuis un flux **ne se lit pas**. C'est la troisième fois que ce
+dépôt se cogne à la même arête : le redimensionnement rejeté sur un `WriteableBitmap` source,
+le rendu GL jamais exécuté, et maintenant ceci. Le trait commun reste celui déjà écrit le
+2026-08-11 — un test remplace la plateforme par une hypothèse sur son comportement, donc ne
+peut pas voir que l'hypothèse est fausse.
+
+La correction : `WriteableBitmap.Decode`, qui rend un bitmap verrouillable, puis lecture par
+`Lock()`. Le nombre d'octets par pixel se déduit de `RowBytes / width` plutôt que d'un format
+supposé — le décodeur choisit le sien, et sur un masque binaire la valeur du premier octet
+tranche dans tous les formats plausibles.
+
+**Le vrai défaut n'était pas le décodage.** Une exception dans `UpdateMaskOverlay` a fait
+tomber l'application entière, et ce chemin est appelé **à chaque déplacement du curseur**.
+Un calque indécodable retire maintenant le calque et le dit ; les mesures du panneau, elles,
+restent affichées et valides. Un incident d'affichage ne doit pas emporter l'examen en cours.
+
 ### Ce que l'automatisme obligeait à traiter
 
 - **Annulation.** Fermer l'étude annule ce qui tourne (`OnClosed`), et une relance annule la
@@ -143,11 +169,14 @@ demande l'accord explicite de l'utilisateur (§4 de `COMPLIANCE.md`).
 
 ### Non vérifié
 
-- **Rien n'a été revu à l'écran.** Ni le contour rouge sur une vraie coupe, ni le squelette
-  d'attente, ni la réactivité du curseur pendant la détection, ni l'enchaînement complet.
-  C'est exactement le type de défaut que la recette de #7 avait révélé, et il faut y
-  repasser. Le gel au démarrage, lui, a une cause identifiée dans le code — la lecture sur
-  le thread UI — mais **la disparition du gel n'a pas été constatée**.
+- **Le lancement réel a été fait, et il a trouvé un crash** (ci-dessus). Mais depuis la
+  correction, **rien n'a été revu à l'écran** : ni le contour rouge sur une vraie coupe, ni
+  le squelette d'attente, ni la réactivité du curseur pendant la détection. Le gel au
+  démarrage a une cause identifiée dans le code — la lecture sur le thread UI — mais sa
+  disparition n'est pas constatée.
+- Aucun test ne couvre `DecodeMaskAsRedOutline` : il faudrait Avalonia en mode headless
+  pour exercer le décodeur Skia. `MaskOutline`, la partie pure, est testée ; la frontière
+  avec la plateforme, non. C'est la troisième fois qu'un défaut naît là.
 - Les tentatives automatiques n'ont pas été éprouvées contre un vrai service défaillant :
   la classification transitoire / définitif est raisonnée, pas mesurée.
 - La décimation n'a jamais tourné sur une série réelle : aucun cas n'a dépassé le plafond

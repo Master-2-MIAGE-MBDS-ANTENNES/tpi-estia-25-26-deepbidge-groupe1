@@ -1,4 +1,3 @@
-using System;
 using System.IO;
 using System.Runtime.InteropServices;
 using Avalonia;
@@ -91,31 +90,37 @@ public class AvaloniaBitmapConverter
     public static Bitmap DecodeMaskAsRedOutline(byte[] png)
     {
         using var stream = new MemoryStream(png);
-        using var decoded = new Bitmap(stream);
+
+        // Décodé en WriteableBitmap et non en Bitmap : `Bitmap.CopyPixels` lève
+        // « not supported for this bitmap type » sur ce que Skia rend depuis un flux.
+        // Un WriteableBitmap, lui, se verrouille et se lit.
+        using var decoded = WriteableBitmap.Decode(stream);
         int width = decoded.PixelSize.Width;
         int height = decoded.PixelSize.Height;
 
-        var source = new byte[width * height * 4];
-        var pinned = GCHandle.Alloc(source, GCHandleType.Pinned);
-        try
-        {
-            decoded.CopyPixels(
-                new PixelRect(0, 0, width, height), pinned.AddrOfPinnedObject(), source.Length, width * 4);
-        }
-        finally
-        {
-            pinned.Free();
-        }
-
         var inMask = new bool[width * height];
-        for (int i = 0; i < inMask.Length; i++)
+        using (var frame = decoded.Lock())
         {
-            // Any channel above the threshold: the mask is grayscale, whichever way it was encoded.
-            inMask[i] = source[i * 4] >= MaskThreshold || source[(i * 4) + 1] >= MaskThreshold
-                     || source[(i * 4) + 2] >= MaskThreshold;
+            ReadMask(frame, inMask, width, height);
         }
 
         return Paint(MaskOutline.Extract(inMask, width, height), width, height);
+    }
+
+    // Le décodeur choisit son format ; seule la disposition des canaux change, et un masque
+    // en niveaux de gris porte la même valeur dans chacun. Le pas se déduit de la foulée
+    // plutôt que d'un format supposé.
+    private static unsafe void ReadMask(ILockedFramebuffer frame, bool[] inMask, int width, int height)
+    {
+        int bytesPerPixel = frame.RowBytes / width;
+        var row = (byte*)frame.Address;
+        for (int y = 0; y < height; y++, row += frame.RowBytes)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                inMask[(y * width) + x] = row[x * bytesPerPixel] >= MaskThreshold;
+            }
+        }
     }
 
     // Opaque red where the contour runs, fully transparent everywhere else.

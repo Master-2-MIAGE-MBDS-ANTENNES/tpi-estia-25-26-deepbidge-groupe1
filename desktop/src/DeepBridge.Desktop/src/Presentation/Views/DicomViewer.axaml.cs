@@ -203,9 +203,33 @@ public partial class DicomViewer : Window
     private void UpdateMaskOverlay(int index)
     {
         var mask = _analysis?.MaskForSlice(index);
-        MaskOverlay.Source = mask is null ? null : AvaloniaBitmapConverter.DecodeMaskAsRedOutline(mask);
-        MaskOverlay.IsVisible = mask is not null;
-        OutOfRangeHint.IsVisible = _analysis?.HasResult == true && mask is null;
+        if (mask is null)
+        {
+            MaskOverlay.Source = null;
+            MaskOverlay.IsVisible = false;
+            OutOfRangeHint.IsVisible = _analysis?.HasResult == true;
+            return;
+        }
+
+        try
+        {
+            MaskOverlay.Source = AvaloniaBitmapConverter.DecodeMaskAsRedOutline(mask);
+            MaskOverlay.IsVisible = true;
+        }
+        catch (Exception exception)
+        {
+            // Ce chemin est appelé à chaque déplacement du curseur : un masque indécodable
+            // faisait tomber l'application entière au milieu d'un examen. Il retire le calque
+            // et le dit — les mesures du panneau, elles, restent valides.
+            MaskOverlay.Source = null;
+            MaskOverlay.IsVisible = false;
+            if (_analysis is not null)
+            {
+                _analysis.Status = $"Masque non affichable : {exception.Message}";
+            }
+        }
+
+        OutOfRangeHint.IsVisible = false;
     }
 
     #region Events
