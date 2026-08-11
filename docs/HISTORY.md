@@ -11,6 +11,183 @@ L'état d'origine du dépôt, avant la refonte, reste accessible via le tag Git
 
 ---
 
+## 2026-08-11 — L'analyse n'a plus de bouton, et les carotides se voient
+
+### Le problème
+
+L'interface demandait trois gestes avant de montrer quoi que ce soit : « Localiser le cou »,
+puis « Analyser les carotides », puis deux index à saisir dans 572 coupes. Et rien ne montrait
+jamais **où** sont les carotides — il fallait lire des pourcentages et faire soi-même le lien
+avec l'image.
+
+Les trois gestes ont un fond commun : ce sont des étapes internes du logiciel, exposées à
+l'utilisateur comme si c'étaient des décisions. La région cervicale n'est pas ce qu'un
+chirurgien cherche, c'est la fenêtre dans laquelle le modèle sait travailler. Choisir deux
+index dans 572 coupes est un travail que le logiciel sait faire, délégué à l'humain. Un
+bouton qu'on sait devoir appuyer à chaque fois n'ajoute aucune décision : il ajoute un geste.
+
+### La décision
+
+**Tout part à l'ouverture de l'étude, et aucune des étapes n'est nommée dans l'interface.**
+`OnOpened` lance la chaîne région cervicale → segmentation → mesures ; la coupe, elle, est
+déjà à l'écran. La détection tourne dans `Task.Run` et non sur le thread UI : l'exigence
+n'est pas seulement que ça marche, c'est que le curseur de coupes réponde pendant ce temps.
+
+`NeckDetectionService` devient un appel interne. `NeckDetectionDialog`, son ViewModel et le
+bouton qui l'ouvrait sont **supprimés** — la boîte de dialogue n'existait que pour montrer
+une étape qui n'a plus à être montrée. « Analyser les carotides » devient « Relancer
+l'analyse » : le chemin de correction après rectification manuelle de la plage, plus le
+chemin normal.
+
+### Contour rouge, pas aplat
+
+Le masque revenait en niveaux de gris à 40 % d'opacité, donc quasi invisible. Le teinter en
+rouge posait une question que l'issue laissait ouverte : aplat ou contour ?
+
+**Contour.** Un aplat, même translucide, recouvre la paroi dont le praticien juge
+l'épaisseur — c'est précisément ce qu'il regarde. Le contour, lui, est opaque : il n'a rien
+à laisser voir au travers, et l'atténuer ne le rendrait que douteux.
+
+L'extraction du contour est du calcul pur, donc elle vit dans `DeepBridge.Dicom`
+(`MaskOutline`) et non dans le convertisseur Avalonia, qui ne fait plus que peindre. Un
+pixel est sur le contour s'il appartient au masque et qu'un de ses quatre voisins n'y est
+pas ; **le bord de l'image compte comme extérieur**, sans quoi une carotide coupée par le
+cadre donnerait un contour ouvert.
+
+### Le loopback devient du code, pas une phrase
+
+`docs/COMPLIANCE.md` §4 conditionnait l'analyse automatique à un service local. C'est
+maintenant `StenosisApi.IsLoopback`, et `Uri.IsLoopback` fait le travail — il couvre
+`localhost`, `127.0.0.1` et `::1` sans qu'on écrive une liste. Hors loopback, l'analyse ne
+part pas seule et le panneau dit pourquoi ; « Relancer l'analyse » reste disponible, et
+c'est alors un acte explicite de l'utilisateur.
+
+Une URL illisible est traitée comme non-loopback : le doute ne s'interprète pas en faveur
+de l'envoi.
+
+### Le gel au démarrage : la série se lisait sur le thread UI
+
+L'application paraissait plantée à l'ouverture d'une étude. La cause n'était pas l'analyse
+mais **la lecture de la série, faite dans le constructeur de la fenêtre** : 500 à 1400
+fichiers DICOM parsés sur le thread UI, avant que la fenêtre existe. Aucun voile d'attente
+ne pouvait s'afficher, puisque rien n'était encore à l'écran.
+
+Le constructeur ne fait plus que câbler. `OnOpened` enchaîne lecture puis analyse, la
+lecture passant par `Task.Run`. Un seul `CancellationTokenSource` couvre la vie de la
+fenêtre : fermer l'étude annule ce qui tourne, lecture comprise.
+
+L'attente est rendue par un **squelette** — la forme de ce qui va s'afficher, colonne
+d'outils, coupe, panneau à deux carotides — et non par un sablier. Il pulse pour dire que
+ça travaille, sans afficher une progression qu'on ne connaît pas. Le panneau carotides a le
+sien pendant l'inférence : il ne saute plus d'un vide à un résultat.
+
+### Le nombre de coupes n'est plus une question posée à l'utilisateur
+
+Le client mesurait la charge utile et, au-dessus du plafond de 20 Mo, rendait la main :
+« réduisez la plage ». C'est le même défaut que les boutons — un travail que le logiciel
+sait faire, délégué à l'humain, et cette fois au milieu d'un examen.
+
+`StrideForBudget` calcule le pas d'échantillonnage qui fait tenir la plage sous le plafond,
+et l'analyse part. **Décimer plutôt que tronquer** : la couverture anatomique reste entière
+de bout en bout, seule la densité en z baisse. Une sténose fait plusieurs millimètres de
+long, une coupe 0,625 mm — le compromis est du bon côté. L'échantillonnage est dit dans les
+avertissements, jamais tu.
+
+Le pas est vérifié et non supposé : les PNG ne pèsent pas tous pareil, donc le premier pas
+calculé sur la moyenne est réessayé jusqu'à ce que la charge réelle tienne.
+
+**Ce n'est pas la bonne réponse, c'est la réponse disponible côté client.** La bonne serait
+que le service accepte la plage entière — le plafond de 20 Mo est une limite de transport,
+pas une limite clinique, et décimer coûte de la précision en z. Suivi en #45.
+
+### « Ça ne doit jamais échouer » : ce qui est tenable, et ce qui ne l'est pas
+
+Ce qui est tenable, et qui est fait : **les échecs transitoires ne se voient plus**. Un
+service qui démarre, un modèle qui se charge, un réseau qui hoquette — trois tentatives
+espacées, et le praticien ne voit qu'un message d'attente. Seuls 5xx, indisponibilité et
+délai sont réessayés : une requête invalide ne deviendra pas valide en la répétant.
+
+Ce qui n'est pas tenable : promettre qu'aucun échec ne s'affichera jamais. Un service
+éteint, une série sans `PixelSpacing`, un modèle absent — ces cas existent, et les taire
+laisserait un panneau vide sans explication devant quelqu'un qui décide d'une opération.
+**Un écran muet est plus dangereux qu'un message d'échec.** Ils restent donc dits, et
+c'est le seul cas où un bouton d'analyse apparaît.
+
+### Le bouton n'existe que quand il y a quelque chose à décider
+
+« Relancer l'analyse » a été retiré. La question posée en revue était la bonne : à quoi
+sert-il ? Sur le chemin normal, à rien — la plage est trouvée par le logiciel, le nombre de
+coupes aussi, et rien ne reste à arbitrer. Un bouton qui ne porte aucune décision n'est
+qu'un geste de plus, c'est-à-dire le défaut que cette issue corrige.
+
+Il ne subsiste qu'un « Réessayer l'analyse », lié à `CanRetry`, invisible par défaut. Il
+apparaît dans deux cas seulement : un échec définitif, ou un service non local dont l'envoi
+demande l'accord explicite de l'utilisateur (§4 de `COMPLIANCE.md`).
+
+### La recette a trouvé le défaut, et il était à la même frontière que les précédents
+
+Premier lancement réel : **l'application tombe** dès qu'on bouge le curseur de coupes.
+
+```
+System.NotSupportedException: CopyPixels is not supported for this bitmap type
+   at Avalonia.Media.Imaging.Bitmap.CopyPixels(...)
+   at AvaloniaBitmapConverter.DecodeMaskAsRedOutline(...)
+```
+
+Un `Bitmap` décodé par Skia depuis un flux **ne se lit pas**. C'est la troisième fois que ce
+dépôt se cogne à la même arête : le redimensionnement rejeté sur un `WriteableBitmap` source,
+le rendu GL jamais exécuté, et maintenant ceci. Le trait commun reste celui déjà écrit le
+2026-08-11 — un test remplace la plateforme par une hypothèse sur son comportement, donc ne
+peut pas voir que l'hypothèse est fausse.
+
+La correction : `WriteableBitmap.Decode`, qui rend un bitmap verrouillable, puis lecture par
+`Lock()`. Le nombre d'octets par pixel se déduit de `RowBytes / width` plutôt que d'un format
+supposé — le décodeur choisit le sien, et sur un masque binaire la valeur du premier octet
+tranche dans tous les formats plausibles.
+
+**Le vrai défaut n'était pas le décodage.** Une exception dans `UpdateMaskOverlay` a fait
+tomber l'application entière, et ce chemin est appelé **à chaque déplacement du curseur**.
+Un calque indécodable retire maintenant le calque et le dit ; les mesures du panneau, elles,
+restent affichées et valides. Un incident d'affichage ne doit pas emporter l'examen en cours.
+
+### Ce que l'automatisme obligeait à traiter
+
+- **Annulation.** Fermer l'étude annule ce qui tourne (`OnClosed`), et une relance annule la
+  passe précédente. Sans ça, deux inférences se disputeraient la même fenêtre.
+- **Échec.** Une analyse que personne n'a déclenchée ne peut pas échouer en silence : le
+  panneau dit ce qui a manqué et invite à relancer.
+- **Coupes hors plage.** Une coupe non analysée le dit désormais, au lieu de laisser un
+  masque absent passer pour une absence de carotide.
+
+### Vérifié
+
+- `dotnet build -warnaserror`, `dotnet format --verify-no-changes` : propres.
+- `dotnet test` : **98 tests**, dont 17 nouveaux — le contour (carré plein creusé, masque
+  touchant le bord, masque vide, dimensions incohérentes), la règle de loopback
+  (`localhost`, `127.0.0.1`, `::1`, hôtes distants, URL illisible) et le budget de coupes
+  (sous plafond, au-dessus, séries de 200 à 1400 coupes, plage vide, plafond nul).
+
+### Non vérifié
+
+- **Le lancement réel a été fait, et il a trouvé un crash** (ci-dessus). Mais depuis la
+  correction, **rien n'a été revu à l'écran** : ni le contour rouge sur une vraie coupe, ni
+  le squelette d'attente, ni la réactivité du curseur pendant la détection. Le gel au
+  démarrage a une cause identifiée dans le code — la lecture sur le thread UI — mais sa
+  disparition n'est pas constatée.
+- Aucun test ne couvre `DecodeMaskAsRedOutline` : il faudrait Avalonia en mode headless
+  pour exercer le décodeur Skia. `MaskOutline`, la partie pure, est testée ; la frontière
+  avec la plateforme, non. C'est la troisième fois qu'un défaut naît là.
+- Les tentatives automatiques n'ont pas été éprouvées contre un vrai service défaillant :
+  la classification transitoire / définitif est raisonnée, pas mesurée.
+- La décimation n'a jamais tourné sur une série réelle : aucun cas n'a dépassé le plafond
+  pendant les essais, la plage cervicale étant déjà bornée par la détection.
+- Le coût d'une inférence par étude ouverte n'est pas mesuré. L'issue le demandait ; la vue
+  ne l'attend jamais, mais le chiffre reste à prendre.
+- Le seuil de binarisation du masque (128) suppose un masque revenant en 0/255. Vrai sur ce
+  que le service renvoie aujourd'hui, non vérifié contre un masque à valeurs continues.
+
+---
+
 ## 2026-08-11 — Le cadre réglementaire posé, sur deux régimes plutôt qu'un
 
 ### Le problème

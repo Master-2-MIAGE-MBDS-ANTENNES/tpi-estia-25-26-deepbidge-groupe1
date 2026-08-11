@@ -7,18 +7,36 @@
         x:Class="DeepBridge.Desktop.Presentation.Views.DicomViewer"
         x:DataType="vm:DicomViewerViewModel"
         Title="DicomViewr">
-    <DockPanel Margin="10">
+    <Window.Styles>
+        <!-- Bloc d'attente : la forme de ce qui va s'afficher, plutôt qu'un sablier qui ne
+             dit rien. La pulsation signale que ça travaille, sans prétendre à une progression
+             qu'on ne connaît pas. -->
+        <Style Selector="Border.skeleton">
+            <Setter Property="Background" Value="#26808080"/>
+            <Setter Property="CornerRadius" Value="4"/>
+            <Style.Animations>
+                <Animation Duration="0:0:1.3" IterationCount="INFINITE" PlaybackDirection="Alternate">
+                    <KeyFrame Cue="0%">
+                        <Setter Property="Opacity" Value="0.35"/>
+                    </KeyFrame>
+                    <KeyFrame Cue="100%">
+                        <Setter Property="Opacity" Value="1.0"/>
+                    </KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+    </Window.Styles>
+    <Panel>
+    <DockPanel Margin="10" IsVisible="{Binding !IsLoading}">
         <!-- Gauche : les outils. Droite : ce que le logiciel a trouvé. -->
         <Grid ColumnDefinitions="300, *, 360">
             <DockPanel Grid.Column="0" Margin="5">
                 <StackPanel DockPanel.Dock="Bottom" Spacing="2">
                     <Button Content="Réinitialiser les sélections" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="ResetSelection_Click"></Button>
-                    <Button Content="Localiser le cou" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="NeckDetect_Click"></Button>
                     <!-- Trois états : indéterminé = inconnu, jamais assimilé à « asymptomatique ». -->
                     <CheckBox x:Name="SymptomaticCheck" IsThreeState="True" IsChecked="{x:Null}"
                               Content="Patient symptomatique (AIT/AVC)"
                               ToolTip.Tip="Coché = symptomatique, décoché = asymptomatique, tiret = inconnu. N'agit que sur le seuil de la recommandation clinique, pas sur les mesures ni sur l'image."/>
-                    <Button x:Name="AnalyzeButton" Content="Analyser les carotides" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="AnalyzeStenosis_Click"></Button>
                     <Button Content="3D Render" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="Render3D_Click"></Button>
                 </StackPanel>
                 <StackPanel VerticalAlignment="Top">
@@ -62,8 +80,15 @@
                     <Image x:Name="SliceRepresentation" Stretch="Uniform"/>
                     <!-- Masque de segmentation aligné sur la coupe : même cellule, même Stretch.
                          Il revient en 256x256 (résolution du modèle) et la coupe est en 512x512 :
-                         les deux étant carrés, Stretch="Uniform" suffit à les superposer. -->
-                    <Image x:Name="MaskOverlay" Stretch="Uniform" Opacity="0.4" IsVisible="False"/>
+                         les deux étant carrés, Stretch="Uniform" suffit à les superposer.
+                         Opaque : c'est un contour, pas un aplat — il n'a rien à laisser voir
+                         au travers, et l'atténuer ne ferait que le rendre douteux. -->
+                    <Image x:Name="MaskOverlay" Stretch="Uniform" IsVisible="False"/>
+                    <!-- Une coupe hors plage analysée n'est pas une coupe sans carotide. -->
+                    <TextBlock x:Name="OutOfRangeHint" IsVisible="False"
+                               Text="Coupe hors de la plage analysée"
+                               VerticalAlignment="Top" HorizontalAlignment="Center"
+                               Margin="0,6,0,0" FontSize="11" Opacity="0.7"/>
                     <StackPanel Grid.Row="1">
                         <TextBlock x:Name="SliceInformation" TextAlignment="Center"></TextBlock>
                         <Slider x:Name="SliceSlider"
@@ -130,6 +155,22 @@
                             <!-- Attente, erreur, ou plage vide : jamais un panneau muet. -->
                             <TextBlock Text="{Binding Status}" TextWrapping="Wrap"
                                        IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+
+                            <!-- Le seul bouton d'analyse, et il n'existe que quand il y a
+                                 quelque chose à décider : réessayer après un échec, ou
+                                 autoriser l'envoi vers un service non local. -->
+                            <Button Content="Réessayer l'analyse" HorizontalAlignment="Stretch"
+                                    HorizontalContentAlignment="Center"
+                                    IsVisible="{Binding CanRetry}"
+                                    IsEnabled="{Binding !IsBusy}"
+                                    Click="Retry_Click"/>
+
+                            <!-- Pendant l'inférence, les deux colonnes existent déjà en creux :
+                                 le panneau ne saute pas d'un vide à un résultat. -->
+                            <Grid ColumnDefinitions="*,*" IsVisible="{Binding IsBusy}">
+                                <Border Classes="skeleton" Height="200" Margin="0,0,4,0"/>
+                                <Border Grid.Column="1" Classes="skeleton" Height="200" Margin="4,0,0,0"/>
+                            </Grid>
 
                             <!-- Un seul gabarit pour les deux côtés : la symétrie est structurelle. -->
                             <ItemsControl ItemsSource="{Binding Sides}">
@@ -212,4 +253,42 @@
             </DockPanel>
         </Grid>
     </DockPanel>
+
+    <!-- Lecture de la série : la fenêtre est déjà là et montre la forme de ce qui arrive,
+         au lieu de rester figée le temps de lire 500 à 1400 fichiers. -->
+    <DockPanel Margin="10" IsVisible="{Binding IsLoading}">
+        <TextBlock DockPanel.Dock="Bottom" Text="{Binding LoadingStatus}" TextWrapping="Wrap"
+                   Margin="5,10,5,0" Opacity="0.7" HorizontalAlignment="Center"/>
+        <Grid ColumnDefinitions="300, *, 360">
+            <!-- Colonne des outils -->
+            <StackPanel Grid.Column="0" Margin="5" Spacing="10" VerticalAlignment="Top">
+                <Border Classes="skeleton" Height="14" Width="90" HorizontalAlignment="Left"/>
+                <Border Classes="skeleton" Height="10"/>
+                <Border Classes="skeleton" Height="24"/>
+                <Border Classes="skeleton" Height="10" Width="120" HorizontalAlignment="Left"/>
+                <Border Classes="skeleton" Height="24"/>
+                <Border Classes="skeleton" Height="32" Margin="0,10,0,0"/>
+            </StackPanel>
+
+            <!-- La coupe -->
+            <Grid Grid.Column="1" Margin="5" RowDefinitions="*,Auto">
+                <Border Classes="skeleton" Margin="0,0,0,10"/>
+                <StackPanel Grid.Row="1" Spacing="8">
+                    <Border Classes="skeleton" Height="12" Width="160" HorizontalAlignment="Center"/>
+                    <Border Classes="skeleton" Height="20"/>
+                </StackPanel>
+            </Grid>
+
+            <!-- Panneau latéral : patient, puis carotides -->
+            <StackPanel Grid.Column="2" Margin="5" Spacing="10" VerticalAlignment="Top">
+                <Border Classes="skeleton" Height="120"/>
+                <Border Classes="skeleton" Height="12" Width="140" HorizontalAlignment="Left"/>
+                <Grid ColumnDefinitions="*,*">
+                    <Border Classes="skeleton" Height="180" Margin="0,0,4,0"/>
+                    <Border Grid.Column="1" Classes="skeleton" Height="180" Margin="4,0,0,0"/>
+                </Grid>
+            </StackPanel>
+        </Grid>
+    </DockPanel>
+    </Panel>
 </Window>

@@ -1,4 +1,3 @@
-using System;
 using System.IO;
 using System.Runtime.InteropServices;
 using Avalonia;
@@ -78,5 +77,78 @@ public class AvaloniaBitmapConverter
     {
         using var stream = new MemoryStream(png);
         return new Bitmap(stream);
+    }
+
+    /// <summary>Seuil de binarisation du masque : il revient en 0/255, tout milieu est du bruit d'encodage.</summary>
+    private const byte MaskThreshold = 128;
+
+    /// <summary>
+    /// Le masque de segmentation en contour rouge opaque, le reste transparent.
+    /// Contour et non aplat : un aplat, même translucide, masque la paroi dont le
+    /// praticien juge l'épaisseur — c'est précisément ce qu'il regarde (#36).
+    /// </summary>
+    public static Bitmap DecodeMaskAsRedOutline(byte[] png)
+    {
+        using var stream = new MemoryStream(png);
+
+        // Décodé en WriteableBitmap et non en Bitmap : `Bitmap.CopyPixels` lève
+        // « not supported for this bitmap type » sur ce que Skia rend depuis un flux.
+        // Un WriteableBitmap, lui, se verrouille et se lit.
+        using var decoded = WriteableBitmap.Decode(stream);
+        int width = decoded.PixelSize.Width;
+        int height = decoded.PixelSize.Height;
+
+        var inMask = new bool[width * height];
+        using (var frame = decoded.Lock())
+        {
+            ReadMask(frame, inMask, width, height);
+        }
+
+        return Paint(MaskOutline.Extract(inMask, width, height), width, height);
+    }
+
+    // Le décodeur choisit son format ; seule la disposition des canaux change, et un masque
+    // en niveaux de gris porte la même valeur dans chacun. Le pas se déduit de la foulée
+    // plutôt que d'un format supposé.
+    private static unsafe void ReadMask(ILockedFramebuffer frame, bool[] inMask, int width, int height)
+    {
+        int bytesPerPixel = frame.RowBytes / width;
+        var row = (byte*)frame.Address;
+        for (int y = 0; y < height; y++, row += frame.RowBytes)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                inMask[(y * width) + x] = row[x * bytesPerPixel] >= MaskThreshold;
+            }
+        }
+    }
+
+    // Opaque red where the contour runs, fully transparent everywhere else.
+    private static Bitmap Paint(bool[] outline, int width, int height)
+    {
+        var rgba = new byte[width * height * 4];
+        for (int i = 0; i < outline.Length; i++)
+        {
+            if (!outline[i])
+            {
+                continue;
+            }
+
+            int offset = i * 4;
+            rgba[offset] = 0;         // B
+            rgba[offset + 1] = 0;     // G
+            rgba[offset + 2] = 255;   // R
+            rgba[offset + 3] = 255;   // A
+        }
+
+        var bitmap = new WriteableBitmap(
+            new PixelSize(width, height), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Unpremul);
+
+        using (var buffer = bitmap.Lock())
+        {
+            Marshal.Copy(rgba, 0, buffer.Address, rgba.Length);
+        }
+
+        return bitmap;
     }
 }
