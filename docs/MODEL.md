@@ -9,8 +9,8 @@ l'affichage dérive : les aires de lumière par coupe donnent NASCET et ECST, qu
 conduite à tenir. Un masque faux produit trois résultats faux sans le moindre signal
 d'erreur — les formules, elles, sont testées et justes.
 
-Ce document répond à l'issue #11. Les chiffres viennent de `backend/tools/model-eval.py`,
-rejouable sur la copie locale du dataset.
+Ce document répond à l'issue #11. Les chiffres viennent de
+`backend/training/evaluate_model.py`, rejouable sur la copie locale du dataset.
 
 ## Ce que le fichier de poids déclare
 
@@ -66,9 +66,14 @@ l'entraînement et dupliquait, dans une version fautive, du code testé ailleurs
 revenait à maintenir une seconde implémentation du calcul métier, hors des tests et hors de
 l'architecture en couches.
 
-Ce qui remplace le notebook : `backend/tools/model-eval.py`, à côté de
-`tools/dataset-linkage.py` — même convention, un script hors service, rejouable, qui ne sort
-que des agrégats et alimente ce document.
+Ce qui remplace le notebook : **`backend/training/`**, un dossier qui tient enfin ce que son
+nom annonce. Il réunit tout ce qui touche au modèle hors du service — `dicom_series.py`
+(accès au dataset), `evaluate_model.py` (la mesure ci-dessous), `annotate.py` et `review.py`
+(l'étiquetage). `backend/tools/` garde ce qui ne concerne pas le modèle : la mesure du
+registre clinique.
+
+La règle reste celle de `dataset-linkage.py` : des scripts hors service, rejouables, qui ne
+sortent que des agrégats et alimentent un document.
 
 ## Fiabilité mesurée
 
@@ -186,13 +191,137 @@ Ce qui **reste vrai** : les formules NASCET/ECST et la table de règles sont tes
 justes. Le défaut est entièrement dans la mesure qui les alimente. Le jour où le masque sera
 fiable, rien en aval n'est à refaire.
 
+## Le ré-entraînement : produire la vérité terrain qui manque
+
+Le ré-entraînement bute sur une seule chose — **il n'existe aucun masque de référence**, et
+ceux du modèle hérité sont perdus. Annoter 138 008 coupes à la main est hors de portée ;
+annoter deux points par étude ne l'est pas.
+
+### L'idée : une carotide est un tube
+
+Entre deux coupes de 0,625 mm, une lumière carotidienne bouge de moins d'un millimètre. Un
+opérateur marque donc les deux lumières **une fois**, sur une coupe cervicale, et
+`backend/training/annotate.py` les suit vers le haut et vers le bas. Deux clics rendent
+quelques dizaines à quelques centaines de coupes étiquetées.
+
+La sélection est locale et contrainte : composante connexe dans la bande de densité de la
+lumière contrastée, cherchée dans un rayon de 5 mm autour du centroïde précédent.
+
+### La propagation s'arrête plutôt que de deviner
+
+C'est la règle qui rend l'étiquetage utilisable. Cinq garde-fous, et leur violation met fin
+au suivi de ce côté-là, avec la raison écrite dans le manifeste :
+
+| Garde-fou | Valeur | Ce qu'il empêche |
+|---|---|---|
+| Densité de la lumière | 150 à 600 HU | Prendre l'os, une calcification ou du tissu mou |
+| Aire de section | 2 à 80 mm² | Prendre une trachée ou un grain de bruit |
+| Aire vs coupe précédente | × 3 au plus | Sauter sur une structure voisine |
+| Aire vs amorce | × 4 au plus | La dérive lente, qui ne casse aucun pas isolé |
+| Forme | rapport d'axes ≥ 0,35, remplissage ≥ 0,40 | Suivre une paroi ou un croissant |
+
+Les deux derniers ne sont pas décoratifs : sans eux, le suivi a réellement glissé sur le
+**voile du palais**, en grossissant de 10 % par coupe — chaque pas passait sous le seuil, et
+vingt coupes plus loin le masque n'était plus un vaisseau. C'est exactement le mode de
+défaillance qui produit un jeu d'entraînement empoisonné sans que personne le voie.
+
+Le plancher d'aire à 2 mm² est un choix métier, pas un réglage : **une sténose serrée donne
+une petite lumière**, et c'est précisément ce que le produit mesure. Un plancher à 5 mm²
+écartait une lumière de 2,5 mm — une sténose à 80 % — et le suivi se rabattait alors sur le
+vaisseau voisin.
+
+### Pourquoi l'amorce n'est pas automatique — deux tentatives, deux échecs
+
+L'amorçage sans clic a été tenté, parce qu'il aurait supprimé la campagne d'annotation *et*
+rendu le U-Net inutile. Il ne marche pas, et la raison est instructive.
+
+**Première tentative — la symétrie.** Chercher la paire de lumières rondes, de calibre
+comparable, placée en miroir de part et d'autre de la ligne médiane. Sur 10 études, 9 paires
+trouvées, et **presque toutes fausses** : ce sont les **artères vertébrales**. Elles sont
+logées dans les foramens transverses, à position osseuse fixe — donc bien plus symétriques
+que les carotides, qui serpentent.
+
+**Seconde tentative — la contrainte antérieure.** Les vertébrales longent le corps vertébral,
+les carotides passent nettement devant. Ajouter « au moins 5 mm en avant du corps vertébral »
+fait tomber le taux à 7/10, sans lever le doute sur les paires retenues.
+
+**Conclusion : la géométrie ne distingue pas une carotide d'une vertébrale.** C'est
+exactement le mur sur lequel bute le U-Net (§ modes d'échec) — deux méthodes très
+différentes, la même confusion anatomique.
+
+L'amorce automatique est donc conservée comme **proposition**, jamais comme vérité :
+`annotate.py` la pré-affiche, l'opérateur valide d'une touche ou corrige d'un clic, et le
+manifeste enregistre lequel des deux s'est produit (`seeds_from_proposal`). C'est le seul
+endroit de la chaîne où un jugement humain est irremplaçable, et il coûte deux clics.
+
+### Aucun masque non relu n'entre dans l'entraînement
+
+`annotate.py` écrit `reviewed: false` dans le manifeste. Seul `review.py` le passe à `true`,
+après que l'opérateur a parcouru les planches de contact et écarté les coupes douteuses. La
+construction du jeu d'entraînement refusera toute étude non relue.
+
+C'est **la** différence avec l'étiquetage qui a produit le modèle actuel : la propagation est
+une hypothèse de machine tant qu'un humain ne l'a pas regardée.
+
+### La chaîne complète
+
+`dataset.py` assemble les études relues, **découpées par patient et jamais par coupe** :
+deux coupes adjacentes du même patient sont quasi identiques, les répartir des deux côtés
+du split fabriquerait un score de validation flatteur et faux.
+
+Il applique une seconde règle, découverte à la relecture : **une coupe n'entre que si les
+deux carotides y sont étiquetées**. La propagation s'arrête rarement au même niveau des deux
+côtés ; garder une coupe à moitié étiquetée apprendrait au modèle que la carotide non
+masquée est du fond — un faux négatif enseigné, sur l'objet même qu'il doit trouver. Sur
+l'étude d'essai la plus longue, cette règle ramène 285 coupes propagées à 103 utilisables.
+
+`train.py` reconstruit l'architecture héritée (32/64/128/256, décodeur symétrique) — rien
+dans la mesure ne l'accuse : le modèle hérité a échoué faute de vérité terrain, pas faute de
+capacité. Changer les deux à la fois n'expliquerait ni l'un ni l'autre.
+
+**Le jeu de test est noté une fois, à la fin.** Dice et IoU sur des études jamais vues sont
+le chiffre que l'issue #11 réclamait sans pouvoir le calculer. S'y ajuster transformerait la
+dernière mesure honnête en une mesure flatteuse de plus.
+
+### Ce qui reste à faire
+
+- **La campagne d'annotation.** Trois études servent aujourd'hui de démonstration. La chaîne
+  tourne de bout en bout, et le modèle qui en sort obtient **Dice 0,000** sur le jeu de test.
+  C'est le résultat attendu de 30 coupes d'entraînement issues d'un seul patient — et
+  surtout la preuve que la métrique ne ment pas : elle rapporte 66 lumières manquées sur 66,
+  là où l'exactitude affiche 99,9 % en prédisant du fond partout. Le modèle d'essai n'a pas
+  été conservé.
+- **Deux études sur cinq n'ont pas pu être annotées** faute de pouvoir désigner les
+  carotides avec certitude (patient tourné, amas artère / veine / branche externe). Les
+  écarter plutôt que deviner est cohérent avec le reste de la chaîne, mais cela biaise le
+  jeu vers les anatomies faciles — à corriger par un annotateur compétent, pas par un seuil.
+- **Faire valider un échantillon de masques par un référent médical, avant tout
+  entraînement.** Ce point n'est pas une précaution de forme : les deux tentatives
+  d'amorçage automatique ont montré que la distinction carotide / artère vertébrale ne se
+  déduit pas de la géométrie. Un jeu d'entraînement amorcé sur les vertébrales apprendrait
+  au modèle à se tromper avec constance — le défaut exact qu'on répare. Personne dans
+  l'équipe n'est radiologue ; cette validation ne peut pas être faite en interne.
+
 ## Rejouer la mesure
 
 ```
 backend/.venv/Scripts/pip install pydicom
-backend/.venv/Scripts/python backend/tools/model-eval.py --studies 24 --slices 20
-backend/.venv/Scripts/python backend/tools/model-eval.py --self-check
+
+backend/.venv/Scripts/python backend/training/evaluate_model.py --studies 24 --slices 20
+backend/.venv/Scripts/python backend/training/annotate.py --study 0 --seed-slice 265
+backend/.venv/Scripts/python backend/training/review.py --study 0
+backend/.venv/Scripts/python backend/training/review.py --study 0 --reject 245,246 --approve
+backend/.venv/Scripts/python backend/training/dataset.py
+backend/.venv/Scripts/python backend/training/train.py --epochs 40
 ```
 
-`--dump <dossier>` écrit les overlays de revue visuelle. **Ils contiennent des images
-patient** : les écrire dans `data/`, qui n'est jamais commité, et nulle part ailleurs.
+Sans interface graphique, `annotate.py --study N --candidates` numérote les lumières de la
+coupe d'amorce et rend leur aire **et leur densité** ; `--pick i,j` en désigne deux. La
+densité est le discriminant qui manquait : ces acquisitions sont en phase artérielle, la
+carotide est opacifiée et la jugulaire voisine ne l'est pas encore. Ni la forme ni la
+symétrie ne séparent les deux, une médiane de 300 HU contre 180 HU le fait.
+
+Chacun des trois outils porte un `--self-check` qui vérifie sa logique sans dataset.
+
+`--dump <dossier>` (évaluation), les masques et les planches de relecture **contiennent des
+images patient** : ils vont dans `data/`, qui n'est jamais commité, et nulle part ailleurs.

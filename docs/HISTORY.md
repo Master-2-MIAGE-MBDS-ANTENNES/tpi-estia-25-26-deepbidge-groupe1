@@ -11,6 +11,130 @@ L'état d'origine du dépôt, avant la refonte, reste accessible via le tag Git
 
 ---
 
+## 2026-08-12 — La vérité terrain se fabrique à deux clics par étude
+
+### Le problème
+
+Le verdict de la veille impose un ré-entraînement, et le ré-entraînement bute sur une seule
+chose : **il n'existe aucun masque de référence**, et ceux du modèle hérité sont perdus.
+138 008 coupes à annoter à la main, sans radiologue dans la boucle.
+
+### La décision : propager plutôt qu'annoter
+
+Une carotide est un tube — entre deux coupes de 0,625 mm, sa lumière bouge de moins d'un
+millimètre. L'opérateur marque donc les deux lumières **une fois**, et `annotate.py` les suit
+vers le haut et vers le bas : composante connexe dans la bande de densité de la lumière
+contrastée, cherchée dans un rayon de 5 mm autour du centroïde précédent.
+
+Aucune dépendance nouvelle : `cv2` fait la morphologie, `pydicom` la lecture. Le clic
+d'amorce est une fenêtre OpenCV de vingt lignes, et `--seeds` permet de s'en passer, ce qui
+rend l'outil scriptable et testable.
+
+### Ce que la mesure a corrigé dans les seuils
+
+Deux réglages ont été changés **parce que les données l'ont montré**, pas par principe.
+
+**Le plancher d'aire, de 5 à 2 mm².** À 5 mm², le suivi rejetait la bonne composante
+(4,8 mm²) et se rabattait sur une voisine à 7,7 mm ; le garde-fou de déplacement s'ouvrait
+alors, et la propagation mourait au premier pas. Le fond du problème est métier : **une
+sténose serrée donne une petite lumière**. Un plancher à 5 mm² écarte une lumière de 2,5 mm,
+c'est-à-dire une sténose à 80 % — exactement le cas que le produit existe pour trouver.
+
+**La coupe d'amorce, du milieu de la plage cervicale à son tiers supérieur.** Le milieu tombe
+au niveau de la thyroïde, glande très rehaussée à laquelle la lumière se raccorde ; le tiers
+supérieur en est dégagé, et des clavicules aussi.
+
+### La dérive lente, et les deux garde-fous qui manquaient
+
+La première version a produit des masques propres sur une trentaine de coupes, puis a glissé
+sur le **voile du palais** : un arc fin traversant la ligne médiane, plus aucun rapport avec
+un vaisseau. Aucun pas n'avait violé de seuil — la composante grossissait de 10 % par coupe,
+et vingt coupes plus loin elle avait avalé la paroi pharyngée.
+
+D'où deux garde-fous de plus :
+
+- **L'aire rapportée à l'amorce** (× 4 au plus), et non seulement à la coupe précédente. Un
+  seuil par pas ne borne pas une dérive graduelle.
+- **La forme** : rapport d'axes ≥ 0,35 et remplissage de la boîte englobante ≥ 0,40. Une
+  section de vaisseau est compacte, un voile du palais est un croissant.
+
+Le `--self-check` rejoue les deux cas sur des images synthétiques, dont le croissant qui a
+causé le défaut.
+
+### Ce qui rend cet étiquetage différent du précédent
+
+`annotate.py` écrit `reviewed: false`. Seul `review.py` le passe à `true`, après que
+l'opérateur a parcouru des planches de contact et écarté les coupes douteuses — et un rejet
+annule une approbation antérieure, puisque l'ensemble relu a changé.
+
+**La propagation est une hypothèse de machine tant qu'un humain ne l'a pas regardée.** C'est
+la seule chose qui sépare cet étiquetage de celui qui a produit le modèle qu'on remplace, et
+c'est écrit dans le manifeste plutôt que dans une consigne.
+
+Sur l'étude d'essai : 32 coupes étiquetées, 5 écartées à la relecture, quatre arrêts tous
+justifiés par une raison inscrite au manifeste.
+
+### Réorganisation
+
+`backend/training/` revient, et tient cette fois ce que son nom annonce : `dicom_series.py`
+(accès au dataset), `evaluate_model.py` (ex `tools/model-eval.py`), `annotate.py`,
+`review.py`. Le portage de la détection cervicale avait deux consommateurs — le dupliquer
+était le début d'une dérive. `backend/tools/` garde ce qui ne concerne pas le modèle.
+
+### L'amorçage automatique a été tenté, et il échoue
+
+Supprimer le clic aurait supprimé la campagne d'annotation *et* rendu le U-Net inutile —
+c'était la piste la plus rentable, donc elle a été essayée avant tout le reste.
+
+**Par symétrie** : chercher la paire de lumières rondes en miroir de la ligne médiane. 9
+paires trouvées sur 10 études, presque toutes fausses — ce sont les **artères vertébrales**,
+logées dans les foramens transverses, donc bien plus symétriques que des carotides qui
+serpentent. **Par contrainte antérieure** ensuite, les vertébrales longeant le corps
+vertébral : 7/10, et le doute persiste sur les paires retenues.
+
+**La géométrie ne distingue pas une carotide d'une vertébrale.** C'est le mur exact sur
+lequel bute le U-Net — deux méthodes sans rien de commun, la même confusion anatomique.
+
+L'amorce automatique reste donc une **proposition** : pré-affichée, validée d'une touche ou
+corrigée d'un clic, et le manifeste enregistre lequel des deux s'est produit. Deux clics
+achètent le seul jugement que rien ici ne sait produire.
+
+Conséquence écrite noir sur blanc dans `MODEL.md` : **un échantillon de masques doit être
+validé par un radiologue avant tout entraînement**. Un jeu amorcé sur les vertébrales
+apprendrait au modèle à se tromper avec constance. Personne dans l'équipe n'est radiologue.
+
+### La chaîne est complète, et elle dit la vérité sur elle-même
+
+`dataset.py` et `train.py` ferment la boucle. Le découpage train/val/test se fait **par
+patient, jamais par coupe** — deux coupes adjacentes sont quasi identiques, les répartir des
+deux côtés fabriquerait un score de validation flatteur et faux.
+
+Une seconde règle est apparue à la relecture : **une coupe n'entre que si les deux carotides
+y sont étiquetées**. La propagation s'arrête rarement au même niveau des deux côtés, et une
+coupe à moitié étiquetée apprend au modèle que la carotide non masquée est du fond — un faux
+négatif enseigné, sur l'objet même qu'il doit trouver. Sur l'étude la plus longue, 285 coupes
+propagées tombent à 103 utilisables. C'est cher, et c'est juste.
+
+Trois études annotées en démonstration, chaîne exécutée de bout en bout : **Dice 0,000** sur
+le jeu de test. C'est le résultat attendu de 30 coupes issues d'un seul patient, et c'est
+surtout la démonstration que la métrique ne ment pas — elle rapporte 66 lumières manquées
+sur 66, là où l'exactitude affiche 99,9 % en prédisant du fond partout. Le modèle d'essai
+n'a pas été conservé.
+
+### Le discriminant qui manquait : la densité
+
+Deux études sur cinq n'ont pas pu être annotées : patient tourné, amas artère / veine /
+branche externe indiscernable. Les écarter plutôt que deviner est cohérent avec le reste,
+mais biaise le jeu vers les anatomies faciles.
+
+Ce qui a débloqué les autres : **ces acquisitions sont en phase artérielle**. La carotide est
+opacifiée, la jugulaire voisine ne l'est pas encore. Ni la forme ni la symétrie ne séparent
+les deux ; une densité médiane de 300 HU contre 180 HU le fait sans ambiguïté.
+`--candidates` rend donc l'aire *et* la densité de chaque lumière, et `--pick i,j` en désigne
+deux — l'annotation devient pilotable sans interface graphique.
+
+---
+
 ## 2026-08-12 — Le U-Net hérité est mesuré, et il ne tient pas
 
 ### Le problème
@@ -41,7 +165,7 @@ images et le découpage n'ont laissé aucune trace : son entraînement n'est pas
 
 ### Ce qui remplace le notebook
 
-`backend/tools/model-eval.py`, à côté de `tools/dataset-linkage.py` — même convention : un
+`backend/training/evaluate_model.py`, même convention que `tools/dataset-linkage.py` : un
 script hors service, rejouable, qui ne sort que des agrégats et alimente un document. Il
 **réutilise le pipeline de production** (`src/infrastructure/ml/`) au lieu de le redupliquer,
 qui était le défaut du notebook : ce qui est mesuré est ce que le service exécute.

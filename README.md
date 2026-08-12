@@ -87,7 +87,8 @@ deepbridge/
 │   │       ├── http/              # Adaptateur entrant : FastAPI (app, routes, schémas)
 │   │       └── ml/                # Adaptateur sortant : TensorFlow, pixels, masques
 │   ├── models/                    # Poids du U-Net (Git LFS) — lus par ce service seul
-│   ├── tools/                     # Scripts hors service (mesure du dataset, évaluation du modèle)
+│   ├── training/                  # Hors service : étiquetage, relecture, évaluation du modèle
+│   ├── tools/                     # Hors service : mesure du dataset et du registre clinique
 │   └── tests/
 ├── desktop/                       # Client lourd .NET
 │   ├── src/
