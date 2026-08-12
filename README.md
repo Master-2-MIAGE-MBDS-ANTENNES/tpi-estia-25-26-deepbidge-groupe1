@@ -56,7 +56,14 @@ L'URL du service se règle par `DEEPBRIDGE_API_URL` (défaut `http://localhost:8
 l'envoi redevient une action explicite (cf. [`docs/COMPLIANCE.md`](docs/COMPLIANCE.md) §4).
 
 **Ce qui n'est pas encore fait :** les mesures NASCET/ECST n'ont pas été confrontées aux
-comptes rendus du dataset CHU Nice, et la fiabilité du U-Net hérité n'est pas mesurée.
+comptes rendus du dataset CHU Nice.
+
+> **⚠️ Les pourcentages de sténose affichés ne sont pas exploitables en l'état.** La fiabilité
+> du U-Net hérité a été mesurée sur 19 études et 380 coupes : sur le fenêtrage dédié aux
+> carotides, 29,7 % des coupes seulement rendent une paire correctement latéralisée, contre
+> 43,7 % où les deux contours sont du même côté du patient — NASCET est alors calculé sur le
+> mauvais vaisseau, sans avertissement. Un ré-entraînement est nécessaire. Les chiffres, les
+> modes d'échec et la méthode sont dans [`docs/MODEL.md`](docs/MODEL.md).
 
 **Ce qui a été écarté, mesures à l'appui :** la recommandation *apprise* sur les issues
 opératoires du dataset (la cible du brief pour O3). Le tableur clinique a bien été apparié
@@ -80,8 +87,7 @@ deepbridge/
 │   │       ├── http/              # Adaptateur entrant : FastAPI (app, routes, schémas)
 │   │       └── ml/                # Adaptateur sortant : TensorFlow, pixels, masques
 │   ├── models/                    # Poids du U-Net (Git LFS) — lus par ce service seul
-│   ├── tools/                     # Scripts hors service (mesure du dataset)
-│   ├── training/                  # Notebook d'entraînement
+│   ├── tools/                     # Scripts hors service (mesure du dataset, évaluation du modèle)
 │   └── tests/
 ├── desktop/                       # Client lourd .NET
 │   ├── src/
@@ -90,7 +96,7 @@ deepbridge/
 │   ├── tools/                     # Harnais de calibration + annotations de référence
 │   └── tests/
 ├── contracts/                     # openapi.yaml (source de vérité) + CHANGELOG.md des ruptures
-├── docs/                          # ARCHITECTURE.md, HISTORY.md, DATASET.md
+├── docs/                          # ARCHITECTURE.md, HISTORY.md, DATASET.md, MODEL.md
 ├── data/                          # Dataset local, jamais commité (voir ci-dessous)
 ├── DeepBridge.slnx                # Solution .NET (les quatre projets de desktop/)
 └── README.md
