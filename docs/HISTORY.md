@@ -103,12 +103,35 @@ Conséquence écrite noir sur blanc dans `MODEL.md` : **un échantillon de masqu
 validé par un radiologue avant tout entraînement**. Un jeu amorcé sur les vertébrales
 apprendrait au modèle à se tromper avec constance. Personne dans l'équipe n'est radiologue.
 
-### Ce qui reste
+### La chaîne est complète, et elle dit la vérité sur elle-même
 
-`dataset.py` et `train.py`. Le point à ne pas rater y est déjà écrit : **le découpage
-train/val/test se fait par patient, jamais par coupe** — deux coupes adjacentes sont quasi
-identiques, les répartir des deux côtés fabriquerait un score de validation flatteur et faux.
-Et, avec une vérité terrain, Dice et IoU deviennent enfin calculables.
+`dataset.py` et `train.py` ferment la boucle. Le découpage train/val/test se fait **par
+patient, jamais par coupe** — deux coupes adjacentes sont quasi identiques, les répartir des
+deux côtés fabriquerait un score de validation flatteur et faux.
+
+Une seconde règle est apparue à la relecture : **une coupe n'entre que si les deux carotides
+y sont étiquetées**. La propagation s'arrête rarement au même niveau des deux côtés, et une
+coupe à moitié étiquetée apprend au modèle que la carotide non masquée est du fond — un faux
+négatif enseigné, sur l'objet même qu'il doit trouver. Sur l'étude la plus longue, 285 coupes
+propagées tombent à 103 utilisables. C'est cher, et c'est juste.
+
+Trois études annotées en démonstration, chaîne exécutée de bout en bout : **Dice 0,000** sur
+le jeu de test. C'est le résultat attendu de 30 coupes issues d'un seul patient, et c'est
+surtout la démonstration que la métrique ne ment pas — elle rapporte 66 lumières manquées
+sur 66, là où l'exactitude affiche 99,9 % en prédisant du fond partout. Le modèle d'essai
+n'a pas été conservé.
+
+### Le discriminant qui manquait : la densité
+
+Deux études sur cinq n'ont pas pu être annotées : patient tourné, amas artère / veine /
+branche externe indiscernable. Les écarter plutôt que deviner est cohérent avec le reste,
+mais biaise le jeu vers les anatomies faciles.
+
+Ce qui a débloqué les autres : **ces acquisitions sont en phase artérielle**. La carotide est
+opacifiée, la jugulaire voisine ne l'est pas encore. Ni la forme ni la symétrie ne séparent
+les deux ; une densité médiane de 300 HU contre 180 HU le fait sans ambiguïté.
+`--candidates` rend donc l'aire *et* la densité de chaque lumière, et `--pick i,j` en désigne
+deux — l'annotation devient pilotable sans interface graphique.
 
 ---
 
