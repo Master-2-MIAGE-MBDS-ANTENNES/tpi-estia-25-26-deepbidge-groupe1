@@ -11,6 +11,87 @@ L'état d'origine du dépôt, avant la refonte, reste accessible via le tag Git
 
 ---
 
+## 2026-08-12 — Le U-Net hérité est mesuré, et il ne tient pas
+
+### Le problème
+
+Tout ce que le produit affiche — aires de lumière, NASCET, ECST, conduite à tenir — sort du
+masque du U-Net hérité. Les formules sont testées et justes ; **la mesure qui les alimente
+n'avait jamais été évaluée**. Un masque faux produit trois résultats faux sans le moindre
+signal d'erreur.
+
+### Le notebook d'entraînement n'entraînait rien
+
+Le seul artefact censé documenter le modèle était `backend/training/train_unet.ipynb`. Ses
+neuf cellules relues : **ni chargement de données, ni annotation, ni découpage train/val/test,
+ni `model.fit`**. Ce qu'il contenait était du code déjà présent dans `src/`, en trois copies
+plus anciennes — dont le tri gauche/droite par abscisse seule, précisément le défaut corrigé
+par #46, et une formule de sténose (moyenne de `1 - sqrt(A_i/A_max)`) sans fondement
+clinique.
+
+**Il a été supprimé**, avec `backend/training/` et les dépendances `jupyter`/`matplotlib`.
+Garder un notebook qui ne documente pas ce que son nom annonce et duplique du métier testé,
+hors des couches et hors des tests, coûte plus qu'il ne rapporte.
+
+La provenance du modèle a donc été lue **dans le fichier de poids lui-même**, seule source
+restante : perte `weighted_binary_crossentropy` (donc calculée contre des masques annotés) et
+poids d'optimiseur sérialisés (donc écrits après un `fit()` réel). **Le modèle hérité est
+supervisé** — ce qui tranche la question posée par Gregory Galli. Mais les annotations, les
+images et le découpage n'ont laissé aucune trace : son entraînement n'est pas reprenable.
+
+### Ce qui remplace le notebook
+
+`backend/tools/model-eval.py`, à côté de `tools/dataset-linkage.py` — même convention : un
+script hors service, rejouable, qui ne sort que des agrégats et alimente un document. Il
+**réutilise le pipeline de production** (`src/infrastructure/ml/`) au lieu de le redupliquer,
+qui était le défaut du notebook : ce qui est mesuré est ce que le service exécute.
+
+Deux points de fidélité qui ont demandé du travail plutôt qu'une approximation :
+
+- La **plage cervicale** est celle que le produit analyse. Une première version prenait les
+  60 % médians de la série ; les overlays ont montré des coupes intracrâniennes et
+  thoraciques, que le client n'envoie jamais. `NeckDetectionService` est donc porté en Python
+  avec ses seuils calibrés. La logique de sélection est séparée de la lecture des pixels,
+  exactement comme le C# la sépare, et se rejoue sur une courbe synthétique — c'est le
+  `--self-check`.
+- La **bilatéralité** exige une marge de 10 px autour de la ligne médiane. Sans elle, un
+  contour posé sur le rachis comptait comme un côté et gonflait le résultat.
+
+### Faute de vérité terrain, des propriétés structurelles
+
+Ni Dice ni IoU : le dataset ne contient aucun masque de référence, et en annoter demande un
+radiologue. L'outil mesure donc ce qu'un masque carotidien doit respecter et dont la
+violation casse NASCET : bilatéralité, plausibilité du calibre, taux de détection.
+
+### Le résultat, sur 19 études et 380 coupes
+
+Sur le fenêtrage angiographique dédié aux carotides : **29,7 % de coupes correctement
+bilatérales, contre 43,7 % où les deux contours sont du même côté du patient** — et NASCET
+est calculé dessus sans avertissement. Diamètre équivalent médian de 10,21 mm, là où une
+carotide interne mesure 4 à 7 mm ; moins d'un tiers des contours tombent dans une fourchette
+large de 3 à 9 mm. Changer de fenêtrage fait passer la bilatéralité de 29,7 % à 50,0 % : le
+modèle segmente des niveaux de gris, pas des vaisseaux.
+
+La revue visuelle d'un échantillon pré-spécifié (n = 18) donne **2 corrects, 4 partiels,
+12 faux**, et quatre familles d'erreur répétées : corps vertébral et canal médullaire,
+artefacts dentaires, artères vertébrales prises pour les carotides, absences de détection.
+
+### La décision
+
+**Les pourcentages affichés ne sont pas exploitables, et un ré-entraînement est nécessaire.**
+Aucun réglage de post-traitement ne rattrape cela : `select_carotid_contours` ne peut pas
+retrouver une carotide absente du masque, ni écarter un corps vertébral qui en est
+légitimement la plus grande tache. La correction est en amont, et elle demande un outil
+d'étiquetage — issue séparée.
+
+Le chiffre, l'échantillon et les modes d'échec sont dans [`MODEL.md`](MODEL.md), pendant de
+`DATASET.md` : les données ont leur fiche, le modèle a la sienne.
+
+Ce qui reste vrai : NASCET/ECST et la table de règles sont justes et testés. Le jour où le
+masque sera fiable, rien en aval n'est à refaire.
+
+---
+
 ## 2026-08-11 — L'analyse n'a plus de bouton, et les carotides se voient
 
 ### Le problème

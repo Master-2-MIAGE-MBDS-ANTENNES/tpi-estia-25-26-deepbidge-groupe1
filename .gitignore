@@ -3,9 +3,6 @@
 .Spotlight-V100
 .Trashes
 
-# Jupyter Notebook checkpoints
-.ipynb_checkpoints/
-
 # .NET
 bin/
 obj/
