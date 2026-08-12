@@ -81,6 +81,28 @@ justifiés par une raison inscrite au manifeste.
 `review.py`. Le portage de la détection cervicale avait deux consommateurs — le dupliquer
 était le début d'une dérive. `backend/tools/` garde ce qui ne concerne pas le modèle.
 
+### L'amorçage automatique a été tenté, et il échoue
+
+Supprimer le clic aurait supprimé la campagne d'annotation *et* rendu le U-Net inutile —
+c'était la piste la plus rentable, donc elle a été essayée avant tout le reste.
+
+**Par symétrie** : chercher la paire de lumières rondes en miroir de la ligne médiane. 9
+paires trouvées sur 10 études, presque toutes fausses — ce sont les **artères vertébrales**,
+logées dans les foramens transverses, donc bien plus symétriques que des carotides qui
+serpentent. **Par contrainte antérieure** ensuite, les vertébrales longeant le corps
+vertébral : 7/10, et le doute persiste sur les paires retenues.
+
+**La géométrie ne distingue pas une carotide d'une vertébrale.** C'est le mur exact sur
+lequel bute le U-Net — deux méthodes sans rien de commun, la même confusion anatomique.
+
+L'amorce automatique reste donc une **proposition** : pré-affichée, validée d'une touche ou
+corrigée d'un clic, et le manifeste enregistre lequel des deux s'est produit. Deux clics
+achètent le seul jugement que rien ici ne sait produire.
+
+Conséquence écrite noir sur blanc dans `MODEL.md` : **un échantillon de masques doit être
+validé par un radiologue avant tout entraînement**. Un jeu amorcé sur les vertébrales
+apprendrait au modèle à se tromper avec constance. Personne dans l'équipe n'est radiologue.
+
 ### Ce qui reste
 
 `dataset.py` et `train.py`. Le point à ne pas rater y est déjà écrit : **le découpage

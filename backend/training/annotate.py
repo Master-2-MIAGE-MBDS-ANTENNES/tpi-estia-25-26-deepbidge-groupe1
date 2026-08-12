@@ -114,6 +114,99 @@ def _is_round(component_stats: NDArray[Any], area_px: float) -> bool:
     return aspect >= MIN_ASPECT_RATIO and area_px / (width * height) >= MIN_FILL_RATIO
 
 
+MIDLINE_DISTANCE_MM = (8.0, 45.0)
+"""How far from the midline a carotid sits. Nearer is the airway, further is the jugular chain."""
+
+MAX_PAIR_ASYMMETRY = 2.5
+"""Left and right lumens differ in area, but not by this much: beyond it they are not a pair."""
+
+MAX_PAIR_HEIGHT_GAP_MM = 12.0
+"""Both carotids cross a given axial slice at nearly the same height."""
+
+BONE_HU = 300.0
+"""Above this is bone. Used to locate the vertebral body, not to segment anything."""
+
+MIN_ANTERIOR_MARGIN_MM = 5.0
+"""How far in front of the vertebral body a carotid sits.
+
+This is the discriminator symmetry cannot provide. The vertebral arteries run inside
+the transverse foramina, level with the vertebral body; the carotids run in soft
+tissue well in front of it. Without this the most mirror-like pair in the neck is
+always the vertebral arteries -- measured, not assumed.
+"""
+
+
+def vertebral_body_y(hu: NDArray[Any]) -> float | None:
+    """Row of the vertebral body: the largest bony mass near the midline."""
+    midline = hu.shape[1] / 2.0
+    bone = (hu >= BONE_HU).astype(np.uint8)
+    count, _, stats, centroids = cv2.connectedComponentsWithStats(bone, 8)
+
+    best = None
+    for index in range(1, count):
+        cx = float(centroids[index][0])
+        if abs(cx - midline) > hu.shape[1] * 0.12:  # the spine is central
+            continue
+        area = float(stats[index, cv2.CC_STAT_AREA])
+        if best is None or area > best[0]:
+            best = (area, float(centroids[index][1]))
+    return best[1] if best else None
+
+
+def auto_seeds(
+    hu: NDArray[Any], spacing: tuple[float, float], lumen_hu: tuple[float, float]
+) -> list[tuple[float, float]] | None:
+    """The two carotid lumens found without a click, or None when no pair convinces.
+
+    Anatomy does the work a threshold cannot: the carotids are the one pair of round
+    contrast-filled lumens that sits symmetrically about the midline, at a plausible
+    distance from it, at the same height. That constraint is what the U-Net lacks.
+    """
+    row_mm, column_mm = spacing
+    pixel_area_mm2 = row_mm * column_mm
+    midline = hu.shape[1] / 2.0
+
+    spine_y = vertebral_body_y(hu)
+    if spine_y is None:
+        return None
+
+    binary = ((hu >= lumen_hu[0]) & (hu <= lumen_hu[1])).astype(np.uint8)
+    count, _, stats, centroids = cv2.connectedComponentsWithStats(binary, 8)
+
+    candidates = []
+    for index in range(1, count):
+        area_px = float(stats[index, cv2.CC_STAT_AREA])
+        area_mm2 = area_px * pixel_area_mm2
+        if not (LUMEN_AREA_MM2[0] <= area_mm2 <= LUMEN_AREA_MM2[1]):
+            continue
+        if not _is_round(stats[index], area_px):
+            continue
+        cx, cy = float(centroids[index][0]), float(centroids[index][1])
+        offset_mm = abs(cx - midline) * column_mm
+        if not (MIDLINE_DISTANCE_MM[0] <= offset_mm <= MIDLINE_DISTANCE_MM[1]):
+            continue
+        # Anterior means a smaller row index: the spine sits at the back of the slice.
+        if (spine_y - cy) * row_mm < MIN_ANTERIOR_MARGIN_MM:
+            continue
+        candidates.append((cx, cy, area_mm2))
+
+    best = None
+    for left in (c for c in candidates if c[0] < midline):
+        for right in (c for c in candidates if c[0] > midline):
+            if abs(left[1] - right[1]) * row_mm > MAX_PAIR_HEIGHT_GAP_MM:
+                continue
+            ratio = max(left[2], right[2]) / min(left[2], right[2])
+            if ratio > MAX_PAIR_ASYMMETRY:
+                continue
+            # Prefer the most mirror-like pair: same offset from the midline, same calibre.
+            mirror = abs(abs(left[0] - midline) - abs(right[0] - midline)) * column_mm
+            score = mirror + 2.0 * abs(left[1] - right[1]) * row_mm + 4.0 * (ratio - 1.0)
+            if best is None or score < best[0]:
+                best = (score, [(left[0], left[1]), (right[0], right[1])])
+
+    return best[1] if best else None
+
+
 def lumen_component(
     hu: NDArray[Any],
     centre: tuple[float, float],
@@ -217,22 +310,37 @@ def _name(direction: int) -> str:
     return "vers le bas" if direction < 0 else "vers le haut"
 
 
-def pick_seeds(image: NDArray[Any]) -> list[tuple[float, float]]:
-    """Two clicks on the displayed slice: left carotid, then right."""
+def pick_seeds(
+    image: NDArray[Any], proposed: list[tuple[float, float]] | None = None
+) -> list[tuple[float, float]]:
+    """Confirm the proposed seeds, or click the two carotids to override them.
+
+    The proposal is geometry and geometry cannot tell a carotid from a vertebral
+    artery -- the operator can. Entree accepts, a click overrides, echap gives up.
+    """
     clicks: list[tuple[float, float]] = []
     display = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
-    window = "Cliquer la carotide gauche, puis la droite (echap pour annuler)"
+    for x, y in proposed or []:
+        cv2.circle(display, (int(x), int(y)), 6, (0, 200, 255), 1)
+
+    hint = "Entree accepte la proposition, " if proposed else ""
+    window = f"{hint}cliquer la carotide gauche puis la droite (echap annule)"
 
     def on_mouse(event: int, x: int, y: int, flags: int, param: object) -> None:
         if event == cv2.EVENT_LBUTTONDOWN and len(clicks) < 2:
             clicks.append((float(x), float(y)))
-            cv2.circle(display, (x, y), 4, (0, 0, 255), 1)
+            cv2.circle(display, (x, y), 4, (0, 0, 255), 2)
 
     cv2.imshow(window, display)
     cv2.setMouseCallback(window, on_mouse)
     while len(clicks) < 2:
         cv2.imshow(window, display)
-        if cv2.waitKey(20) == 27:
+        key = cv2.waitKey(20)
+        if key == 27:
+            clicks = []
+            break
+        if key in (13, 10) and proposed:
+            clicks = list(proposed)
             break
     cv2.destroyAllWindows()
     return clicks
@@ -257,10 +365,15 @@ def annotate_study(
     start = seed_slice if seed_slice is not None else top + 2 * (bottom - top) // 3
 
     seed_ds = pydicom.dcmread(slices[start], force=True)
+    seed_spacing = (float(seed_ds.PixelSpacing[0]), float(seed_ds.PixelSpacing[1]))
+    proposed = auto_seeds(hounsfield(seed_ds), seed_spacing, lumen_hu)
     if seeds is None:
-        seeds = pick_seeds(window_to_uint8(seed_ds, *DISPLAY_PRESET))
+        # The proposal is never taken on trust: geometry mistakes the vertebral
+        # arteries for the carotids, and only the operator settles that.
+        seeds = pick_seeds(window_to_uint8(seed_ds, *DISPLAY_PRESET), proposed)
     if len(seeds) != 2:
         raise SystemExit("il faut deux amorces : carotide gauche puis droite")
+    seeds_confirmed = seeds == proposed
 
     masks_dir = output / "masks"
     masks_dir.mkdir(parents=True, exist_ok=True)
@@ -296,6 +409,8 @@ def annotate_study(
         "cervical_range": [top, bottom],
         "seed_slice": start,
         "lumen_hu": list(lumen_hu),
+        "seeds": [list(s) for s in seeds],
+        "seeds_from_proposal": seeds_confirmed,
         "labelled_slices": len(written),
         "masks": [asdict(e) for e in entries],
         "stops": [asdict(s) for s in stops],
@@ -350,6 +465,25 @@ def self_check() -> None:
     arc = np.full((64, 64), -1000.0, dtype=np.float32)
     cv2.ellipse(arc, (32, 32), (14, 14), 0, 200, 340, 300.0, 2)
     assert lumen_component(arc, (32.0, 32.0), spacing, LUMEN_HU) is None
+
+    # Seeding needs a spine to reason about: no bone, no proposal.
+    two_vessels = np.full((128, 128), -1000.0, dtype=np.float32)
+    cv2.circle(two_vessels, (44, 40), 4, 300.0, -1)
+    cv2.circle(two_vessels, (84, 40), 4, 300.0, -1)
+    assert auto_seeds(two_vessels, spacing, LUMEN_HU) is None
+
+    # With the spine behind them, the same pair becomes a plausible proposal.
+    cv2.circle(two_vessels, (64, 80), 12, 900.0, -1)
+    proposed = auto_seeds(two_vessels, spacing, LUMEN_HU)
+    assert proposed is not None and len(proposed) == 2, proposed
+    assert proposed[0][0] < 64 < proposed[1][0], proposed
+
+    # A pair level with the spine is the vertebral arteries, not the carotids.
+    behind = np.full((128, 128), -1000.0, dtype=np.float32)
+    cv2.circle(behind, (64, 80), 12, 900.0, -1)
+    cv2.circle(behind, (44, 80), 4, 300.0, -1)
+    cv2.circle(behind, (84, 80), 4, 300.0, -1)
+    assert auto_seeds(behind, spacing, LUMEN_HU) is None
 
     print("self-check ok")
 
