@@ -1,0 +1,394 @@
+"""Builds carotid lumen masks by seeded propagation: two clicks per study.
+
+The legacy model is supervised but its annotations are lost (docs/MODEL.md), so
+retraining needs a ground truth that does not exist yet. Annotating 138 008 slices by
+hand is not an option; annotating two per study is.
+
+A carotid is a tube: its lumen moves little between two 0.625 mm slices. So an operator
+marks the two lumens once, on a mid-cervical slice, and the propagation follows each of
+them up and down the series -- a few hundred labelled slices for two clicks.
+
+**Propagation stops rather than guesses.** When the tracked component breaks a guard
+(area out of anatomical range, area jumping, centroid drifting), that side ends there.
+A wrong mask is worse than a missing one: it is exactly what produced the model we are
+replacing. Every propagated mask still has to be reviewed -- see review.py.
+
+    backend/.venv/Scripts/python backend/training/annotate.py --study 0
+    backend/.venv/Scripts/python backend/training/annotate.py --study 0 --seeds 168,316,347,308
+    backend/.venv/Scripts/python backend/training/annotate.py --self-check
+
+Masks land in data/, never in the repository: they derive from patient images.
+"""
+
+import argparse
+import json
+import sys
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any
+
+import cv2
+import numpy as np
+import pydicom
+from dicom_series import detect_neck_range, find_tsa_series, hounsfield, sorted_slices, window_to_uint8
+from numpy.typing import NDArray
+
+ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_DATASET = ROOT / "data" / "dataset_chu_nice_2020_2021" / "scan"
+DEFAULT_OUTPUT = ROOT / "data" / "annotations"
+
+DISPLAY_PRESET = (300, 120)
+"""Angiographic windowing: what the operator sees while clicking."""
+
+LUMEN_HU = (150.0, 600.0)
+"""Contrast-filled lumen density. Below is soft tissue, above is bone and calcified plaque.
+
+Measured on the dataset rather than assumed, and exposed as --lumen-hu: contrast timing
+and injection protocol shift these bounds from one centre to the next.
+"""
+
+LUMEN_AREA_MM2 = (2.0, 80.0)
+"""Plausible lumen cross-section, from a tight stenosis to a wide bulb.
+
+The floor is low on purpose: a severely stenosed lumen is small, and that is precisely
+what the product measures. A 5 mm2 floor drops a 2.5 mm lumen -- an 80 % stenosis --
+and the tracker then snaps onto a neighbouring vessel instead of stopping.
+"""
+
+MAX_AREA_RATIO = 3.0
+"""Area may not triple or drop to a third between adjacent slices: that is a jump to another structure."""
+
+MAX_AREA_RATIO_TO_SEED = 4.0
+"""And it may not drift that far from the seed either, however gradually.
+
+A per-step bound alone is not enough: growing 10 % per slice breaks no single step and
+still swallows the pharyngeal wall twenty slices later. The bulb is wider than the
+internal carotid, so this is loose -- it catches runaway, not anatomy.
+"""
+
+MIN_ASPECT_RATIO = 0.35
+"""A lumen is round in cross-section. Below this it is a sliver: a wall, not a vessel."""
+
+MIN_FILL_RATIO = 0.40
+"""Share of its bounding box a component fills. A disc fills 0.79, a crescent far less."""
+
+MAX_CENTROID_SHIFT_MM = 3.0
+"""A carotid does not move 3 mm laterally in 0.625 mm of z."""
+
+SEARCH_RADIUS_MM = 5.0
+"""Where the next slice's lumen is looked for, around the previous centroid.
+
+Kept just above MAX_CENTROID_SHIFT_MM. A wider window puts the jugular vein and the
+external carotid inside reach, and the tracker prefers a wrong neighbour to no answer.
+"""
+
+
+@dataclass
+class SliceMask:
+    """One propagated lumen on one slice."""
+
+    slice_index: int
+    side: str
+    centre_x: float
+    centre_y: float
+    area_mm2: float
+
+
+@dataclass
+class StopReason:
+    """Why a side stopped propagating. Written to the manifest, never silent."""
+
+    side: str
+    direction: str
+    slice_index: int
+    reason: str
+
+
+def _is_round(component_stats: NDArray[Any], area_px: float) -> bool:
+    """A vessel cross-section is compact; a pharyngeal wall or a palate is a sliver."""
+    width = float(component_stats[cv2.CC_STAT_WIDTH])
+    height = float(component_stats[cv2.CC_STAT_HEIGHT])
+    if width <= 0 or height <= 0:
+        return False
+    aspect = min(width, height) / max(width, height)
+    return aspect >= MIN_ASPECT_RATIO and area_px / (width * height) >= MIN_FILL_RATIO
+
+
+def lumen_component(
+    hu: NDArray[Any],
+    centre: tuple[float, float],
+    spacing: tuple[float, float],
+    lumen_hu: tuple[float, float],
+) -> tuple[NDArray[Any], tuple[float, float], float] | None:
+    """The lumen component nearest `centre`, or None when no candidate holds.
+
+    Returns its mask, its centroid and its area in mm2.
+    """
+    row_mm, column_mm = spacing
+    pixel_area_mm2 = row_mm * column_mm
+    radius_px = int(SEARCH_RADIUS_MM / min(row_mm, column_mm))
+
+    x, y = int(round(centre[0])), int(round(centre[1]))
+    x0, x1 = max(0, x - radius_px), min(hu.shape[1], x + radius_px + 1)
+    y0, y1 = max(0, y - radius_px), min(hu.shape[0], y + radius_px + 1)
+    if x0 >= x1 or y0 >= y1:
+        return None
+
+    window = hu[y0:y1, x0:x1]
+    binary = ((window >= lumen_hu[0]) & (window <= lumen_hu[1])).astype(np.uint8)
+    count, labels, stats, centroids = cv2.connectedComponentsWithStats(binary, 8)
+
+    best = None
+    for index in range(1, count):
+        area_px = float(stats[index, cv2.CC_STAT_AREA])
+        area_mm2 = area_px * pixel_area_mm2
+        if not (LUMEN_AREA_MM2[0] <= area_mm2 <= LUMEN_AREA_MM2[1]):
+            continue
+        if not _is_round(stats[index], area_px):
+            continue
+        cx, cy = float(centroids[index][0]) + x0, float(centroids[index][1]) + y0
+        distance_mm = np.hypot((cx - centre[0]) * column_mm, (cy - centre[1]) * row_mm)
+        if best is None or distance_mm < best[0]:
+            best = (distance_mm, index, (cx, cy), area_mm2)
+
+    if best is None:
+        return None
+
+    _, index, centroid, area_mm2 = best
+    mask = np.zeros(hu.shape, dtype=np.uint8)
+    mask[y0:y1, x0:x1] = (labels == index).astype(np.uint8)
+    return mask, centroid, area_mm2
+
+
+def propagate(
+    slices: list[Path],
+    start: int,
+    seed: tuple[float, float],
+    side: str,
+    direction: int,
+    lumen_hu: tuple[float, float],
+) -> tuple[list[tuple[int, NDArray[Any], SliceMask]], StopReason]:
+    """Follow one lumen from `start` in one direction until a guard breaks.
+
+    Guards are what keeps the labels trustworthy: an unexplained stop costs a few
+    slices, a silent jump onto the jugular vein poisons the training set.
+    """
+    results: list[tuple[int, NDArray[Any], SliceMask]] = []
+    centre = seed
+    previous_area: float | None = None
+    seed_area: float | None = None
+    index = start
+
+    while True:
+        index += direction
+        if not 0 <= index < len(slices):
+            return results, StopReason(side, _name(direction), index, "bord de la serie")
+
+        ds = pydicom.dcmread(slices[index], force=True)
+        spacing = (float(ds.PixelSpacing[0]), float(ds.PixelSpacing[1]))
+        found = lumen_component(hounsfield(ds), centre, spacing, lumen_hu)
+        if found is None:
+            return results, StopReason(side, _name(direction), index, "aucune lumiere plausible")
+
+        mask, centroid, area_mm2 = found
+        shift_mm = float(
+            np.hypot((centroid[0] - centre[0]) * spacing[1], (centroid[1] - centre[1]) * spacing[0])
+        )
+        if shift_mm > MAX_CENTROID_SHIFT_MM:
+            drift = f"centroide deplace de {shift_mm:.1f} mm"
+            return results, StopReason(side, _name(direction), index, drift)
+        if previous_area is not None:
+            ratio = area_mm2 / previous_area
+            if not 1 / MAX_AREA_RATIO <= ratio <= MAX_AREA_RATIO:
+                return results, StopReason(side, _name(direction), index, f"aire x{ratio:.1f}")
+        if seed_area is not None:
+            drift = area_mm2 / seed_area
+            if not 1 / MAX_AREA_RATIO_TO_SEED <= drift <= MAX_AREA_RATIO_TO_SEED:
+                reason = f"aire x{drift:.1f} par rapport a l'amorce"
+                return results, StopReason(side, _name(direction), index, reason)
+
+        results.append((index, mask, SliceMask(index, side, centroid[0], centroid[1], area_mm2)))
+        centre, previous_area = centroid, area_mm2
+        seed_area = seed_area if seed_area is not None else area_mm2
+
+
+def _name(direction: int) -> str:
+    # Slices are sorted by increasing z, and z grows towards the head.
+    return "vers le bas" if direction < 0 else "vers le haut"
+
+
+def pick_seeds(image: NDArray[Any]) -> list[tuple[float, float]]:
+    """Two clicks on the displayed slice: left carotid, then right."""
+    clicks: list[tuple[float, float]] = []
+    display = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
+    window = "Cliquer la carotide gauche, puis la droite (echap pour annuler)"
+
+    def on_mouse(event: int, x: int, y: int, flags: int, param: object) -> None:
+        if event == cv2.EVENT_LBUTTONDOWN and len(clicks) < 2:
+            clicks.append((float(x), float(y)))
+            cv2.circle(display, (x, y), 4, (0, 0, 255), 1)
+
+    cv2.imshow(window, display)
+    cv2.setMouseCallback(window, on_mouse)
+    while len(clicks) < 2:
+        cv2.imshow(window, display)
+        if cv2.waitKey(20) == 27:
+            break
+    cv2.destroyAllWindows()
+    return clicks
+
+
+def annotate_study(
+    study: Path,
+    output: Path,
+    lumen_hu: tuple[float, float],
+    seeds: list[tuple[float, float]] | None,
+    seed_slice: int | None = None,
+) -> dict[str, Any]:
+    """Annotate one study and write its masks and manifest under `output`."""
+    series = find_tsa_series(study)
+    if series is None:
+        raise SystemExit("cette etude ne porte pas de serie TSA exploitable")
+
+    slices = sorted_slices(series)
+    top, bottom = detect_neck_range(slices, *DISPLAY_PRESET)
+    # The middle of the cervical range often lands at thyroid level, where the lumen
+    # touches the gland; the upper third is clear of it and of the clavicles.
+    start = seed_slice if seed_slice is not None else top + 2 * (bottom - top) // 3
+
+    seed_ds = pydicom.dcmread(slices[start], force=True)
+    if seeds is None:
+        seeds = pick_seeds(window_to_uint8(seed_ds, *DISPLAY_PRESET))
+    if len(seeds) != 2:
+        raise SystemExit("il faut deux amorces : carotide gauche puis droite")
+
+    masks_dir = output / "masks"
+    masks_dir.mkdir(parents=True, exist_ok=True)
+
+    spacing = (float(seed_ds.PixelSpacing[0]), float(seed_ds.PixelSpacing[1]))
+    hu = hounsfield(seed_ds)
+    entries: list[SliceMask] = []
+    stops: list[StopReason] = []
+    written: dict[int, NDArray[Any]] = {}
+
+    for side, seed in zip(("left", "right"), sorted(seeds), strict=True):
+        # The seed click lands near the lumen, not on its centroid: snap it first.
+        found = lumen_component(hu, seed, spacing, lumen_hu)
+        if found is None:
+            raise SystemExit(f"aucune lumiere sous l'amorce {side} : recliquer ou elargir --lumen-hu")
+        mask, centroid, area_mm2 = found
+        _accumulate(written, start, mask)
+        entries.append(SliceMask(start, side, centroid[0], centroid[1], area_mm2))
+
+        for direction in (-1, +1):
+            propagated, stop = propagate(slices, start, centroid, side, direction, lumen_hu)
+            stops.append(stop)
+            for index, slice_mask, entry in propagated:
+                _accumulate(written, index, slice_mask)
+                entries.append(entry)
+
+    for index, mask in written.items():
+        cv2.imwrite(str(masks_dir / f"{index:04d}.png"), mask * 255)
+
+    manifest = {
+        "series_uid": series.name,
+        "slices_total": len(slices),
+        "cervical_range": [top, bottom],
+        "seed_slice": start,
+        "lumen_hu": list(lumen_hu),
+        "labelled_slices": len(written),
+        "masks": [asdict(e) for e in entries],
+        "stops": [asdict(s) for s in stops],
+        "reviewed": False,
+    }
+    (output / "manifest.json").write_text(json.dumps(manifest, indent=1), encoding="utf-8")
+    return manifest
+
+
+def _accumulate(written: dict[int, NDArray[Any]], index: int, mask: NDArray[Any]) -> None:
+    """Both carotids share one mask per slice, as the model outputs one channel."""
+    written[index] = mask if index not in written else np.maximum(written[index], mask)
+
+
+def synthetic_series(shape: tuple[int, int] = (64, 64), count: int = 20) -> list[NDArray[Any]]:
+    """A bright disc drifting one pixel per slice, then vanishing halfway."""
+    volume = []
+    for index in range(count):
+        hu = np.full(shape, -1000.0, dtype=np.float32)
+        if index < count // 2:
+            cv2.circle(hu, (30 + index, 32), 4, 300.0, -1)
+        volume.append(hu)
+    return volume
+
+
+def self_check() -> None:
+    """Asserts the tracker follows a lumen and stops instead of jumping. Run with --self-check."""
+    spacing = (0.5, 0.5)
+    volume = synthetic_series()
+
+    found = lumen_component(volume[0], (30.0, 32.0), spacing, LUMEN_HU)
+    assert found is not None
+    _, centroid, area_mm2 = found
+    assert abs(centroid[0] - 30.0) < 1.0 and abs(centroid[1] - 32.0) < 1.0, centroid
+    assert LUMEN_AREA_MM2[0] <= area_mm2 <= LUMEN_AREA_MM2[1], area_mm2
+
+    # The disc is gone past the midpoint: nothing plausible must be returned there.
+    assert lumen_component(volume[-1], (40.0, 32.0), spacing, LUMEN_HU) is None
+
+    # Density outside the band is not a lumen, whatever its shape.
+    bone = np.full((64, 64), -1000.0, dtype=np.float32)
+    cv2.circle(bone, (32, 32), 4, 1200.0, -1)
+    assert lumen_component(bone, (32.0, 32.0), spacing, LUMEN_HU) is None
+
+    # A disc far larger than a carotid is rejected on area, not tracked.
+    blob = np.full((64, 64), -1000.0, dtype=np.float32)
+    cv2.circle(blob, (32, 32), 20, 300.0, -1)
+    assert lumen_component(blob, (32.0, 32.0), spacing, LUMEN_HU) is None
+
+    # A crescent of the right density and area is still not a lumen: this is the
+    # pharyngeal wall the tracker drifted onto before the shape guard existed.
+    arc = np.full((64, 64), -1000.0, dtype=np.float32)
+    cv2.ellipse(arc, (32, 32), (14, 14), 0, 200, 340, 300.0, 2)
+    assert lumen_component(arc, (32.0, 32.0), spacing, LUMEN_HU) is None
+
+    print("self-check ok")
+
+
+def main() -> None:
+    sys.stdout.reconfigure(errors="replace")  # cp1252 consoles
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
+    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+    parser.add_argument("--study", type=int, help="rang de l'etude dans le dataset trie")
+    parser.add_argument("--seeds", help="x1,y1,x2,y2 pour amorcer sans cliquer")
+    parser.add_argument("--seed-slice", type=int, help="coupe d'amorce (defaut : tiers superieur cervical)")
+    parser.add_argument("--lumen-hu", default=",".join(str(v) for v in LUMEN_HU))
+    parser.add_argument("--self-check", action="store_true")
+    args = parser.parse_args()
+
+    if args.self_check:
+        self_check()
+        return
+    if args.study is None:
+        parser.error("--study est requis (ou --self-check)")
+
+    low, high = (float(v) for v in args.lumen_hu.split(","))
+    seeds = None
+    if args.seeds:
+        values = [float(v) for v in args.seeds.split(",")]
+        seeds = [(values[0], values[1]), (values[2], values[3])]
+
+    studies = sorted(p for p in args.dataset.iterdir() if p.is_dir())
+    output = args.output / f"study{args.study:03d}"
+    manifest = annotate_study(studies[args.study], output, (low, high), seeds, args.seed_slice)
+
+    print(f"coupes etiquetees : {manifest['labelled_slices']} (amorce sur {manifest['seed_slice']})")
+    for stop in manifest["stops"]:
+        where = f"coupe {stop['slice_index']}"
+        print(f"  {stop['side']:5} {stop['direction']:12} arret {where:12} : {stop['reason']}")
+    print(f"masques : {output / 'masks'}")
+    print("a relire avant tout entrainement : aucun masque non relu ne doit servir")
+
+
+if __name__ == "__main__":
+    main()

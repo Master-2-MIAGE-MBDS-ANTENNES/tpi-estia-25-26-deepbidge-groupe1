@@ -9,8 +9,8 @@ l'affichage dérive : les aires de lumière par coupe donnent NASCET et ECST, qu
 conduite à tenir. Un masque faux produit trois résultats faux sans le moindre signal
 d'erreur — les formules, elles, sont testées et justes.
 
-Ce document répond à l'issue #11. Les chiffres viennent de `backend/tools/model-eval.py`,
-rejouable sur la copie locale du dataset.
+Ce document répond à l'issue #11. Les chiffres viennent de
+`backend/training/evaluate_model.py`, rejouable sur la copie locale du dataset.
 
 ## Ce que le fichier de poids déclare
 
@@ -66,9 +66,14 @@ l'entraînement et dupliquait, dans une version fautive, du code testé ailleurs
 revenait à maintenir une seconde implémentation du calcul métier, hors des tests et hors de
 l'architecture en couches.
 
-Ce qui remplace le notebook : `backend/tools/model-eval.py`, à côté de
-`tools/dataset-linkage.py` — même convention, un script hors service, rejouable, qui ne sort
-que des agrégats et alimente ce document.
+Ce qui remplace le notebook : **`backend/training/`**, un dossier qui tient enfin ce que son
+nom annonce. Il réunit tout ce qui touche au modèle hors du service — `dicom_series.py`
+(accès au dataset), `evaluate_model.py` (la mesure ci-dessous), `annotate.py` et `review.py`
+(l'étiquetage). `backend/tools/` garde ce qui ne concerne pas le modèle : la mesure du
+registre clinique.
+
+La règle reste celle de `dataset-linkage.py` : des scripts hors service, rejouables, qui ne
+sortent que des agrégats et alimentent un document.
 
 ## Fiabilité mesurée
 
@@ -186,13 +191,78 @@ Ce qui **reste vrai** : les formules NASCET/ECST et la table de règles sont tes
 justes. Le défaut est entièrement dans la mesure qui les alimente. Le jour où le masque sera
 fiable, rien en aval n'est à refaire.
 
+## Le ré-entraînement : produire la vérité terrain qui manque
+
+Le ré-entraînement bute sur une seule chose — **il n'existe aucun masque de référence**, et
+ceux du modèle hérité sont perdus. Annoter 138 008 coupes à la main est hors de portée ;
+annoter deux points par étude ne l'est pas.
+
+### L'idée : une carotide est un tube
+
+Entre deux coupes de 0,625 mm, une lumière carotidienne bouge de moins d'un millimètre. Un
+opérateur marque donc les deux lumières **une fois**, sur une coupe cervicale, et
+`backend/training/annotate.py` les suit vers le haut et vers le bas. Deux clics rendent
+quelques dizaines à quelques centaines de coupes étiquetées.
+
+La sélection est locale et contrainte : composante connexe dans la bande de densité de la
+lumière contrastée, cherchée dans un rayon de 5 mm autour du centroïde précédent.
+
+### La propagation s'arrête plutôt que de deviner
+
+C'est la règle qui rend l'étiquetage utilisable. Cinq garde-fous, et leur violation met fin
+au suivi de ce côté-là, avec la raison écrite dans le manifeste :
+
+| Garde-fou | Valeur | Ce qu'il empêche |
+|---|---|---|
+| Densité de la lumière | 150 à 600 HU | Prendre l'os, une calcification ou du tissu mou |
+| Aire de section | 2 à 80 mm² | Prendre une trachée ou un grain de bruit |
+| Aire vs coupe précédente | × 3 au plus | Sauter sur une structure voisine |
+| Aire vs amorce | × 4 au plus | La dérive lente, qui ne casse aucun pas isolé |
+| Forme | rapport d'axes ≥ 0,35, remplissage ≥ 0,40 | Suivre une paroi ou un croissant |
+
+Les deux derniers ne sont pas décoratifs : sans eux, le suivi a réellement glissé sur le
+**voile du palais**, en grossissant de 10 % par coupe — chaque pas passait sous le seuil, et
+vingt coupes plus loin le masque n'était plus un vaisseau. C'est exactement le mode de
+défaillance qui produit un jeu d'entraînement empoisonné sans que personne le voie.
+
+Le plancher d'aire à 2 mm² est un choix métier, pas un réglage : **une sténose serrée donne
+une petite lumière**, et c'est précisément ce que le produit mesure. Un plancher à 5 mm²
+écartait une lumière de 2,5 mm — une sténose à 80 % — et le suivi se rabattait alors sur le
+vaisseau voisin.
+
+### Aucun masque non relu n'entre dans l'entraînement
+
+`annotate.py` écrit `reviewed: false` dans le manifeste. Seul `review.py` le passe à `true`,
+après que l'opérateur a parcouru les planches de contact et écarté les coupes douteuses. La
+construction du jeu d'entraînement refusera toute étude non relue.
+
+C'est **la** différence avec l'étiquetage qui a produit le modèle actuel : la propagation est
+une hypothèse de machine tant qu'un humain ne l'a pas regardée.
+
+### Ce qui reste à faire
+
+- `dataset.py` — assembler les études relues en train/val/test, **découpé par patient et
+  jamais par coupe** : deux coupes adjacentes du même patient sont quasi identiques, les
+  répartir des deux côtés du split fabriquerait un score de validation flatteur et faux.
+- `train.py` — l'entraînement lui-même, sur la même architecture ou une plus adaptée.
+- Étendre `evaluate_model.py` : avec une vérité terrain, **Dice et IoU deviennent enfin
+  calculables**, et remplacent les propriétés structurelles utilisées faute de mieux.
+- Faire valider la bande de densité et un échantillon de masques par un référent médical.
+  L'annotateur ici n'est pas radiologue ; la carotide interne se distingue de l'artère
+  vertébrale par sa position anatomique, ce qui se vérifie mais ne s'improvise pas.
+
 ## Rejouer la mesure
 
 ```
 backend/.venv/Scripts/pip install pydicom
-backend/.venv/Scripts/python backend/tools/model-eval.py --studies 24 --slices 20
-backend/.venv/Scripts/python backend/tools/model-eval.py --self-check
+
+backend/.venv/Scripts/python backend/training/evaluate_model.py --studies 24 --slices 20
+backend/.venv/Scripts/python backend/training/annotate.py --study 0 --seed-slice 265
+backend/.venv/Scripts/python backend/training/review.py --study 0
+backend/.venv/Scripts/python backend/training/review.py --study 0 --reject 245,246 --approve
 ```
 
-`--dump <dossier>` écrit les overlays de revue visuelle. **Ils contiennent des images
-patient** : les écrire dans `data/`, qui n'est jamais commité, et nulle part ailleurs.
+Chacun des trois outils porte un `--self-check` qui vérifie sa logique sans dataset.
+
+`--dump <dossier>` (évaluation), les masques et les planches de relecture **contiennent des
+images patient** : ils vont dans `data/`, qui n'est jamais commité, et nulle part ailleurs.
