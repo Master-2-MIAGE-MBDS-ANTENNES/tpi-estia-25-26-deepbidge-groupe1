@@ -207,6 +207,47 @@ def auto_seeds(
     return best[1] if best else None
 
 
+def list_candidates(
+    hu: NDArray[Any], spacing: tuple[float, float], lumen_hu: tuple[float, float]
+) -> list[tuple[float, float, float, float]]:
+    """Every plausible lumen as (x, y, area_mm2, median_hu), ordered top-left first.
+
+    The numbered counterpart of the click: an operator without a display -- or over a
+    terminal -- reads the rendered sheet and names two numbers with --pick.
+
+    The density is there to tell an artery from a vein. These are arterial-phase
+    acquisitions: the carotid is opacified, the internal jugular right beside it is not
+    yet, and no amount of shape or symmetry separates the two the way this does.
+    """
+    row_mm, column_mm = spacing
+    binary = ((hu >= lumen_hu[0]) & (hu <= lumen_hu[1])).astype(np.uint8)
+    count, labels, stats, centroids = cv2.connectedComponentsWithStats(binary, 8)
+
+    found = []
+    for index in range(1, count):
+        area_px = float(stats[index, cv2.CC_STAT_AREA])
+        area_mm2 = area_px * row_mm * column_mm
+        if LUMEN_AREA_MM2[0] <= area_mm2 <= LUMEN_AREA_MM2[1] and _is_round(stats[index], area_px):
+            median_hu = float(np.median(hu[labels == index]))
+            found.append((float(centroids[index][0]), float(centroids[index][1]), area_mm2, median_hu))
+    return sorted(found, key=lambda c: (c[1], c[0]))
+
+
+def draw_candidates(
+    image: NDArray[Any],
+    candidates: list[tuple[float, float, float]],
+    proposed: list[tuple[float, float]] | None,
+) -> NDArray[Any]:
+    """The slice with every candidate numbered, and the automatic proposal circled."""
+    view = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
+    for x, y in proposed or []:
+        cv2.circle(view, (int(x), int(y)), 11, (0, 200, 255), 1)
+    for number, (x, y, *_) in enumerate(candidates, start=1):
+        cv2.circle(view, (int(x), int(y)), 7, (0, 0, 255), 1)
+        cv2.putText(view, str(number), (int(x) + 9, int(y)), cv2.FONT_HERSHEY_SIMPLEX, 0.34, (0, 255, 255), 1)
+    return view
+
+
 def lumen_component(
     hu: NDArray[Any],
     centre: tuple[float, float],
@@ -488,6 +529,37 @@ def self_check() -> None:
     print("self-check ok")
 
 
+def show_candidates(
+    study: Path, output: Path, lumen_hu: tuple[float, float], seed_slice: int | None
+) -> list[tuple[float, float, float, float]]:
+    """Number the lumens of the seed slice, render them, and return them."""
+    series = find_tsa_series(study)
+    if series is None:
+        raise SystemExit("cette etude ne porte pas de serie TSA exploitable")
+
+    slices = sorted_slices(series)
+    top, bottom = detect_neck_range(slices, *DISPLAY_PRESET)
+    start = seed_slice if seed_slice is not None else top + 2 * (bottom - top) // 3
+
+    ds = pydicom.dcmread(slices[start], force=True)
+    spacing = (float(ds.PixelSpacing[0]), float(ds.PixelSpacing[1]))
+    hu = hounsfield(ds)
+    found = list_candidates(hu, spacing, lumen_hu)
+
+    output.mkdir(parents=True, exist_ok=True)
+    path = output / "candidates.png"
+    cv2.imwrite(
+        str(path),
+        draw_candidates(window_to_uint8(ds, *DISPLAY_PRESET), found, auto_seeds(hu, spacing, lumen_hu)),
+    )
+
+    print(f"coupe d'amorce {start} (plage cervicale {top}-{bottom}), {len(found)} candidats")
+    for number, (x, y, area_mm2, median_hu) in enumerate(found, start=1):
+        print(f"  {number:2d}: x={x:5.0f} y={y:5.0f} aire={area_mm2:5.1f} mm2  densite={median_hu:4.0f} HU")
+    print(f"image : {path}")
+    return found
+
+
 def main() -> None:
     sys.stdout.reconfigure(errors="replace")  # cp1252 consoles
     parser = argparse.ArgumentParser(description=__doc__)
@@ -497,6 +569,8 @@ def main() -> None:
     parser.add_argument("--seeds", help="x1,y1,x2,y2 pour amorcer sans cliquer")
     parser.add_argument("--seed-slice", type=int, help="coupe d'amorce (defaut : tiers superieur cervical)")
     parser.add_argument("--lumen-hu", default=",".join(str(v) for v in LUMEN_HU))
+    parser.add_argument("--candidates", action="store_true", help="numeroter les lumieres et sortir")
+    parser.add_argument("--pick", help="i,j : deux candidats numerotes par --candidates")
     parser.add_argument("--self-check", action="store_true")
     args = parser.parse_args()
 
@@ -507,13 +581,22 @@ def main() -> None:
         parser.error("--study est requis (ou --self-check)")
 
     low, high = (float(v) for v in args.lumen_hu.split(","))
+    studies = sorted(p for p in args.dataset.iterdir() if p.is_dir())
+    output = args.output / f"study{args.study:03d}"
+
+    if args.candidates or args.pick:
+        found = show_candidates(studies[args.study], output, (low, high), args.seed_slice)
+        if args.candidates:
+            return
+        first, second = (int(v) for v in args.pick.split(","))
+        picked = sorted((found[first - 1], found[second - 1]), key=lambda c: c[0])
+        args.seeds = ",".join(f"{c[0]:.0f},{c[1]:.0f}" for c in picked)
+
     seeds = None
     if args.seeds:
         values = [float(v) for v in args.seeds.split(",")]
         seeds = [(values[0], values[1]), (values[2], values[3])]
 
-    studies = sorted(p for p in args.dataset.iterdir() if p.is_dir())
-    output = args.output / f"study{args.study:03d}"
     manifest = annotate_study(studies[args.study], output, (low, high), seeds, args.seed_slice)
 
     print(f"coupes etiquetees : {manifest['labelled_slices']} (amorce sur {manifest['seed_slice']})")

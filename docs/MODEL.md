@@ -263,14 +263,38 @@ construction du jeu d'entraînement refusera toute étude non relue.
 C'est **la** différence avec l'étiquetage qui a produit le modèle actuel : la propagation est
 une hypothèse de machine tant qu'un humain ne l'a pas regardée.
 
+### La chaîne complète
+
+`dataset.py` assemble les études relues, **découpées par patient et jamais par coupe** :
+deux coupes adjacentes du même patient sont quasi identiques, les répartir des deux côtés
+du split fabriquerait un score de validation flatteur et faux.
+
+Il applique une seconde règle, découverte à la relecture : **une coupe n'entre que si les
+deux carotides y sont étiquetées**. La propagation s'arrête rarement au même niveau des deux
+côtés ; garder une coupe à moitié étiquetée apprendrait au modèle que la carotide non
+masquée est du fond — un faux négatif enseigné, sur l'objet même qu'il doit trouver. Sur
+l'étude d'essai la plus longue, cette règle ramène 285 coupes propagées à 103 utilisables.
+
+`train.py` reconstruit l'architecture héritée (32/64/128/256, décodeur symétrique) — rien
+dans la mesure ne l'accuse : le modèle hérité a échoué faute de vérité terrain, pas faute de
+capacité. Changer les deux à la fois n'expliquerait ni l'un ni l'autre.
+
+**Le jeu de test est noté une fois, à la fin.** Dice et IoU sur des études jamais vues sont
+le chiffre que l'issue #11 réclamait sans pouvoir le calculer. S'y ajuster transformerait la
+dernière mesure honnête en une mesure flatteuse de plus.
+
 ### Ce qui reste à faire
 
-- `dataset.py` — assembler les études relues en train/val/test, **découpé par patient et
-  jamais par coupe** : deux coupes adjacentes du même patient sont quasi identiques, les
-  répartir des deux côtés du split fabriquerait un score de validation flatteur et faux.
-- `train.py` — l'entraînement lui-même, sur la même architecture ou une plus adaptée.
-- Étendre `evaluate_model.py` : avec une vérité terrain, **Dice et IoU deviennent enfin
-  calculables**, et remplacent les propriétés structurelles utilisées faute de mieux.
+- **La campagne d'annotation.** Trois études servent aujourd'hui de démonstration. La chaîne
+  tourne de bout en bout, et le modèle qui en sort obtient **Dice 0,000** sur le jeu de test.
+  C'est le résultat attendu de 30 coupes d'entraînement issues d'un seul patient — et
+  surtout la preuve que la métrique ne ment pas : elle rapporte 66 lumières manquées sur 66,
+  là où l'exactitude affiche 99,9 % en prédisant du fond partout. Le modèle d'essai n'a pas
+  été conservé.
+- **Deux études sur cinq n'ont pas pu être annotées** faute de pouvoir désigner les
+  carotides avec certitude (patient tourné, amas artère / veine / branche externe). Les
+  écarter plutôt que deviner est cohérent avec le reste de la chaîne, mais cela biaise le
+  jeu vers les anatomies faciles — à corriger par un annotateur compétent, pas par un seuil.
 - **Faire valider un échantillon de masques par un référent médical, avant tout
   entraînement.** Ce point n'est pas une précaution de forme : les deux tentatives
   d'amorçage automatique ont montré que la distinction carotide / artère vertébrale ne se
@@ -287,7 +311,15 @@ backend/.venv/Scripts/python backend/training/evaluate_model.py --studies 24 --s
 backend/.venv/Scripts/python backend/training/annotate.py --study 0 --seed-slice 265
 backend/.venv/Scripts/python backend/training/review.py --study 0
 backend/.venv/Scripts/python backend/training/review.py --study 0 --reject 245,246 --approve
+backend/.venv/Scripts/python backend/training/dataset.py
+backend/.venv/Scripts/python backend/training/train.py --epochs 40
 ```
+
+Sans interface graphique, `annotate.py --study N --candidates` numérote les lumières de la
+coupe d'amorce et rend leur aire **et leur densité** ; `--pick i,j` en désigne deux. La
+densité est le discriminant qui manquait : ces acquisitions sont en phase artérielle, la
+carotide est opacifiée et la jugulaire voisine ne l'est pas encore. Ni la forme ni la
+symétrie ne séparent les deux, une médiane de 300 HU contre 180 HU le fait.
 
 Chacun des trois outils porte un `--self-check` qui vérifie sa logique sans dataset.
 
