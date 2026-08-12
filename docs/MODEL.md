@@ -230,6 +230,30 @@ une petite lumière**, et c'est précisément ce que le produit mesure. Un planc
 écartait une lumière de 2,5 mm — une sténose à 80 % — et le suivi se rabattait alors sur le
 vaisseau voisin.
 
+### Pourquoi l'amorce n'est pas automatique — deux tentatives, deux échecs
+
+L'amorçage sans clic a été tenté, parce qu'il aurait supprimé la campagne d'annotation *et*
+rendu le U-Net inutile. Il ne marche pas, et la raison est instructive.
+
+**Première tentative — la symétrie.** Chercher la paire de lumières rondes, de calibre
+comparable, placée en miroir de part et d'autre de la ligne médiane. Sur 10 études, 9 paires
+trouvées, et **presque toutes fausses** : ce sont les **artères vertébrales**. Elles sont
+logées dans les foramens transverses, à position osseuse fixe — donc bien plus symétriques
+que les carotides, qui serpentent.
+
+**Seconde tentative — la contrainte antérieure.** Les vertébrales longent le corps vertébral,
+les carotides passent nettement devant. Ajouter « au moins 5 mm en avant du corps vertébral »
+fait tomber le taux à 7/10, sans lever le doute sur les paires retenues.
+
+**Conclusion : la géométrie ne distingue pas une carotide d'une vertébrale.** C'est
+exactement le mur sur lequel bute le U-Net (§ modes d'échec) — deux méthodes très
+différentes, la même confusion anatomique.
+
+L'amorce automatique est donc conservée comme **proposition**, jamais comme vérité :
+`annotate.py` la pré-affiche, l'opérateur valide d'une touche ou corrige d'un clic, et le
+manifeste enregistre lequel des deux s'est produit (`seeds_from_proposal`). C'est le seul
+endroit de la chaîne où un jugement humain est irremplaçable, et il coûte deux clics.
+
 ### Aucun masque non relu n'entre dans l'entraînement
 
 `annotate.py` écrit `reviewed: false` dans le manifeste. Seul `review.py` le passe à `true`,
@@ -247,9 +271,12 @@ une hypothèse de machine tant qu'un humain ne l'a pas regardée.
 - `train.py` — l'entraînement lui-même, sur la même architecture ou une plus adaptée.
 - Étendre `evaluate_model.py` : avec une vérité terrain, **Dice et IoU deviennent enfin
   calculables**, et remplacent les propriétés structurelles utilisées faute de mieux.
-- Faire valider la bande de densité et un échantillon de masques par un référent médical.
-  L'annotateur ici n'est pas radiologue ; la carotide interne se distingue de l'artère
-  vertébrale par sa position anatomique, ce qui se vérifie mais ne s'improvise pas.
+- **Faire valider un échantillon de masques par un référent médical, avant tout
+  entraînement.** Ce point n'est pas une précaution de forme : les deux tentatives
+  d'amorçage automatique ont montré que la distinction carotide / artère vertébrale ne se
+  déduit pas de la géométrie. Un jeu d'entraînement amorcé sur les vertébrales apprendrait
+  au modèle à se tromper avec constance — le défaut exact qu'on répare. Personne dans
+  l'équipe n'est radiologue ; cette validation ne peut pas être faite en interne.
 
 ## Rejouer la mesure
 
