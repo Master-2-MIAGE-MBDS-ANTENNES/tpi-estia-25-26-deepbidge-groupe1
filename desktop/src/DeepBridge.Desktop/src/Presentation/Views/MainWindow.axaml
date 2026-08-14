@@ -5,6 +5,7 @@
         mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
         xmlns:vm="using:DeepBridge.Desktop.Presentation.ViewModels"
         xmlns:dicom="using:DeepBridge.Dicom.Models"
+        xmlns:prefs="using:DeepBridge.Desktop.Infrastructure.Preferences"
         x:Class="DeepBridge.Desktop.Presentation.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Width="1000" Height="800"
@@ -30,6 +31,43 @@
             <TextBlock Text="{Binding FolderHint}"
                        IsVisible="{Binding FolderHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                        Foreground="OrangeRed" TextWrapping="Wrap"/>
+
+            <!-- #25 : le dernier dossier est déjà rouvert au démarrage: ceci accélère un retour
+                 vers un dossier PRÉCÉDENT, pas le plus récent. Vide tant que rien n'a été ouvert. -->
+            <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock Text="Dossiers récents :" VerticalAlignment="Center" FontSize="12" Foreground="Gray"/>
+                <ListBox x:Name="RecentFoldersList"
+                         ItemsSource="{Binding RecentFolders}"
+                         SelectionChanged="RecentFoldersList_SelectionChanged"
+                         MaxHeight="28" Width="790">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal"/>
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                </ListBox>
+            </StackPanel>
+
+            <!-- #25 partie 2 : rouvre directement l'étude, sans repasser par son dossier parent. -->
+            <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock Text="Études récentes :" VerticalAlignment="Center" FontSize="12" Foreground="Gray"/>
+                <ListBox x:Name="RecentStudiesList"
+                         ItemsSource="{Binding RecentStudies}"
+                         SelectionChanged="RecentStudiesList_SelectionChanged"
+                         MaxHeight="28" Width="790">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal"/>
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="prefs:RecentStudy">
+                            <TextBlock Text="{Binding PatientPseudonym, StringFormat='{}{0} · '}"
+                                       ToolTip.Tip="{Binding Path}"/>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </StackPanel>
         </StackPanel>
 
         <!-- Main content -->

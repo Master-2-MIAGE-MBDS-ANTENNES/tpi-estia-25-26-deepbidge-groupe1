@@ -11,6 +11,58 @@ L'état d'origine du dépôt, avant la refonte, reste accessible via le tag Git
 
 ---
 
+## 2026-08-14 — Les préférences survivent au redémarrage, l'historique clinique pas encore
+
+### Le problème
+
+À chaque lancement, l'application repartait de zéro : re-naviguer jusqu'au dossier parent,
+re-sélectionner la série, refaire la détection du cou. Rien n'était conservé.
+
+### Ce qui est retenu, et où
+
+Un fichier JSON sous le profil utilisateur (`%APPDATA%\DeepBridge\preferences.json`),
+`Infrastructure/Preferences/JsonPreferencesStore`, injecté dans `MainWindowViewModel` comme
+`IStenosisApiClient` l'est dans `StenosisAnalysisViewModel` — testable sans toucher le
+disque (`FakePreferencesStore`). Pas de schéma, pas de migration : un POCO sérialisé tel
+quel, tolérant à un fichier absent ou corrompu (retombe sur des préférences vides plutôt que
+de faire échouer le démarrage).
+
+Deux listes, capées (5 dossiers, 10 études) et classées du plus récent au plus ancien :
+
+- **Dossiers récents** — `OpenRootFolder` centralise désormais le chemin unique par lequel un
+  dossier racine est ouvert (sélecteur natif, dossier récent, ou dernier dossier au
+  démarrage), pour ne jamais oublier de le retenir.
+- **Études récentes** — chemin, pseudonyme DICOM déjà affiché à l'écran, date d'examen, plage
+  cervicale retenue. Capturées à la fermeture de la fenêtre d'analyse : c'est le seul moment
+  où la plage retenue par la détection du cou est connue (#7).
+
+Conforme à `docs/COMPLIANCE.md` #30/#25 : un chemin de dossier n'est pas une donnée de santé
+(retenu sans condition) ; les études récentes sont pseudonymisées, stockées localement sous
+le profil utilisateur, jamais commitées, sans identifiant au-delà du pseudonyme DICOM déjà
+utilisé à l'écran.
+
+### Ce qui reste hors périmètre
+
+**L'historique des résultats d'analyse (NASCET/ECST, `rule_id`, `rules_version`) n'est pas
+stocké.** L'issue #25 posait deux questions avant d'ouvrir cette porte : qui doit lire cet
+historique (poste unique → SQLite local ; plusieurs postes → un service, donc le backend),
+et si le dépôt a le droit de conserver cette donnée de santé sur la durée. Aucune des deux
+n'a de réponse produit à ce jour. Ajouter SQLite maintenant serait de l'over-engineering pour
+un besoin non tranché ; la décision reste donc : **on ne stocke pas**, jusqu'à ce que ces
+questions le soient.
+
+### Vérification
+
+69 tests xUnit (`MainWindowViewModelTests`, `JsonPreferencesStoreTests`), y compris fichier
+absent, JSON corrompu, dossier disparu entre deux lancements, dédoublonnage et plafond des
+deux listes. Le rendu de la nouvelle section « Dossiers récents / Études récentes » dans
+`MainWindow.axaml` n'a pas été vu à l'écran (même contrainte que #7 : refonte sans
+environnement graphique) — à confirmer en recette manuelle.
+
+Refs #25, #7, #30.
+
+---
+
 ## 2026-08-14 — Le plafond de 20 Mo était une limite de transport, pas clinique
 
 ### Le problème
