@@ -120,7 +120,9 @@ avant d'analyser. Un mauvais cadrage coûte deux clics au radiologue, pas un red
 
 **Ce qui rendrait l'alternative coûteuse** : déporter le cadrage côté serveur veut dire
 envoyer la série entière. Une coupe pèse ~57 Ko encodée (mesuré) ; une série TSA en compte
-500 à 1 400, soit 28 à 80 Mo par examen, contre 20 Mo de plafond aujourd'hui.
+500 à 1 400, soit 28 à 80 Mo par examen. Le plafond, relevé à 128 Mo par #45, l'encaisserait
+désormais — l'argument de taille ne suffit plus à lui seul à écarter l'alternative, mais le
+prix de redéploiement ci-dessus tient toujours.
 
 **Le jour où l'heuristique bouge souvent**, la sortie n'est pas de déplacer le calcul mais de
 sortir les seuils du binaire : les servir depuis le backend, comme `rules.yaml` l'est déjà

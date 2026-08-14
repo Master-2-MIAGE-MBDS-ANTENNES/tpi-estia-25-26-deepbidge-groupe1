@@ -11,6 +11,61 @@ L'état d'origine du dépôt, avant la refonte, reste accessible via le tag Git
 
 ---
 
+## 2026-08-14 — Le plafond de 20 Mo était une limite de transport, pas clinique
+
+### Le problème
+
+`StrideForBudget` (#36) décime une plage cervicale dès qu'elle dépasse ~260 coupes,
+pour tenir sous les 20 Mo de `max_content_length_bytes`. Décimer coûte de la précision
+en z : sauter une coupe sur deux revient à n'échantillonner la lumière que tous les
+1,25 mm, sur l'exact type de lésion — une sténose serrée et courte — qu'on cherche à ne
+pas rater. Le plafond datait d'une époque où le client envoyait du 512×512 ; depuis #7 il
+encode en 256×256 et la plage est bornée par la détection cervicale, mais la sortie de
+secours du client était restée une perte de précision silencieuse.
+
+### La mesure, avant de trancher
+
+Le service tourne en loopback (client et backend sur la même machine) : relever le
+plafond coûte de la mémoire et du temps de parsing, pas du réseau. Mesuré avec des PNG
+256×256 synthétiques (bruit + dégradé, pire cas plausible pour la compression — la
+moyenne obtenue, 68,6 Ko/coupe, est déjà au-dessus des 57 Ko mesurés en pratique) encodés
+en base64 et validés par `DetectStenosisRequest` (script jetable, non versionné) :
+
+| Coupes | Corps de requête | Parse + validation Pydantic | Mémoire pic |
+|---|---|---|---|
+| 200 | 13,4 Mio | 47 ms | 27 Mio |
+| 300 | 20,1 Mio | 55 ms | 40 Mio |
+| 500 | 33,5 Mio | 71 ms | 67 Mio |
+| 800 | 53,6 Mio | 173 ms | 107 Mio |
+| 1 400 (série TSA la plus large documentée) | 93,8 Mio | 291 ms | 188 Mio |
+
+Même le cas extrême — une série TSA complète de 1 400 coupes, largement au-delà de ce
+qu'une plage cervicale cadrée envoie jamais — tient en moins de 300 ms et moins de 200 Mio
+de mémoire additionnelle. Le timeout client (`HttpClient`, 5 minutes) et le matériel d'un
+poste de travail encaissent ça sans effort.
+
+### La décision
+
+Plafond relevé de 20 à **128 Mio** côté service (`Settings.max_content_length_bytes`,
+`backend/src/config.py`), et budget client aligné à **120 Mio**
+(`StenosisAnalysisViewModel.MaxPayloadBytes`), avec la même marge d'enveloppe JSON
+qu'avant. 128 Mio couvre la série la plus large mesurée (94 Mio) avec près de 35 Mio de
+marge pour des PNG réels plus lourds que le pire cas synthétique.
+
+`StrideForBudget` n'est pas retiré : c'est le filet qui protège d'une régression future
+(coupes plus grandes, séries plus longues), pas le comportement nominal. Il ne devrait
+plus se déclencher pour une plage cervicale normale.
+
+### Critère d'acceptation (#45)
+
+Une plage cervicale complète (jusqu'à ~200 coupes, dont le corps ne pèse que 13,4 Mio
+mesuré) part désormais sans décimation, avec une marge confortable avant que le nouveau
+plafond soit même approché.
+
+Refs #45, #36, #7.
+
+---
+
 ## 2026-08-12 — La vérité terrain se fabrique à deux clics par étude
 
 ### Le problème

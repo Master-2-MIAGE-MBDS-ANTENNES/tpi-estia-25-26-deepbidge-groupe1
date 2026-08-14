@@ -16,9 +16,11 @@ namespace DeepBridge.Desktop.Presentation.ViewModels;
 // HTTP client is injected so this can be tested without a server.
 public partial class StenosisAnalysisViewModel : ObservableObject
 {
-    /// <summary>Doit rester aligné sur `max_content_length_bytes` de l'API (20 Mo), avec une marge
-    /// pour l'enveloppe JSON. Dépassé, le serveur répond 413 après avoir tout reçu.</summary>
-    private const long MaxPayloadBytes = 18L * 1024 * 1024;
+    /// <summary>Doit rester aligné sur `max_content_length_bytes` de l'API (128 Mo), avec une
+    /// marge pour l'enveloppe JSON. Dépassé, le serveur répond 413 après avoir tout reçu. Ce
+    /// budget couvre la série TSA la plus large mesurée (1400 coupes) sans décimer une plage
+    /// cervicale ; `StrideForBudget` reste un filet, pas le comportement nominal. Voir #45.</summary>
+    private const long MaxPayloadBytes = 120L * 1024 * 1024;
 
     /// <summary>Libellés des deux colonnes. Le service écrit « gauche »/« droite » dans ses
     /// avertissements : ces mêmes libellés servent à rattacher un motif à sa colonne.</summary>

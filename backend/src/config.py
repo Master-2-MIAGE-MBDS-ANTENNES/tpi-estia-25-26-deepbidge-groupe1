@@ -16,7 +16,11 @@ class Settings(BaseSettings):
     # NoDecode disables pydantic-settings JSON decoding so the validator below
     # receives the raw "a, b" string.
     allowed_origins: Annotated[list[str], NoDecode] = []
-    max_content_length_bytes: int = 20 * 1024 * 1024
+    # Service en loopback : le cout d'une requete plus grosse est de la memoire, pas du
+    # reseau. 128 Mio couvre la serie TSA complete la plus large mesuree (1400 coupes
+    # ~94 Mio encodees) avec marge, sans jamais decimer une plage cervicale. Voir #45 /
+    # docs/HISTORY.md pour la mesure.
+    max_content_length_bytes: int = 128 * 1024 * 1024
     host: str = "127.0.0.1"
     port: int = 8000
 
