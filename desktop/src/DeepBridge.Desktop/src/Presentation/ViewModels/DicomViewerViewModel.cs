@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using DeepBridge.Dicom.Imaging;
+using DeepBridge.Dicom.Layout;
 using DeepBridge.Dicom.Models;
 using DeepBridge.Desktop.Infrastructure.Reading;
 
@@ -52,6 +53,16 @@ public partial class DicomViewerViewModel : ObservableObject
     [ObservableProperty]
     private string _modality = string.Empty;
 
+    /// <summary>Ce que la coupe montre, pour le repere (#40) : "Vue axiale (du dessus)" plutot
+    /// que rien. Vide quand la geometrie manque.</summary>
+    [ObservableProperty]
+    private string _orientationLabel = string.Empty;
+
+    // Calcule une fois par serie (Initialize) : indique si l'indice croissant avance vers la
+    // tete ou vers les pieds, pour que le repere reste tete-en-haut quel que soit le sens
+    // d'acquisition. Null quand la geometrie manque sur l'une des coupes extremes.
+    private bool? _indexIncreasesTowardHead;
+
     public DicomMetadata[] Dicoms { get; private set; } = [];
 
     public IReadOnlyList<WindowingOption> WindowingOptions { get; private set; } = [];
@@ -95,6 +106,11 @@ public partial class DicomViewerViewModel : ObservableObject
         StudyDate = first?.StudyDate?.ToString("d", CultureInfo.CurrentCulture) ?? "date inconnue";
         Modality = Or(first?.Modality, "modalité inconnue");
 
+        _indexIncreasesTowardHead = Dicoms.Length > 1
+            ? SliceLocator.IndexIncreasesTowardHead(Dicoms[0], Dicoms[^1])
+            : null;
+        OrientationLabel = first is null ? string.Empty : DescribePlane(SliceLocator.DeterminePlane(first));
+
         var options = new List<WindowingOption> { new("--Par default", WindowingOptionKind.Default) };
         options.AddRange(WindowingPresetService.Presets.Select(p => new WindowingOption(p.Label, WindowingOptionKind.Preset, p)));
         options.Add(new WindowingOption("Automatique", WindowingOptionKind.Automatic));
@@ -112,6 +128,20 @@ public partial class DicomViewerViewModel : ObservableObject
         "O" => "autre",
         _ => "sexe non renseigné",
     };
+
+    private static string DescribePlane(AcquisitionPlane plane) => plane switch
+    {
+        AcquisitionPlane.Axial => "Vue axiale (du dessus)",
+        AcquisitionPlane.Sagittal => "Vue sagittale (de profil)",
+        AcquisitionPlane.Coronal => "Vue coronale (de face)",
+        AcquisitionPlane.Oblique => "Vue oblique",
+        _ => string.Empty,
+    };
+
+    /// <summary>Position de la coupe courante et de la plage analysee le long de la serie,
+    /// tete en haut : donnees brutes pour le repere (#40), sans rien connaitre d'Avalonia.</summary>
+    public SliceLocator.SlicePosition GetSlicePosition() =>
+        SliceLocator.Compute(CurrentSlice, MinSlice, MaxSlice, SlicesCount, _indexIncreasesTowardHead);
 
     public void ResetSelection()
     {

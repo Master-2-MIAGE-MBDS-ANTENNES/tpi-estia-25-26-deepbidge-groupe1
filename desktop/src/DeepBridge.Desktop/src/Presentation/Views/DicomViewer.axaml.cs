@@ -196,6 +196,38 @@ public partial class DicomViewer : Window
         WindowWidthSlider.Value = ctx.WindowWidth;
 
         UpdateMaskOverlay(index);
+        UpdateSliceLocator(ctx);
+    }
+
+    // Hauteur en pixels du canevas du repère (#40) : doit rester alignée sur le Height="140"
+    // fixé dans DicomViewer.axaml -- lu depuis le XAML plutôt que Bounds.Height, qui vaut 0
+    // avant la première passe de layout.
+    private const double SliceLocatorHeight = 140;
+
+    private void UpdateSliceLocator(DicomViewerViewModel ctx)
+    {
+        if (ctx.SlicesCount <= 1)
+        {
+            SliceLocatorWidget.IsVisible = false;
+            return;
+        }
+
+        SliceLocatorWidget.IsVisible = true;
+        SliceLocatorOrientationLabel.Text = ctx.OrientationLabel;
+
+        var position = ctx.GetSlicePosition();
+
+        double bandTop = position.RangeStartFromHead * SliceLocatorHeight;
+        double bandBottom = position.RangeEndFromHead * SliceLocatorHeight;
+        Canvas.SetTop(SliceLocatorRangeBand, bandTop);
+        SliceLocatorRangeBand.Height = Math.Max(1, bandBottom - bandTop);
+
+        const double markerHeight = 3;
+        double markerTop = Math.Clamp(
+            (position.MarkerFromHead * SliceLocatorHeight) - (markerHeight / 2),
+            0,
+            SliceLocatorHeight - markerHeight);
+        Canvas.SetTop(SliceLocatorMarker, markerTop);
     }
 
     // Le masque n'existe que pour les coupes envoyées à l'API : ailleurs, rien à superposer.

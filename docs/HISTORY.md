@@ -11,6 +11,64 @@ L'état d'origine du dépôt, avant la refonte, reste accessible via le tag Git
 
 ---
 
+## 2026-08-14 — Une jauge dit où l'on est dans le patient, sans reconstruire une seule image
+
+### Le problème
+
+En 2D comme en 3D, rien ne dit où l'on est dans le patient. Le curseur affiche
+« Slice 312 of 571 » : un rang dans un tableau, pas une position anatomique. Sur une série
+cervicale de 572 coupes, savoir si on regarde la base du crâne, la bifurcation ou la
+clavicule demandait de faire défiler pour se repérer.
+
+### La décision : une jauge géométrique, pas une coupe reconstruite
+
+#40 laissait le choix entre une vue de repère en 3D et une simple projection 2D façon
+« scout » de console. Les deux impliquent une reconstruction de pixels — a minima une coupe
+sagittale rééchantillonnée à partir du volume. Choisi plus simple encore : une jauge
+verticale purement géométrique (position normalisée dans la série + bande pour la plage
+analysée), sans toucher un seul pixel. Justifié par l'objectif même de l'issue —
+« l'ordre de grandeur, pas la précision » — et par la contrainte de cette session : aucun
+environnement graphique pour vérifier visuellement qu'une reconstruction d'image est
+correcte.
+
+`SliceLocator` (`DeepBridge.Dicom/src/Layout/`) est le calcul pur : position normalisée
+tête-en-haut du curseur et de la plage, plan d'acquisition (axial/sagittal/coronal/oblique)
+déduit de la normale à `ImageOrientationPatient`. `DicomViewer` (code-behind, même
+convention que `ChangeSlice` pour le reste de la fenêtre) place une bande et un trait dans un
+petit `Canvas` de coin d'écran — pas de nouveau pattern de contrôle dessiné introduit, la
+seule alternative existante (`Volume3DControl`, GL) étant hors de propos pour un rectangle.
+
+### Le risque évité : « tête en haut » n'est pas garanti par l'indice de coupe
+
+La vue 3D (voir plus bas, entrée du 2026-08-10) a déjà buté sur cette hypothèse : empiler par
+indice plutôt que par géométrie patient a produit une orientation fausse pour au moins une
+acquisition réelle. La jauge aurait pu répéter l'erreur — elle est indexée, pas
+voxel-par-voxel comme `VolumePointCloudBuilder`. Corrigé en comparant
+`ImagePositionPatient[2]` (coordonnée patient superieure, espace LPS) entre la première et la
+dernière coupe : si elle croît avec l'indice, l'indice croissant va vers la tête, sinon vers
+les pieds. La jauge s'oriente en conséquence plutôt que de supposer un sens fixe.
+
+### Portée volontairement laissée de côté
+
+Demande faite pendant la revue : une navigation par flèches pour changer de plan de coupe
+(reconstruction multi-plan / MPR), pas seulement se repérer dans le plan déjà acquis. Ouvert
+séparément en **#52** : c'est une reconstruction de pixels dans un plan différent de celui
+acquis, avec un risque de rendu (miroir, mauvaise échelle) qui demande une vérification
+visuelle qu'aucun environnement graphique ne permettait ici — même contrainte que #7.
+
+### Vérification
+
+15 tests xUnit sur `SliceLocator` (`SliceLocatorTests`) : position aux deux extrémités et au
+milieu de la série selon le sens d'acquisition, plage toujours ordonnée (début ≤ fin), repli
+sur « indice croît vers la tête » quand le tag géométrique manque, plan d'acquisition sur des
+orientations canoniques et une oblique franche, série à une seule coupe (pas de division par
+zéro). Build et 69+54 tests existants toujours verts. **Rendu non vérifié à l'écran** — même
+réserve que pour #25, à confirmer en recette manuelle (#7).
+
+Refs #40, #52, #7.
+
+---
+
 ## 2026-08-14 — Les préférences survivent au redémarrage, l'historique clinique pas encore
 
 ### Le problème

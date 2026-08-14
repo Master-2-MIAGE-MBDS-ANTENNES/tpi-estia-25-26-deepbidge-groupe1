@@ -89,6 +89,28 @@
                                Text="Coupe hors de la plage analysée"
                                VerticalAlignment="Top" HorizontalAlignment="Center"
                                Margin="0,6,0,0" FontSize="11" Opacity="0.7"/>
+
+                    <!-- Repère de position (#40) : où la coupe courante se situe dans le
+                         patient, tête en haut, avec la plage analysée matérialisée dessus.
+                         Purement géométrique — pas une reconstruction d'image. -->
+                    <Border x:Name="SliceLocatorWidget"
+                            HorizontalAlignment="Right" VerticalAlignment="Top"
+                            Margin="0,6,6,0" Padding="6"
+                            Background="#22000000" BorderBrush="Gray" BorderThickness="1" CornerRadius="4"
+                            ToolTip.Tip="Position approximative de la coupe courante dans le patient">
+                        <StackPanel Spacing="2" Width="60">
+                            <TextBlock x:Name="SliceLocatorOrientationLabel"
+                                       FontSize="9" Opacity="0.8" TextAlignment="Center" TextWrapping="Wrap"/>
+                            <TextBlock Text="Tête" FontSize="9" Opacity="0.7" HorizontalAlignment="Center"/>
+                            <Canvas x:Name="SliceLocatorCanvas" Width="14" Height="140"
+                                    Background="#33808080" HorizontalAlignment="Center">
+                                <Rectangle x:Name="SliceLocatorRangeBand" Width="14" Fill="#552A9DF4"/>
+                                <Rectangle x:Name="SliceLocatorMarker" Width="14" Height="3" Fill="OrangeRed"/>
+                            </Canvas>
+                            <TextBlock Text="Pieds" FontSize="9" Opacity="0.7" HorizontalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
+
                     <StackPanel Grid.Row="1">
                         <TextBlock x:Name="SliceInformation" TextAlignment="Center"></TextBlock>
                         <Slider x:Name="SliceSlider"
