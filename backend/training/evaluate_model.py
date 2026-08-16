@@ -9,7 +9,7 @@ What is measured instead are structural properties a carotid mask must hold, and
 which break the downstream NASCET when they fail:
 
   - bilaterality: the two retained contours straddle the midline (left vs right).
-    extract_carotid_areas() names them "left" and "right"; if both sit on the same
+    contour_areas() names them "left" and "right"; if both sit on the same
     side, NASCET is computed on the wrong vessel and nothing signals it.
   - calibre plausibility: an internal carotid lumen is 4-7 mm across.
   - detection rate: how many slices yield two contours, one, or none.
@@ -46,8 +46,9 @@ from dicom_series import (  # noqa: E402
 )
 
 from config import load_settings  # noqa: E402
+from domain.stenosis import StenosisMeasurementError, measure_stenosis  # noqa: E402
 from infrastructure.ml.model import StenosisModel  # noqa: E402
-from infrastructure.ml.postprocess import select_carotid_contours  # noqa: E402
+from infrastructure.ml.postprocess import contour_areas, select_carotid_contours  # noqa: E402
 from infrastructure.ml.preprocess import preprocess_image  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -82,12 +83,13 @@ class SliceResult:
 def is_bilateral(centres: list[float]) -> bool:
     """True when two contours sit clear of the midline, one on each side.
 
-    This is the split extract_carotid_areas() assumes when it labels them left and
-    right; a carotid is never median, so a contour on the spine does not count.
+    This is the split contour_areas() assumes when it labels them left and right; a carotid
+    is never median, so a contour on the spine does not count. Order-independent on purpose:
+    select_carotid_contours returns patient order, not ascending abscissa.
     """
     midline = IMG_SIZE / 2
     return len(centres) == 2 and (
-        centres[0] < midline - MIDLINE_MARGIN_PX and centres[1] > midline + MIDLINE_MARGIN_PX
+        min(centres) < midline - MIDLINE_MARGIN_PX and max(centres) > midline + MIDLINE_MARGIN_PX
     )
 
 
@@ -104,7 +106,8 @@ def self_check() -> None:
 
     mid = IMG_SIZE / 2
     assert is_bilateral([mid - 40, mid + 40])  # one carotid each side
-    assert not is_bilateral([mid - 40, mid - 20])  # both on the patient's right
+    assert is_bilateral([mid + 40, mid - 40])  # same pair, the order production now returns
+    assert not is_bilateral([mid - 40, mid - 20])  # both on the same side of the patient
     assert not is_bilateral([mid - 40, mid + 1])  # the spine is not a side
     assert not is_bilateral([mid - 40])  # a single contour is not a pair
     print("self-check ok")
@@ -114,7 +117,7 @@ def evaluate_slice(model: StenosisModel, ds: pydicom.Dataset, width: int, center
     """Run the production pipeline on one slice and describe the mask it produced."""
     image = window_to_uint8(ds, width, center)
     resized = cv2.resize(image, (IMG_SIZE, IMG_SIZE), interpolation=cv2.INTER_AREA)
-    mask = model.predict_mask(preprocess_image(resized, IMG_SIZE, IMG_SIZE), IMG_SIZE, IMG_SIZE)
+    mask = model.predict_masks([preprocess_image(resized, IMG_SIZE, IMG_SIZE)], IMG_SIZE, IMG_SIZE)[0]
 
     contours = select_carotid_contours(mask)
     spacing = getattr(ds, "PixelSpacing", None)
@@ -131,10 +134,83 @@ def evaluate_slice(model: StenosisModel, ds: pydicom.Dataset, width: int, center
     return SliceResult(len(contours), is_bilateral(centres), diameters)
 
 
+SURGICAL_THRESHOLD_PERCENT = 70.0
+"""NASCET degree above which the rule table stops recommending medical treatment alone."""
+
+
+def study_nascet(
+    model: StenosisModel, band: list[Path], width: int, center: int
+) -> tuple[float | None, float | None]:
+    """The NASCET degree of each carotid of one study, through the production pipeline.
+
+    Returns None for a side the domain refuses to measure, which is the same answer the
+    service would give.
+    """
+    areas_left: list[float] = []
+    areas_right: list[float] = []
+    spacing_mm: tuple[float, float] | None = None
+
+    for path in band:
+        ds = pydicom.dcmread(path, force=True)
+        pixel_spacing = getattr(ds, "PixelSpacing", None)
+        if pixel_spacing is None:
+            continue
+
+        image = window_to_uint8(ds, width, center)
+        resized = cv2.resize(image, (IMG_SIZE, IMG_SIZE), interpolation=cv2.INTER_AREA)
+        mask = model.predict_masks([preprocess_image(resized, IMG_SIZE, IMG_SIZE)], IMG_SIZE, IMG_SIZE)[0]
+
+        left, right = contour_areas(select_carotid_contours(mask), IMG_SIZE)
+        areas_left.append(left)
+        areas_right.append(right)
+        # Areas are counted on the model's grid, so the spacing has to follow it.
+        spacing_mm = (
+            float(pixel_spacing[0]) * ds.Rows / IMG_SIZE,
+            float(pixel_spacing[1]) * ds.Columns / IMG_SIZE,
+        )
+
+    if spacing_mm is None:
+        return None, None
+
+    def degree(areas: list[float]) -> float | None:
+        try:
+            return measure_stenosis(areas, spacing_mm).nascet_percent
+        except StenosisMeasurementError:
+            return None
+
+    return degree(areas_left), degree(areas_right)
+
+
+def report_nascet(degrees: list[tuple[float | None, float | None]]) -> None:
+    """Every patient of this dataset underwent an endarterectomy, so at least one carotid
+    was severely stenotic. That is a ground truth the registry gives for free, and it needs
+    no radiologist: a pipeline that finds no severe stenosis on either side is wrong."""
+    studies = len(degrees)
+    if studies == 0:
+        print("aucune etude mesuree")
+        return
+
+    measurable = [d for d in degrees if d[0] is not None or d[1] is not None]
+    worst = [max(d for d in pair if d is not None) for pair in measurable]
+    reaching = [w for w in worst if w >= SURGICAL_THRESHOLD_PERCENT]
+    both_sides = [d for d in degrees if d[0] is not None and d[1] is not None]
+
+    print(f"\n== NASCET contre le registre operatoire ({studies} etudes) ==")
+    print("   Tous ces patients ont ete operes : au moins une carotide etait serree.")
+    print(f"  au moins un cote mesurable  : {len(measurable):3d} ({len(measurable) / studies:6.1%})")
+    print(f"  les deux cotes mesurables   : {len(both_sides):3d} ({len(both_sides) / studies:6.1%})")
+    if worst:
+        print(f"  NASCET max median           : {statistics.median(worst):5.1f} %")
+        print(
+            f"  atteignant {SURGICAL_THRESHOLD_PERCENT:.0f} %            : "
+            f"{len(reaching):3d} / {len(worst)} ({len(reaching) / len(worst):6.1%})"
+        )
+
+
 def dump_overlay(path: Path, image: np.ndarray, model: StenosisModel) -> None:
     """Write one slice with its retained contours drawn, for visual review."""
     resized = cv2.resize(image, (IMG_SIZE, IMG_SIZE), interpolation=cv2.INTER_AREA)
-    mask = model.predict_mask(preprocess_image(resized, IMG_SIZE, IMG_SIZE), IMG_SIZE, IMG_SIZE)
+    mask = model.predict_masks([preprocess_image(resized, IMG_SIZE, IMG_SIZE)], IMG_SIZE, IMG_SIZE)[0]
     overlay = cv2.cvtColor(resized, cv2.COLOR_GRAY2BGR)
     cv2.drawContours(overlay, select_carotid_contours(mask), -1, (0, 0, 255), 1)
     cv2.imwrite(str(path), overlay)
@@ -177,6 +253,11 @@ def main() -> None:
     parser.add_argument("--studies", type=int, default=10, help="etudes echantillonnees")
     parser.add_argument("--slices", type=int, default=20, help="coupes par etude")
     parser.add_argument("--dump", type=Path, help="dossier d'overlays pour revue visuelle")
+    parser.add_argument(
+        "--nascet",
+        action="store_true",
+        help="confronte le NASCET produit au registre operatoire (tous ces patients ont ete operes)",
+    )
     parser.add_argument("--self-check", action="store_true", help="verifie la logique, sans dataset")
     args = parser.parse_args()
 
@@ -197,6 +278,7 @@ def main() -> None:
         args.dump.mkdir(parents=True, exist_ok=True)
 
     results: dict[str, list[SliceResult]] = {name: [] for name in PRESETS}
+    degrees: list[tuple[float | None, float | None]] = []
     evaluated = 0
     skipped = 0
 
@@ -216,14 +298,21 @@ def main() -> None:
         evaluated += 1
         print(f"etude {evaluated} : {len(chosen)} coupes sur {len(band)} cervicales ({len(slices)} au total)")
 
+        if args.nascet:
+            degrees.append(study_nascet(model, chosen, w, c))
+            continue
+
         for index, path in enumerate(chosen):
             ds = pydicom.dcmread(path, force=True)
             for name, (width, center) in PRESETS.items():
                 results[name].append(evaluate_slice(model, ds, width, center))
             if args.dump and index % 5 == 0:
-                w, c = PRESETS["angio-carotides"]
                 target = args.dump / f"study{evaluated:02d}_slice{index:02d}.png"
                 dump_overlay(target, window_to_uint8(ds, w, c), model)
+
+    if args.nascet:
+        report_nascet(degrees)
+        return
 
     print(f"\n== resultats ({evaluated} etudes, {skipped} ecartees faute de serie TSA) ==")
     for name in PRESETS:

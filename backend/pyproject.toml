@@ -57,8 +57,8 @@ strict = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# src/ sur le chemin d'import : les couches s'importent par leur nom (domain, application,
-# infrastructure), sans prefixe de paquet ni installation.
+# src/ on the import path: layers import by their own name (domain, application,
+# infrastructure), with no package prefix and no install step.
 pythonpath = ["src"]
 
 [tool.coverage.run]

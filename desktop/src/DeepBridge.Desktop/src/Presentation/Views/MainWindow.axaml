@@ -27,13 +27,12 @@
                         Width="100"
                         Click="BrowseButton_Click"/>
             </StackPanel>
-            <!-- Pourquoi la liste est vide, et quoi faire : jamais d'écran vide muet. -->
             <TextBlock Text="{Binding FolderHint}"
                        IsVisible="{Binding FolderHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                        Foreground="OrangeRed" TextWrapping="Wrap"/>
 
-            <!-- #25 : le dernier dossier est déjà rouvert au démarrage: ceci accélère un retour
-                 vers un dossier PRÉCÉDENT, pas le plus récent. Vide tant que rien n'a été ouvert. -->
+            <!-- The last folder is already reopened at startup: this is for going back to an
+                 earlier one. -->
             <StackPanel Orientation="Horizontal" Spacing="10">
                 <TextBlock Text="Dossiers récents :" VerticalAlignment="Center" FontSize="12" Foreground="Gray"/>
                 <ListBox x:Name="RecentFoldersList"
@@ -48,7 +47,7 @@
                 </ListBox>
             </StackPanel>
 
-            <!-- #25 partie 2 : rouvre directement l'étude, sans repasser par son dossier parent. -->
+            <!-- Reopens the study directly, without going through its parent folder. -->
             <StackPanel Orientation="Horizontal" Spacing="10">
                 <TextBlock Text="Études récentes :" VerticalAlignment="Center" FontSize="12" Foreground="Gray"/>
                 <ListBox x:Name="RecentStudiesList"

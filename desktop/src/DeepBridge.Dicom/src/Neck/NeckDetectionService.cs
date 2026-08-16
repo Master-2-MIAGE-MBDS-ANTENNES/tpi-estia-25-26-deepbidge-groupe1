@@ -57,6 +57,11 @@ public class NeckDetectionService
         double boundaryRatioOfPeak,
         int marginSlices = 0)
     {
+        if (sliceEmptyRatios.Count == 0)
+        {
+            throw new ArgumentException("sliceEmptyRatios must not be empty.", nameof(sliceEmptyRatios));
+        }
+
         int startSlice = sliceEmptyRatios.Keys.Min();
         int endSlice = sliceEmptyRatios.Keys.Max();
 

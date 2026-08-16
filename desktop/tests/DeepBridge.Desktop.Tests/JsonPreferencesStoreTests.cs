@@ -50,7 +50,7 @@ public class JsonPreferencesStoreTests
         var root = Directory.CreateTempSubdirectory("preferences-tests-");
         try
         {
-            // Le fichier et son dossier n'existent pas encore : Save doit les créer.
+            // Neither the file nor its folder exists yet: Save must create them.
             string path = Path.Combine(root.FullName, "nested", "preferences.json");
             var store = new JsonPreferencesStore(path);
             var saved = new AppPreferences

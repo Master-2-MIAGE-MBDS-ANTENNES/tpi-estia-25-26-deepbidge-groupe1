@@ -17,7 +17,7 @@ public partial class DicomViewer : Window
 
     private StenosisAnalysisViewModel? _analysis;
 
-    /// <summary>Couvre toute la vie de la fenêtre : lecture de la série puis analyse.</summary>
+    /// <summary>Covers the whole life of the window: reading the series, then analysing.</summary>
     private CancellationTokenSource? _work;
 
     // Parameterless constructor required by the Avalonia XAML loader.
@@ -31,39 +31,30 @@ public partial class DicomViewer : Window
         _folder = folder;
         var ctx = new DicomViewerViewModel();
 
-        // Les coupes partent vers l'API telles qu'elles sont affichées : même fenêtrage.
         _analysis = new StenosisAnalysisViewModel(
             StenosisApi.Create(),
             slice => AvaloniaBitmapConverter.EncodePng(slice, ctx.WindowWidth, ctx.WindowCenter));
 
-        // Le bloc « carotides » se lie à l'analyse, le reste de la fenêtre à la série. Posé
-        // avant celui de la fenêtre, sinon le panneau hérite une seconde du mauvais type et
-        // chaque binding compilé du bloc journalise une erreur.
+        // Set before the window's own context, otherwise the panel inherits the wrong type for
+        // a moment and every compiled binding in it logs an error.
         AnalysisPanel.DataContext = _analysis;
         DataContext = ctx;
     }
 
-    // Rien de lourd n'est fait avant que la fenêtre soit à l'écran : ni la lecture de la série,
-    // ni l'analyse. Le constructeur ne fait plus que câbler (#36).
     protected override void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
         _ = OpenStudyAsync();
     }
 
-    // Fermer l'étude annule ce qui tourne : sans ça la lecture et l'analyse continueraient sur
-    // une fenêtre morte, et ouvrir une autre étude laisserait deux inférences en concurrence.
+    // Closing the study cancels what is running: otherwise reading and analysis carry on for a
+    // dead window, and opening another study leaves two inferences competing.
     protected override void OnClosed(EventArgs e)
     {
         _work?.Cancel();
         base.OnClosed(e);
     }
 
-    /// <summary>
-    /// Lire la série, l'afficher, puis analyser — le tout hors du thread UI. Une série cervicale
-    /// fait 500 à 1400 fichiers : les lire dans le constructeur gelait l'application avant même
-    /// qu'elle s'affiche.
-    /// </summary>
     private async Task OpenStudyAsync()
     {
         if (DataContext is not DicomViewerViewModel ctx)
@@ -85,7 +76,6 @@ public partial class DicomViewer : Window
         }
         catch (Exception exception)
         {
-            // Un dossier illisible laisse la fenêtre ouverte en le disant, il ne la fait pas tomber.
             ctx.LoadingStatus = $"Série illisible : {exception.Message}";
             ctx.IsLoading = true;
             return;
@@ -110,14 +100,10 @@ public partial class DicomViewer : Window
         await RunAnalysisAsync(cancellationToken);
     }
 
-    /// <summary>
-    /// La chaîne complète, sans qu'aucune de ses étapes ne soit nommée dans l'interface :
-    /// région cervicale → segmentation → mesures. Relançable telle quelle après correction
-    /// manuelle de la plage.
-    /// </summary>
+    /// <summary>Cervical region, segmentation, measurements -- none of it named in the UI.</summary>
     /// <param name="userAsked">
-    /// `true` quand l'utilisateur a explicitement demandé l'envoi : seul cas où des coupes
-    /// peuvent partir vers un service non local.
+    /// True when the user explicitly asked to send: the only case where slices may leave for a
+    /// non-local service.
     /// </param>
     private async Task RunAnalysisAsync(CancellationToken cancellationToken, bool userAsked = false)
     {
@@ -128,8 +114,8 @@ public partial class DicomViewer : Window
 
         if (!userAsked && !StenosisApi.IsLoopback)
         {
-            // docs/COMPLIANCE.md §4 : envoyer des coupes sans acte explicite n'est acceptable
-            // que tant que le service reste sur cette machine.
+            // docs/COMPLIANCE.md §4: sending slices without an explicit action is only
+            // acceptable while the service stays on this machine.
             _analysis.Status = $"Le service ({StenosisApi.BaseUrl}) n'est pas sur cette machine : "
                              + "l'envoi des coupes demande votre accord.";
             _analysis.CanRetry = true;
@@ -142,8 +128,8 @@ public partial class DicomViewer : Window
             int windowWidth = ctx.WindowWidth;
             int windowCenter = ctx.WindowCenter;
 
-            // Hors du thread UI : la détection lit les pixels de la moitié de la série, et
-            // l'exigence de #36 est que le curseur de coupes réponde pendant ce temps.
+            // Off the UI thread: detection reads the pixels of half the series, and the slice
+            // slider has to stay responsive meanwhile.
             var neck = await Task.Run(
                 () => NeckDetectionService.DetectNeckAsync(
                     ctx.Dicoms, windowWidth, windowCenter, cancellationToken: cancellationToken),
@@ -158,11 +144,10 @@ public partial class DicomViewer : Window
         }
         catch (OperationCanceledException)
         {
-            // Fenêtre fermée ou nouvelle passe demandée : il n'y a rien à dire à l'utilisateur.
+            // Window closed or a new pass requested: nothing to tell the user.
         }
         catch (Exception exception)
         {
-            // Une analyse que personne n'a déclenchée ne doit pas échouer en silence.
             _analysis.Status = $"Échec de l'analyse : {exception.Message}";
             _analysis.CanRetry = true;
         }
@@ -199,9 +184,8 @@ public partial class DicomViewer : Window
         UpdateSliceLocator(ctx);
     }
 
-    // Hauteur en pixels du canevas du repère (#40) : doit rester alignée sur le Height="140"
-    // fixé dans DicomViewer.axaml -- lu depuis le XAML plutôt que Bounds.Height, qui vaut 0
-    // avant la première passe de layout.
+    // Must stay aligned with the Height="140" set in DicomViewer.axaml: read from the XAML
+    // rather than Bounds.Height, which is 0 before the first layout pass.
     private const double SliceLocatorHeight = 140;
 
     private void UpdateSliceLocator(DicomViewerViewModel ctx)
@@ -230,8 +214,8 @@ public partial class DicomViewer : Window
         Canvas.SetTop(SliceLocatorMarker, markerTop);
     }
 
-    // Le masque n'existe que pour les coupes envoyées à l'API : ailleurs, rien à superposer.
-    // Une coupe hors plage analysée le dit, plutôt que de laisser croire à une absence de carotide.
+    // A slice outside the analysed range is not a slice without a carotid, so it says so
+    // rather than showing nothing.
     private void UpdateMaskOverlay(int index)
     {
         var mask = _analysis?.MaskForSlice(index);
@@ -250,9 +234,8 @@ public partial class DicomViewer : Window
         }
         catch (Exception exception)
         {
-            // Ce chemin est appelé à chaque déplacement du curseur : un masque indécodable
-            // faisait tomber l'application entière au milieu d'un examen. Il retire le calque
-            // et le dit — les mesures du panneau, elles, restent valides.
+            // This path runs on every slider move: an undecodable mask used to bring the whole
+            // application down mid-examination. The measurements stay valid.
             MaskOverlay.Source = null;
             MaskOverlay.IsVisible = false;
             if (_analysis is not null)
@@ -271,14 +254,11 @@ public partial class DicomViewer : Window
         if (DataContext is DicomViewerViewModel ctx)
         {
             ctx.ResetSelection();
-            // Sinon la liste continue d'afficher le préréglage qui vient d'être annulé.
             WindowOptimisationComboBox.SelectedItem = null;
             ChangeSlice(ctx.CurrentSlice);
         }
     }
 
-    // Les deux bornes n'étaient reliées à rien : les modifier n'avait aucun effet sur la plage
-    // réellement envoyée à l'analyse et à la vue 3D.
     private void SliceRange_ValueChanged(object? sender, NumericUpDownValueChangedEventArgs e)
     {
         if (DataContext is not DicomViewerViewModel ctx || ctx.Dicoms.Length == 0)
@@ -290,7 +270,7 @@ public partial class DicomViewer : Window
         int max = (int)(MaxSlice.Value ?? ctx.Dicoms.Length);
         if (min == ctx.MinSlice && max == ctx.MaxSlice)
         {
-            return; // Écho de ChangeSlice qui vient d'écrire les bornes : pas de boucle.
+            return; // Echo of ChangeSlice writing the bounds: no loop.
         }
 
         ctx.MinSlice = Math.Clamp(min, 1, ctx.Dicoms.Length);
@@ -298,8 +278,7 @@ public partial class DicomViewer : Window
         ChangeSlice(ctx.CurrentSlice);
     }
 
-    // N'apparaît qu'après un échec, ou quand le service n'est pas local et attend un accord.
-    // Le chemin normal n'a pas de bouton : il n'y aurait rien à décider en l'appuyant.
+    // Only appears after a failure, or when the service is not local and awaits consent.
     private async void Retry_Click(object? sender, RoutedEventArgs e)
     {
         _work?.Cancel();
@@ -314,7 +293,6 @@ public partial class DicomViewer : Window
             return;
         }
 
-        // Use the current slice range, narrowed to the neck if it was located.
         int minSlice = Math.Max(0, ctx.MinSlice - 1);
         int maxSlice = Math.Min(ctx.Dicoms.Length - 1, ctx.MaxSlice - 1);
 

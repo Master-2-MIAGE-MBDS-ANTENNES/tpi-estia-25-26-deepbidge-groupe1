@@ -11,6 +11,74 @@ L'état d'origine du dépôt, avant la refonte, reste accessible via le tag Git
 
 ---
 
+## 2026-08-16 — « Gauche » désignait la carotide droite du patient
+
+### Le problème
+
+`select_carotid_contours` rendait les deux contours retenus par abscisse croissante, et l'API
+nommait le premier `left`. Or en acquisition axiale l'indice de colonne croît **vers la gauche
+du patient** : le contour le plus à gauche de l'image est sa carotide **droite**. Les deux côtés
+étaient donc intervertis, sur toute la chaîne — `areas_left_px2`, `left`,
+`recommendation_left`, et la colonne « Carotide gauche » du panneau.
+
+Le contrat, lui, était juste : `openapi.yaml` dit « Carotide gauche ». C'est le code qui mentait.
+
+### Ce qui l'a établi
+
+`ImageOrientationPatient` mesuré sur 40 études du jeu de données : **39 valent
+`[1,0,0,0,1,0]`** (axial canonique), la dernière est une série sagittale de repérage. Sous cette
+orientation, colonne croissante = +X en espace patient LPS = gauche du patient.
+
+### Le correctif : le côté vient de la ligne médiane, pas du rang
+
+Inverser le tri aurait suffi à remettre les deux côtés à l'endroit, et aurait laissé deux cas
+faux. Un contour unique — fréquent, l'outil de mesure les compte — était attribué à la gauche
+quelle que soit sa position. Et deux contours du même côté du patient étaient présentés comme
+une paire gauche/droite.
+
+`select_carotid_contours` ne rend donc plus que les deux plus grands contours, sans prétendre
+à un côté ; `contour_areas` décide du côté en comparant l'abscisse du centre à la ligne
+médiane. **Un côté sans contour reste à zéro plutôt que d'emprunter celui de l'autre.**
+
+**Conséquence assumée : davantage de côtés « non mesurable ».** C'est exactement le mode
+d'échec mesuré en #11 — 43,7 % des coupes avec les deux contours du même côté — qui produisait
+jusqu'ici un NASCET calculé sur deux vaisseaux du même côté, sans aucun signal. Un côté non
+mesurable est un résultat ; un NASCET faux n'en est pas un.
+
+Hypothèse posée dans le code : `ImageOrientationPatient = [1,0,0,0,1,0]`, mesuré sur 39 des
+40 études. Une acquisition d'orientation différente devrait transmettre la sienne — marqué
+`ponytail:`, pas implémenté faute de série concernée.
+
+**Ce que ça ne corrige pas :** #51. Le modèle reste celui que #11 a mesuré.
+
+### Une validation de bout en bout qui ne demande pas de radiologue
+
+Le registre opératoire porte une vérité terrain que personne n'avait exploitée : **ces patients
+ont tous subi une endartériectomie carotidienne**, donc au moins une de leurs carotides était
+serrée. Aucun radiologue n'est nécessaire pour s'en servir — un pipeline qui n'y trouve aucune
+sténose sévère a tort.
+
+`evaluate_model.py --nascet` fait tourner la chaîne complète (détection du cou → segmentation →
+`measure_stenosis`) et confronte le résultat à ce fait. Sur **24 études**, 40 coupes chacune :
+
+| Mesure | Valeur |
+|---|---|
+| Au moins un côté mesurable | 24 / 24 (100 %) |
+| Les deux côtés mesurables | 19 / 24 (79,2 %) |
+| NASCET maximal médian | 72,6 % |
+| Atteignant le seuil chirurgical (70 %) | 13 / 24 (**54,2 %**) |
+
+**Lecture.** Le premier chiffre objectif de bout en bout du produit. La médiane à 72,6 % est du
+bon ordre, mais **près de la moitié des patients opérés ne seraient pas signalés** par le seuil
+chirurgical. C'est cohérent avec #11 et ça ne le remplace pas.
+
+**Ce que cette borne ne dit pas.** L'étiquette est faible : le registre ne dit pas quel côté a
+été opéré (`DATASET.md`), l'indication opératoire ne se réduit pas à un NASCET ≥ 70 % (50-69 %
+symptomatique la justifie aussi), et rien ne garantit que l'angioscanner exporté soit celui qui
+a porté l'indication. C'est un plancher, pas un score.
+
+---
+
 ## 2026-08-14 — Une jauge dit où l'on est dans le patient, sans reconstruire une seule image
 
 ### Le problème

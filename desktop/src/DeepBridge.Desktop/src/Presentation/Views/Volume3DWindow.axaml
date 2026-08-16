@@ -13,7 +13,7 @@
                    HorizontalAlignment="Center"/>
         <Grid Grid.Row="1" Margin="10">
             <rendering:Volume3DControl x:Name="Volume3D"/>
-            <!-- Sinon la légende avale les glissers qui commencent sur elle. -->
+            <!-- Otherwise the caption swallows drags that start on it. -->
             <TextBlock VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="8"
                        IsHitTestVisible="False"
                        Text="Glisser : rotation — Molette : zoom" Opacity="0.7"/>

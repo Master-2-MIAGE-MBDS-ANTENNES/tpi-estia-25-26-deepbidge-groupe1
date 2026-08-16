@@ -13,7 +13,7 @@ namespace DeepBridge.Desktop.Presentation.ViewModels;
 
 public partial class DicomViewerViewModel : ObservableObject
 {
-    /// <summary>Vrai tant que la série n'est pas lue : rien d'autre n'est affichable avant.</summary>
+    /// <summary>True until the series is read: nothing else is displayable before that.</summary>
     [ObservableProperty]
     private bool _isLoading;
 
@@ -38,12 +38,9 @@ public partial class DicomViewerViewModel : ObservableObject
     [ObservableProperty]
     private int _maxSlice;
 
-    /// <summary>Identité et examen : constants sur toute la série, lus sur la première coupe.
-    /// Aucun champ inventé — ce qui manque le dit, il ne s'affiche pas vide.</summary>
     [ObservableProperty]
     private string _patientId = string.Empty;
 
-    /// <summary>Âge et sexe ensemble : ils se lisent comme un seul trait du patient.</summary>
     [ObservableProperty]
     private string _patientProfile = string.Empty;
 
@@ -53,24 +50,19 @@ public partial class DicomViewerViewModel : ObservableObject
     [ObservableProperty]
     private string _modality = string.Empty;
 
-    /// <summary>Ce que la coupe montre, pour le repere (#40) : "Vue axiale (du dessus)" plutot
-    /// que rien. Vide quand la geometrie manque.</summary>
+    /// <summary>What the slice shows, for the position gauge. Empty when the geometry is missing.</summary>
     [ObservableProperty]
     private string _orientationLabel = string.Empty;
 
-    // Calcule une fois par serie (Initialize) : indique si l'indice croissant avance vers la
-    // tete ou vers les pieds, pour que le repere reste tete-en-haut quel que soit le sens
-    // d'acquisition. Null quand la geometrie manque sur l'une des coupes extremes.
+    // Whether an increasing index moves towards the head, so the gauge stays head-up whatever
+    // the acquisition direction. Null when the geometry is missing on an end slice.
     private bool? _indexIncreasesTowardHead;
 
     public DicomMetadata[] Dicoms { get; private set; } = [];
 
     public IReadOnlyList<WindowingOption> WindowingOptions { get; private set; } = [];
 
-    /// <summary>
-    /// Lit la série hors du thread UI. Une série cervicale fait 500 à 1400 fichiers : la lire
-    /// dans le constructeur de la fenêtre gelait l'application avant même qu'elle s'affiche.
-    /// </summary>
+    /// <summary>Reads the series off the UI thread: a cervical series is 500 to 1400 files.</summary>
     public async Task LoadSeriesAsync(string folder, CancellationToken cancellationToken = default)
     {
         IsLoading = true;
@@ -120,7 +112,7 @@ public partial class DicomViewerViewModel : ObservableObject
     private static string Or(string? value, string fallback) =>
         string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
 
-    // PatientSex (0010,0040) : M/F/O sont les seules valeurs du contrat, le reste est inconnu.
+    // PatientSex (0010,0040): M/F/O are the only values of the contract.
     private static string Sex(string? patientSex) => patientSex?.Trim().ToUpperInvariant() switch
     {
         "M" => "homme",
@@ -138,8 +130,6 @@ public partial class DicomViewerViewModel : ObservableObject
         _ => string.Empty,
     };
 
-    /// <summary>Position de la coupe courante et de la plage analysee le long de la serie,
-    /// tete en haut : donnees brutes pour le repere (#40), sans rien connaitre d'Avalonia.</summary>
     public SliceLocator.SlicePosition GetSlicePosition() =>
         SliceLocator.Compute(CurrentSlice, MinSlice, MaxSlice, SlicesCount, _indexIncreasesTowardHead);
 

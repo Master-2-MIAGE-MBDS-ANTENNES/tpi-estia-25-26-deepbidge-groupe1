@@ -3,13 +3,11 @@ using DeepBridge.Dicom.Models;
 
 namespace DeepBridge.Dicom.Volume;
 
-// One point per pixel above the threshold, from windowed DICOM slices.
-// Knows nothing about GL: testable headless. Rendering lives in DeepBridge.Desktop.
+// One point per pixel above the threshold, from windowed DICOM slices. Knows nothing of GL:
+// testable headless, rendering lives in DeepBridge.Desktop.
 //
-// Voxels are placed from the geometry the slices carry, not from their index in the array.
-// Nothing here assumes an acquisition plane: axial, sagittal, coronal and oblique series all
-// land the same way up, because each pixel's position comes from the patient coordinate
-// system rather than from a convention about what "the slice axis" means.
+// Voxels are placed from the geometry the slices carry, not from their index in the array, so
+// axial, sagittal, coronal and oblique series all land the same way up.
 public static class VolumePointCloudBuilder
 {
     /// <summary>Upper bound on sampled pixels, before the intensity threshold cuts it further.</summary>
@@ -37,8 +35,8 @@ public static class VolumePointCloudBuilder
         int sliceCount = maxSlice - minSlice + 1;
 
         // ponytail: widen the stride until the cloud fits the budget, instead of decimating
-        // afterwards. A full 572-slice series at stride 2 is ~37M points -- minutes and GBs.
-        // Raise MaxPoints (or add a real decimation pass) if the preview looks too sparse.
+        // afterwards. A 572-slice series at stride 2 is ~37M points -- minutes and GBs. Raise
+        // MaxPoints (or add a real decimation pass) if the preview looks too sparse.
         long candidates = (long)sliceCount * first.Rows * first.Columns;
         while (candidates / ((long)pixelStride * pixelStride) > MaxPoints)
         {
@@ -83,14 +81,10 @@ public static class VolumePointCloudBuilder
     /// head, Z towards the viewer.
     /// </summary>
     /// <remarks>
-    /// DICOM patient space is LPS -- +X left, +Y posterior, +Z superior -- and it is defined
-    /// against the patient, not against the acquisition. Reading it is what makes any slice
-    /// orientation work: the head ends up up because +Z means "towards the head", not because
-    /// the slices happened to be stacked head to feet.
-    ///
-    /// Y and Z are swapped to put the head up, and one of them is negated: swapping two axes
-    /// on its own mirrors the volume, and left/right is not a cosmetic detail when the whole
-    /// point is to tell one carotid from the other.
+    /// DICOM patient space is LPS (+X left, +Y posterior, +Z superior) and is defined against
+    /// the patient, not the acquisition. Y and Z are swapped to put the head up, and one of them
+    /// negated: swapping two axes alone mirrors the volume, and left/right is not cosmetic when
+    /// the whole point is telling one carotid from the other.
     /// </remarks>
     private readonly struct SliceGeometry
     {
@@ -109,9 +103,8 @@ public static class VolumePointCloudBuilder
 
         public static SliceGeometry For(DicomMetadata slice, int positionInRange, int sliceCount)
         {
-            // Without both tags the slice carries no 3D geometry. Rather than invent one, fall
-            // back to stacking by index -- correct for a transverse series, which is what every
-            // series in the dataset is, and honestly wrong for anything else.
+            // Without both tags the slice carries no 3D geometry: stack by index instead, which
+            // is correct for a transverse series and honestly wrong for anything else.
             if (slice.ImageOrientationPatient is not { Length: 6 } orientation
                 || slice.ImagePositionPatient is not { Length: 3 } origin)
             {
@@ -126,7 +119,6 @@ public static class VolumePointCloudBuilder
         {
             if (_origin is null || _rowAxis is null || _columnAxis is null)
             {
-                // Index-based fallback, in the same render axes as the real thing.
                 double columnSpacing = slice.PixelSpacingColumn ?? 1.0;
                 double rowSpacing = slice.PixelSpacingRow ?? 1.0;
                 double thickness = slice.SliceThickness > 0 ? slice.SliceThickness : 1.0;
@@ -150,7 +142,7 @@ public static class VolumePointCloudBuilder
     }
 
     // Centre on the bounding box and divide by its longest side, so the camera's fixed distance
-    // frames any series. Aspect ratios survive: one divisor for all three axes.
+    // frames any series. One divisor for all three axes keeps the aspect ratio.
     private static void FitInUnitCube(List<float> positions)
     {
         if (positions.Count == 0)

@@ -1,13 +1,10 @@
 namespace DeepBridge.Dicom.Imaging;
 
-/// <summary>
-/// Contour d'un masque binaire : les pixels du masque qui touchent l'extérieur.
-/// Superposer un contour plutôt qu'un aplat laisse voir la paroi dont le praticien
-/// juge l'épaisseur — un aplat, même translucide, la recouvre (#36).
-/// </summary>
+/// <summary>Outline of a binary mask: the mask pixels that touch the outside. An outline and
+/// not a fill, so the wall whose thickness is being judged stays visible.</summary>
 public static class MaskOutline
 {
-    /// <param name="inMask">Masque binaire, ligne par ligne, de longueur <c>width * height</c>.</param>
+    /// <param name="inMask">Binary mask, row by row, of length <c>width * height</c>.</param>
     public static bool[] Extract(bool[] inMask, int width, int height)
     {
         if (inMask.Length != width * height)

@@ -1,6 +1,6 @@
-"""Adaptateur entrant : traduit du HTTP vers le cas d'usage, et ses erreurs vers des codes.
+"""Incoming adapter: translates HTTP into the use case, and its errors into status codes.
 
-Aucune regle metier ici. Si une decision se prend dans ce fichier, elle est au mauvais endroit.
+No business rule here. A decision taken in this file is a decision in the wrong place.
 """
 
 from fastapi import APIRouter, HTTPException, Request
@@ -17,9 +17,8 @@ from .schemas import DetectStenosisRequest, DetectStenosisResponse, ErrorRespons
 
 router = APIRouter(prefix="/api/v2")
 
-# Sans ca, le schema servi annoncerait le 422 par defaut de FastAPI (HTTPValidationError),
-# que les gestionnaires d'erreurs ne renvoient jamais : le contrat et le service mentiraient
-# chacun de leur cote. Les descriptions viennent de contracts/openapi.yaml.
+# Without this the served schema would advertise FastAPI's default 422 (HTTPValidationError),
+# which the error handlers never return. Descriptions come from contracts/openapi.yaml.
 ERROR_RESPONSES: dict[int | str, dict[str, object]] = {
     400: {"model": ErrorResponse, "description": "Requete invalide (aucune image decodable)"},
     413: {"model": ErrorResponse, "description": "Requete trop volumineuse"},

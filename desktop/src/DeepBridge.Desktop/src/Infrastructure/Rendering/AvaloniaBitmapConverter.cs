@@ -8,8 +8,7 @@ using DeepBridge.Dicom.Models;
 
 namespace DeepBridge.Desktop.Infrastructure.Rendering;
 
-// Turns a windowed DICOM slice into an Avalonia Bitmap.
-// Keeps the Avalonia dependency out of dicom-core, which stays UI-free.
+// Turns a windowed DICOM slice into an Avalonia Bitmap, keeping Avalonia out of DeepBridge.Dicom.
 public class AvaloniaBitmapConverter
 {
     public static Bitmap ConvertToAvaloniaBitmap(DicomMetadata metadata, int? windowWidth = null, int? windowCenter = null)
@@ -45,21 +44,14 @@ public class AvaloniaBitmapConverter
         return bmp;
     }
 
-    /// <summary>Résolution de travail du modèle (`AI_API_IMG_WIDTH`/`_HEIGHT`), donc celle des
-    /// coupes envoyées : c'est elle que doit décrire le `pixel_spacing_mm` de la requête.</summary>
+    /// <summary>The model's working resolution, which is what the request's pixel_spacing_mm
+    /// must describe.</summary>
     public const int ApiInputWidth = 256;
     public const int ApiInputHeight = 256;
 
-    // PNG encoding for the ai-api payload: Avalonia writes PNG, so dicom-core keeps
-    // needing no image codec of its own.
-    //
     // Downscaled to the resolution the service works at: it resizes every slice to 256x256
-    // before inference anyway, so a 512x512 payload is four times the bytes for pixels that
-    // get thrown away. Same measurements, quarter of the upload.
-    //
-    // Resampled on the grayscale bytes rather than through Bitmap.CreateScaledBitmap: Skia
-    // rejects a WriteableBitmap as a resize source ("Invalid source bitmap type"), and this
-    // way the full-resolution bitmap is never allocated at all.
+    // before inference anyway. Resampled on the grayscale bytes rather than through
+    // Bitmap.CreateScaledBitmap, which Skia rejects for a WriteableBitmap source.
     public static byte[] EncodePng(DicomMetadata metadata, int? windowWidth = null, int? windowCenter = null)
     {
         var grayscale = DicomWindowRenderer.ConvertToGrayscaleBytes(metadata, windowWidth, windowCenter);
@@ -72,28 +64,22 @@ public class AvaloniaBitmapConverter
         return stream.ToArray();
     }
 
-    // Segmentation masks come back as PNG: decoded here to be overlaid on the slice.
     public static Bitmap DecodePng(byte[] png)
     {
         using var stream = new MemoryStream(png);
         return new Bitmap(stream);
     }
 
-    /// <summary>Seuil de binarisation du masque : il revient en 0/255, tout milieu est du bruit d'encodage.</summary>
     private const byte MaskThreshold = 128;
 
-    /// <summary>
-    /// Le masque de segmentation en contour rouge opaque, le reste transparent.
-    /// Contour et non aplat : un aplat, même translucide, masque la paroi dont le
-    /// praticien juge l'épaisseur — c'est précisément ce qu'il regarde (#36).
-    /// </summary>
+    /// <summary>The segmentation mask as an opaque red outline. An outline and not a fill: a
+    /// fill hides the wall whose thickness the practitioner is judging.</summary>
     public static Bitmap DecodeMaskAsRedOutline(byte[] png)
     {
         using var stream = new MemoryStream(png);
 
-        // Décodé en WriteableBitmap et non en Bitmap : `Bitmap.CopyPixels` lève
-        // « not supported for this bitmap type » sur ce que Skia rend depuis un flux.
-        // Un WriteableBitmap, lui, se verrouille et se lit.
+        // WriteableBitmap and not Bitmap: Bitmap.CopyPixels throws "not supported for this
+        // bitmap type" on what Skia decodes from a stream.
         using var decoded = WriteableBitmap.Decode(stream);
         int width = decoded.PixelSize.Width;
         int height = decoded.PixelSize.Height;
@@ -107,9 +93,8 @@ public class AvaloniaBitmapConverter
         return Paint(MaskOutline.Extract(inMask, width, height), width, height);
     }
 
-    // Le décodeur choisit son format ; seule la disposition des canaux change, et un masque
-    // en niveaux de gris porte la même valeur dans chacun. Le pas se déduit de la foulée
-    // plutôt que d'un format supposé.
+    // The decoder picks its format; a grayscale mask carries the same value in every channel,
+    // so the step is derived from the stride rather than from an assumed format.
     private static unsafe void ReadMask(ILockedFramebuffer frame, bool[] inMask, int width, int height)
     {
         int bytesPerPixel = frame.RowBytes / width;
@@ -123,7 +108,6 @@ public class AvaloniaBitmapConverter
         }
     }
 
-    // Opaque red where the contour runs, fully transparent everywhere else.
     private static Bitmap Paint(bool[] outline, int width, int height)
     {
         var rgba = new byte[width * height * 4];

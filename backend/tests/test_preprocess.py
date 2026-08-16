@@ -3,7 +3,7 @@ import binascii
 import numpy as np
 import pytest
 
-from infrastructure.ml.postprocess import encode_mask_png_base64
+from infrastructure.ml.postprocess import encode_contours_png_base64, select_carotid_contours
 from infrastructure.ml.preprocess import decode_base64_image, preprocess_image
 
 
@@ -32,10 +32,10 @@ class TestPreprocessImage:
 
 
 class TestDecodeBase64Image:
-    def test_roundtrips_through_encode_mask_png_base64(self) -> None:
+    def test_roundtrips_through_encode_contours_png_base64(self) -> None:
         mask = np.zeros((10, 10), dtype=np.uint8)
         mask[2:5, 2:5] = 1
-        encoded = encode_mask_png_base64(mask, width=10, height=10)
+        encoded = encode_contours_png_base64(select_carotid_contours(mask), width=10, height=10)
 
         decoded = decode_base64_image(encoded)
 

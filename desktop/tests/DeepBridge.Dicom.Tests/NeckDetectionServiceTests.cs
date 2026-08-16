@@ -132,6 +132,15 @@ public class NeckDetectionServiceTests
     }
 
     [Fact]
+    public void SelectNeckRange_Throws_WhenNoRatioWasComputed()
+    {
+        // Public entry point used by the calibration tool with a cached curve; an empty one
+        // used to throw from Keys.Min().
+        Assert.Throws<ArgumentException>(
+            () => NeckDetectionService.SelectNeckRange([], fallbackSlice: 0, boundaryRatioOfPeak: 0.5));
+    }
+
+    [Fact]
     public async Task DetectNeckAsync_ThrowsOperationCanceled_WhenTokenAlreadyCancelled()
     {
         bool[] isAirBySlice = [false, false, false, true, true, true, true, false, false, false];

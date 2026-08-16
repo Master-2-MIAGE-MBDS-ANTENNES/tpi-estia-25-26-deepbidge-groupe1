@@ -1,17 +1,21 @@
 import base64
+from collections.abc import Sequence
 from typing import Any
 
 import cv2
 import numpy as np
 from numpy.typing import NDArray
 
+Contour = NDArray[Any]
 
-def select_carotid_contours(mask: NDArray[Any]) -> list[NDArray[Any]]:
-    """Les deux plus grands contours du masque, rendus dans l'ordre gauche puis droite.
 
-    Le tri par aire est ce qui ecarte le bruit. Un masque reel ne porte pas deux taches
-    mais des dizaines ; prendre les deux plus a gauche revient a mesurer deux taches du
-    meme cote du patient, ou deux artefacts du bord de l'image.
+def select_carotid_contours(mask: NDArray[Any]) -> list[Contour]:
+    """The two largest contours of the mask. Which side each belongs to is contour_areas'
+    business, not this function's.
+
+    Sorting by area is what rejects noise: a real mask carries dozens of blobs, so taking
+    the two leftmost measures two blobs on the same side of the patient, or two edge
+    artefacts.
     """
     flat = np.squeeze(mask)
     _, thresh = cv2.threshold((flat * 255).astype(np.uint8), 127, 255, cv2.THRESH_BINARY)
@@ -24,31 +28,52 @@ def select_carotid_contours(mask: NDArray[Any]) -> list[NDArray[Any]]:
             centre_x = moments["m10"] / moments["m00"]
             shapes.append((cv2.contourArea(contour), centre_x, contour))
 
-    # D'abord les deux plus grandes, ensuite seulement l'ordre anatomique.
+    # Two largest first, deterministic order afterwards.
     shapes.sort(key=lambda shape: shape[0], reverse=True)
     kept = sorted(shapes[:2], key=lambda shape: shape[1])
     return [contour for _, _, contour in kept]
 
 
-def extract_carotid_areas(mask: NDArray[Any]) -> tuple[float, float]:
-    """Aires (px^2) des deux carotides retenues, gauche puis droite."""
-    areas = [float(cv2.contourArea(contour)) for contour in select_carotid_contours(mask)]
+def contour_areas(contours: Sequence[Contour], image_width: int) -> tuple[float, float]:
+    """Areas (px^2) of the retained carotids, the patient's left one first.
 
-    if len(areas) >= 2:
-        return areas[0], areas[1]
-    if len(areas) == 1:
-        return areas[0], 0.0
-    return 0.0, 0.0
+    The side comes from the contour's position relative to the midline, never from its rank.
+    In an axial acquisition the column index grows towards the patient's left, so a contour
+    past the midline is on the patient's LEFT -- the blob further right in the image.
+
+    A slice where the model finds a single contour, or two on the same side, therefore
+    leaves the other side at zero rather than borrowing this one. That side then comes out
+    unmeasurable with a named reason, which is the failure #11 measured and that nothing
+    used to signal.
+
+    ponytail: assumes ImageOrientationPatient = [1,0,0,0,1,0], which 39 of 40 measured
+    studies carry. A series acquired otherwise would have to send its orientation.
+    """
+    midline = image_width / 2
+    left = right = 0.0
+
+    for contour in contours:
+        moments = cv2.moments(contour)
+        if moments["m00"] == 0:
+            continue
+
+        centre_x = moments["m10"] / moments["m00"]
+        area = float(cv2.contourArea(contour))
+        if centre_x >= midline:
+            left = max(left, area)
+        else:
+            right = max(right, area)
+
+    return left, right
 
 
-def encode_mask_png_base64(mask: NDArray[Any], width: int, height: int) -> str:
-    """Le masque reduit aux deux contours retenus : l'image montre ce qui a ete mesure.
+def encode_contours_png_base64(contours: Sequence[Contour], width: int, height: int) -> str:
+    """The retained contours as a filled mask: the image shows what was measured.
 
-    Renvoyer le masque brut affichait des dizaines de taches a cote de deux chiffres
-    issus de deux d'entre elles, sans jamais dire lesquelles. Un clinicien ne pouvait
-    donc pas juger si le logiciel regardait les bons vaisseaux.
+    Returning the raw mask showed dozens of blobs next to two numbers taken from two of
+    them, without ever saying which two.
     """
     retained = np.zeros((height, width), dtype=np.uint8)
-    cv2.drawContours(retained, select_carotid_contours(mask), -1, 255, thickness=cv2.FILLED)
+    cv2.drawContours(retained, list(contours), -1, 255, thickness=cv2.FILLED)
     _, buffer = cv2.imencode(".png", retained)
     return base64.b64encode(buffer).decode("utf-8")

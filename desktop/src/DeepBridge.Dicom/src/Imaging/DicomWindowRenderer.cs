@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using DeepBridge.Dicom.Models;
 
 namespace DeepBridge.Dicom.Imaging;
@@ -14,7 +15,9 @@ public class DicomWindowRenderer
         int width = Math.Max(1, windowWidth ?? metadata.WindowWidth);
         int center = windowCenter ?? metadata.WindowCenter;
 
-        var pixelDataArray = metadata.PixelData.ToArray();
+        // AsSpan and not ToArray: this runs per displayed slice and for every slice of the
+        // neck search, and each copy is half a megabyte.
+        var pixelDataArray = CollectionsMarshal.AsSpan(metadata.PixelData);
         var mask = (ushort)(ushort.MaxValue >> (metadata.BitsAllocated - metadata.BitsStored));
         var maxValue = Math.Pow(2, metadata.BitsStored);
         var windowHalf = ((width - 1) / 2.0) - 0.5;

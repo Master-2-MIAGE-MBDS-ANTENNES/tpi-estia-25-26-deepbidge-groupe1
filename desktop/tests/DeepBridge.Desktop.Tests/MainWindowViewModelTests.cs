@@ -5,7 +5,7 @@ namespace DeepBridge.Desktop.Tests;
 
 public class MainWindowViewModelTests
 {
-    // Store substitué : pas de fichier réel, comme FakeApiClient pour StenosisAnalysisViewModel.
+    // Substituted store: no real file on disk.
     private sealed class FakePreferencesStore : IPreferencesStore
     {
         private AppPreferences _stored = new();
@@ -70,7 +70,7 @@ public class MainWindowViewModelTests
         var root = Directory.CreateTempSubdirectory("main-window-vm-tests-");
         try
         {
-            // Le cas vécu : l'utilisateur sélectionne la série elle-même, pas son parent.
+            // The real case: the user picks the series itself, not its parent.
             CreateFolderWithDicomFiles(root.FullName, ".", fileCount: 40);
 
             var vm = new MainWindowViewModel(new FakePreferencesStore());

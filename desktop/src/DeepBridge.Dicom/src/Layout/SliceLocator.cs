@@ -2,11 +2,11 @@ using DeepBridge.Dicom.Models;
 
 namespace DeepBridge.Dicom.Layout;
 
-/// <summary>Le plan dans lequel la coupe a ete acquise, deduit de la normale au plan
-/// (produit vectoriel des axes ligne/colonne d'`ImageOrientationPatient`).</summary>
+/// <summary>Acquisition plane, from the normal to the slice (cross product of the row and
+/// column axes of ImageOrientationPatient).</summary>
 public enum AcquisitionPlane
 {
-    /// <summary>Tag manquant : impossible a determiner.</summary>
+    /// <summary>Tag missing: cannot be determined.</summary>
     Unknown,
     Axial,
     Sagittal,
@@ -14,14 +14,11 @@ public enum AcquisitionPlane
     Oblique,
 }
 
-/// <summary>Calcul pur pour la vue de repere (#40) : ou se trouve la coupe courante et la
-/// plage analysee le long de la serie, tete en haut quel que soit le sens d'acquisition, et
-/// dans quel plan la coupe est vue. Ne connait ni Avalonia ni le rendu -- testable sans
-/// environnement graphique, comme VolumePointCloudBuilder.</summary>
+/// <summary>Pure geometry for the position gauge: where the current slice and the analysed
+/// range sit along the series, head up whatever the acquisition direction.</summary>
 public static class SliceLocator
 {
-    /// <summary>Position normalisee (0 = tete, 1 = pieds) du curseur et de la plage analysee,
-    /// pretes a etre multipliees par la hauteur en pixels du repere.</summary>
+    /// <summary>Normalised positions, 0 at the head and 1 at the feet.</summary>
     public readonly record struct SlicePosition(double MarkerFromHead, double RangeStartFromHead, double RangeEndFromHead);
 
     public static SlicePosition Compute(
@@ -32,9 +29,8 @@ public static class SliceLocator
             return new SlicePosition(0, 0, 0);
         }
 
-        // Absent (tag manquant sur l'une des coupes extremes), on suppose l'indice croissant
-        // vers la tete : c'est la convention la plus frequente dans le jeu de donnees, et
-        // l'objectif du repere est l'ordre de grandeur, pas la precision.
+        // Unknown direction defaults to head-ward: the most frequent convention in the dataset,
+        // and the gauge is about magnitude, not precision.
         bool towardHead = indexIncreasesTowardHead ?? true;
 
         double FromHead(int index)
@@ -50,10 +46,9 @@ public static class SliceLocator
     }
 
     /// <summary>
-    /// True si l'indice de coupe croissant avance vers la tete, false vers les pieds, null si
-    /// la geometrie manque sur l'une des coupes extremes. En espace patient DICOM (LPS),
-    /// `ImagePositionPatient[2]` est directement la coordonnee superieure : nul besoin des axes
-    /// ligne/colonne pour cette comparaison grossiere entre deux coupes.
+    /// True if an increasing slice index moves towards the head, null if the geometry is missing
+    /// on either end slice. In DICOM patient space (LPS), ImagePositionPatient[2] is directly
+    /// the superior coordinate.
     /// </summary>
     public static bool? IndexIncreasesTowardHead(DicomMetadata first, DicomMetadata last)
     {
@@ -66,12 +61,6 @@ public static class SliceLocator
         return lastPosition[2] > firstPosition[2];
     }
 
-    /// <summary>
-    /// Plan d'acquisition, pour dire a l'utilisateur ce qu'il regarde ("vue axiale, du
-    /// dessus" plutot que rien). La normale au plan (produit vectoriel des axes ligne/colonne)
-    /// domine un axe patient quand l'acquisition est franchement axiale, sagittale ou coronale ;
-    /// sinon c'est une coupe oblique.
-    /// </summary>
     public static AcquisitionPlane DeterminePlane(DicomMetadata slice)
     {
         if (slice.ImageOrientationPatient is not { Length: 6 } orientation)
@@ -90,8 +79,8 @@ public static class SliceLocator
         double posterior = Math.Abs(normalPosterior);
         double superior = Math.Abs(normalSuperior);
 
-        // Une acquisition franchement transverse/sagittale/coronale a sa normale presque
-        // entierement sur un seul axe patient ; en dessous, c'est une coupe oblique.
+        // A squarely transverse/sagittal/coronal acquisition has its normal almost entirely on
+        // one patient axis; below that, the slice is oblique.
         const double dominanceThreshold = 0.8;
         if (superior >= dominanceThreshold)
         {

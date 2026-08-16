@@ -13,8 +13,6 @@ namespace DeepBridge.Desktop.Presentation.ViewModels;
 
 public partial class MainWindowViewModel : ObservableObject
 {
-    // Assez pour reperer un dossier ou une etude d'un coup d'oeil, pas assez pour que la liste
-    // remplace la navigation qu'elle est censee eviter.
     private const int MaxRecentFolders = 5;
 
     private const int MaxRecentStudies = 10;
@@ -38,15 +36,13 @@ public partial class MainWindowViewModel : ObservableObject
     [ObservableProperty]
     private bool _hasSelection;
 
-    /// <summary>Pourquoi la liste est vide, et quoi faire. Vide quand il n'y a rien à signaler.</summary>
+    /// <summary>Why the list is empty, and what to do. Empty when there is nothing to report.</summary>
     [ObservableProperty]
     private string _folderHint = string.Empty;
 
-    /// <summary>Le plus recent en tete. Cliquer dessus rouvre le dossier sans repasser par le
-    /// selecteur natif.</summary>
+    /// <summary>Most recent first.</summary>
     public ObservableCollection<string> RecentFolders { get; } = new();
 
-    /// <summary>Idem pour les etudes deja ouvertes : #25 partie 2.</summary>
     public ObservableCollection<RecentStudy> RecentStudies { get; } = new();
 
     public MainWindowViewModel() : this(new JsonPreferencesStore())
@@ -68,8 +64,7 @@ public partial class MainWindowViewModel : ObservableObject
             RecentStudies.Add(study);
         }
 
-        // Un dernier dossier disparu (cle USB debranchee, partage reseau coupe) ne doit pas
-        // empecher l'application de s'ouvrir : au pire, on retombe sur un ecran vide a naviguer.
+        // A vanished last folder (unplugged drive, dropped share) must not block startup.
         if (!string.IsNullOrEmpty(preferences.LastRootFolder) && Directory.Exists(preferences.LastRootFolder))
         {
             try
@@ -83,8 +78,7 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    /// <summary>Charge un dossier racine et le retient : chemin unique par lequel passer, que
-    /// ce soit depuis le selecteur, un dossier recent, ou le dernier dossier au demarrage.</summary>
+    /// <summary>The single path in: file picker, recent folder, or last folder at startup.</summary>
     public void OpenRootFolder(string path)
     {
         DefaultDirectory = path;
@@ -119,7 +113,6 @@ public partial class MainWindowViewModel : ObservableObject
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // Une série illisible ne doit pas laisser l'écran vide sans un mot.
             SelectedFolderSummary = null;
             PreviewImage = null;
             HasSelection = false;
@@ -127,8 +120,8 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    // Le niveau de dossier choisi est la cause la plus fréquente : l'arborescence du dataset
-    // fait quatre niveaux, et trois d'entre eux donnent une liste vide.
+    // The dataset tree is four levels deep and three of them yield an empty list, so the
+    // wrong folder level is the most frequent cause.
     private static string ExplainEmptyList(string path)
     {
         int loose = DicomSeriesReader.CountDicomFiles(path);
@@ -141,8 +134,8 @@ public partial class MainWindowViewModel : ObservableObject
         return "Aucune série d'au moins 10 coupes ici — sélectionnez le dossier parent des séries.";
     }
 
-    /// <summary>Appele une fois l'etude fermee : #7 a montre que la plage cervicale retenue n'est
-    /// connue qu'apres la detection du cou, donc jamais avant que la fenetre d'analyse se ferme.</summary>
+    /// <summary>Called once the study is closed: the cervical range is only known after neck
+    /// detection has run.</summary>
     public void RememberOpenedStudy(RecentStudy study)
     {
         var existing = RecentStudies.FirstOrDefault(s => s.Path == study.Path);

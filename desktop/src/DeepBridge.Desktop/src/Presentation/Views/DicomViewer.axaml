@@ -8,9 +8,6 @@
         x:DataType="vm:DicomViewerViewModel"
         Title="DicomViewr">
     <Window.Styles>
-        <!-- Bloc d'attente : la forme de ce qui va s'afficher, plutôt qu'un sablier qui ne
-             dit rien. La pulsation signale que ça travaille, sans prétendre à une progression
-             qu'on ne connaît pas. -->
         <Style Selector="Border.skeleton">
             <Setter Property="Background" Value="#26808080"/>
             <Setter Property="CornerRadius" Value="4"/>
@@ -28,12 +25,11 @@
     </Window.Styles>
     <Panel>
     <DockPanel Margin="10" IsVisible="{Binding !IsLoading}">
-        <!-- Gauche : les outils. Droite : ce que le logiciel a trouvé. -->
         <Grid ColumnDefinitions="300, *, 360">
             <DockPanel Grid.Column="0" Margin="5">
                 <StackPanel DockPanel.Dock="Bottom" Spacing="2">
                     <Button Content="Réinitialiser les sélections" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="ResetSelection_Click"></Button>
-                    <!-- Trois états : indéterminé = inconnu, jamais assimilé à « asymptomatique ». -->
+                    <!-- Three states: indeterminate is unknown, never read as "asymptomatic". -->
                     <CheckBox x:Name="SymptomaticCheck" IsThreeState="True" IsChecked="{x:Null}"
                               Content="Patient symptomatique (AIT/AVC)"
                               ToolTip.Tip="Coché = symptomatique, décoché = asymptomatique, tiret = inconnu. N'agit que sur le seuil de la recommandation clinique, pas sur les mesures ni sur l'image."/>
@@ -43,8 +39,8 @@
                     <TextBlock Text="Fenêtrage" FontWeight="Bold"/>
                     <TextBlock Text="Quelle plage de densités (Hounsfield) est étalée du noir au blanc. Hors plage : tout noir ou tout blanc."
                                FontSize="11" Opacity="0.7" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                    <!-- Bornes = plage Hounsfield utile d'un scanner. -1 était un minimum absurde :
-                         il écrasait tout préréglage négatif (Poumon, centre -600) en le clampant. -->
+                    <!-- Bounds are the usable Hounsfield range: a floor at -1 clamped every
+                         negative preset (Lung sits at -600). -->
                     <TextBlock x:Name="WindowCenterSliderLabel" TextAlignment="Center" Text="Centre (HU)"></TextBlock>
                     <Slider x:Name="WindowCenterSlider"
                             TickFrequency="1"
@@ -78,21 +74,16 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <Image x:Name="SliceRepresentation" Stretch="Uniform"/>
-                    <!-- Masque de segmentation aligné sur la coupe : même cellule, même Stretch.
-                         Il revient en 256x256 (résolution du modèle) et la coupe est en 512x512 :
-                         les deux étant carrés, Stretch="Uniform" suffit à les superposer.
-                         Opaque : c'est un contour, pas un aplat — il n'a rien à laisser voir
-                         au travers, et l'atténuer ne ferait que le rendre douteux. -->
+                    <!-- Mask overlaid on the slice: same cell, same Stretch. It comes back at
+                         256x256 and the slice is 512x512, both square, so Uniform aligns them. -->
                     <Image x:Name="MaskOverlay" Stretch="Uniform" IsVisible="False"/>
-                    <!-- Une coupe hors plage analysée n'est pas une coupe sans carotide. -->
                     <TextBlock x:Name="OutOfRangeHint" IsVisible="False"
                                Text="Coupe hors de la plage analysée"
                                VerticalAlignment="Top" HorizontalAlignment="Center"
                                Margin="0,6,0,0" FontSize="11" Opacity="0.7"/>
 
-                    <!-- Repère de position (#40) : où la coupe courante se situe dans le
-                         patient, tête en haut, avec la plage analysée matérialisée dessus.
-                         Purement géométrique — pas une reconstruction d'image. -->
+                    <!-- Where the current slice sits in the patient, head up, with the analysed
+                         range drawn on it. Purely geometric, not a reconstructed image. -->
                     <Border x:Name="SliceLocatorWidget"
                             HorizontalAlignment="Right" VerticalAlignment="Top"
                             Margin="0,6,6,0" Padding="6"
@@ -133,10 +124,8 @@
                     </StackPanel>
                 </Grid>
             </DockPanel>
-            <!-- Panneau latéral, deux blocs : qui est le patient, puis l'état de ses carotides. -->
             <DockPanel Grid.Column="2" Margin="5">
 
-                <!-- Bloc 1 : le patient. Hors du défilement, il ne quitte jamais l'écran. -->
                 <Border DockPanel.Dock="Top" BorderBrush="Gray" BorderThickness="1"
                         CornerRadius="4" Padding="12" Margin="0,0,0,10">
                     <StackPanel Spacing="4">
@@ -157,12 +146,11 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Bloc 2 : l'état des carotides. DataContext posé en code-behind sur ce panneau,
-                     comme dans MainWindow : pas de saut par une propriété nulle au démarrage. -->
+                <!-- DataContext set in code-behind, as in MainWindow. -->
                 <DockPanel x:Name="AnalysisPanel" x:DataType="vm:StenosisAnalysisViewModel">
 
-                    <!-- Le disclaimer est une recommandation thérapeutique : hors du défilement,
-                         il ne peut pas être poussé hors de l'écran par un résultat long. -->
+                    <!-- The disclaimer is a therapeutic recommendation: outside the scroll, a
+                         long result cannot push it off screen. -->
                     <Border DockPanel.Dock="Bottom" BorderBrush="Gray" BorderThickness="1"
                             CornerRadius="4" Padding="8" Margin="0,8,0,0"
                             IsVisible="{Binding Disclaimer, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
@@ -174,27 +162,23 @@
                         <StackPanel Spacing="8">
                             <TextBlock Text="ÉTAT DES CAROTIDES" FontSize="11" FontWeight="Bold" Opacity="0.6"/>
 
-                            <!-- Attente, erreur, ou plage vide : jamais un panneau muet. -->
                             <TextBlock Text="{Binding Status}" TextWrapping="Wrap"
                                        IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
 
-                            <!-- Le seul bouton d'analyse, et il n'existe que quand il y a
-                                 quelque chose à décider : réessayer après un échec, ou
-                                 autoriser l'envoi vers un service non local. -->
+                            <!-- The only analysis button, and it exists only when there is
+                                 something to decide. -->
                             <Button Content="Réessayer l'analyse" HorizontalAlignment="Stretch"
                                     HorizontalContentAlignment="Center"
                                     IsVisible="{Binding CanRetry}"
                                     IsEnabled="{Binding !IsBusy}"
                                     Click="Retry_Click"/>
 
-                            <!-- Pendant l'inférence, les deux colonnes existent déjà en creux :
-                                 le panneau ne saute pas d'un vide à un résultat. -->
                             <Grid ColumnDefinitions="*,*" IsVisible="{Binding IsBusy}">
                                 <Border Classes="skeleton" Height="200" Margin="0,0,4,0"/>
                                 <Border Grid.Column="1" Classes="skeleton" Height="200" Margin="4,0,0,0"/>
                             </Grid>
 
-                            <!-- Un seul gabarit pour les deux côtés : la symétrie est structurelle. -->
+                            <!-- One template for both sides: the symmetry is structural. -->
                             <ItemsControl ItemsSource="{Binding Sides}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
@@ -209,7 +193,6 @@
                                                 <TextBlock Text="{Binding Label}" FontSize="11" FontWeight="Bold"
                                                            Opacity="0.6" TextWrapping="Wrap"/>
 
-                                                <!-- Côté non mesurable : la colonne reste et dit pourquoi. -->
                                                 <StackPanel Spacing="4" IsVisible="{Binding !IsMeasured}">
                                                     <TextBlock Text="Non mesurable" FontSize="14" FontWeight="SemiBold"
                                                                Foreground="OrangeRed" TextWrapping="Wrap"/>
@@ -218,8 +201,6 @@
                                                 </StackPanel>
 
                                                 <StackPanel Spacing="4" IsVisible="{Binding IsMeasured}">
-                                                    <!-- La synthèse est la conduite à tenir de l'API : aucun seuil
-                                                         de sténose n'est rejoué ici. -->
                                                     <TextBlock Text="{Binding Recommendation}" FontSize="14"
                                                                FontWeight="SemiBold" TextWrapping="Wrap"
                                                                IsVisible="{Binding HasRecommendation}"/>
@@ -237,8 +218,6 @@
                                                                    FontSize="16" FontWeight="SemiBold"/>
                                                     </Grid>
 
-                                                    <!-- Les diamètres sont ce dont les pourcentages sont issus :
-                                                         subordonnés, jamais au même rang qu'eux. -->
                                                     <TextBlock Text="calculés à partir de" FontSize="10" Opacity="0.5"
                                                                Margin="0,4,0,0"/>
                                                     <TextBlock Text="{Binding Diameters}" FontSize="11" Opacity="0.7"
@@ -262,7 +241,7 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
 
-                            <!-- Un pourcentage ne s'affiche jamais sans nommer sa méthode (contrat 2.1.0). -->
+                            <!-- A percentage is never shown without naming its method (contract 2.1.0). -->
                             <TextBlock Text="{Binding Method, StringFormat='Méthode : {0}'}" FontSize="11"
                                        Opacity="0.7" TextWrapping="Wrap"
                                        IsVisible="{Binding Method, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
@@ -276,13 +255,11 @@
         </Grid>
     </DockPanel>
 
-    <!-- Lecture de la série : la fenêtre est déjà là et montre la forme de ce qui arrive,
-         au lieu de rester figée le temps de lire 500 à 1400 fichiers. -->
+    <!-- Shown while the series is read: the shape of what is coming, rather than a frozen window. -->
     <DockPanel Margin="10" IsVisible="{Binding IsLoading}">
         <TextBlock DockPanel.Dock="Bottom" Text="{Binding LoadingStatus}" TextWrapping="Wrap"
                    Margin="5,10,5,0" Opacity="0.7" HorizontalAlignment="Center"/>
         <Grid ColumnDefinitions="300, *, 360">
-            <!-- Colonne des outils -->
             <StackPanel Grid.Column="0" Margin="5" Spacing="10" VerticalAlignment="Top">
                 <Border Classes="skeleton" Height="14" Width="90" HorizontalAlignment="Left"/>
                 <Border Classes="skeleton" Height="10"/>
@@ -292,7 +269,6 @@
                 <Border Classes="skeleton" Height="32" Margin="0,10,0,0"/>
             </StackPanel>
 
-            <!-- La coupe -->
             <Grid Grid.Column="1" Margin="5" RowDefinitions="*,Auto">
                 <Border Classes="skeleton" Margin="0,0,0,10"/>
                 <StackPanel Grid.Row="1" Spacing="8">
@@ -301,7 +277,6 @@
                 </StackPanel>
             </Grid>
 
-            <!-- Panneau latéral : patient, puis carotides -->
             <StackPanel Grid.Column="2" Margin="5" Spacing="10" VerticalAlignment="Top">
                 <Border Classes="skeleton" Height="120"/>
                 <Border Classes="skeleton" Height="12" Width="140" HorizontalAlignment="Left"/>

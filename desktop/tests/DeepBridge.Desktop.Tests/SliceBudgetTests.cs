@@ -2,9 +2,7 @@ using DeepBridge.Desktop.Presentation.ViewModels;
 
 namespace DeepBridge.Desktop.Tests;
 
-// Tenir sous le plafond du service est le travail du client. Avant, il rendait la main en
-// demandant a l'utilisateur de reduire la plage : un travail que le logiciel sait faire,
-// delegue a l'humain.
+// Fitting under the service's cap is the client's job, not something to hand back to the user.
 public class SliceBudgetTests
 {
     [Fact]
@@ -44,7 +42,7 @@ public class SliceBudgetTests
     [Fact]
     public void StrideForBudget_KeepsTheFirstSlice_SoTheMaskIndexStaysAnchored()
     {
-        // MaskForSlice mappe l'offset par le pas : le premier envoye doit rester FirstSliceIndex.
+        // MaskForSlice maps the offset through the stride: the first slice sent stays FirstSliceIndex.
         var images = Images(count: 10, size: 300);
 
         int stride = StenosisAnalysisViewModel.StrideForBudget(images, budgetBytes: 1_000);
@@ -61,7 +59,7 @@ public class SliceBudgetTests
     [Fact]
     public void StrideForBudget_OnANonPositiveBudget_FallsBackToEverySlice()
     {
-        // Un plafond absurde ne doit pas produire un pas infini ni une boucle sans fin.
+        // An absurd cap must not produce an infinite stride or an endless loop.
         var images = Images(count: 4, size: 300);
 
         Assert.Equal(1, StenosisAnalysisViewModel.StrideForBudget(images, budgetBytes: 0));
@@ -70,7 +68,7 @@ public class SliceBudgetTests
     private static byte[][] Images(int count, int size) =>
         [.. Enumerable.Range(0, count).Select(_ => new byte[size])];
 
-    // Meme calcul que la production : base64 gonfle la charge utile d'un tiers.
+    // Same arithmetic as production: base64 inflates the payload by a third.
     private static long PayloadOf(IReadOnlyList<byte[]> images, int stride) =>
         images.Where((_, index) => index % stride == 0).Sum(image => (long)image.Length) * 4 / 3;
 }

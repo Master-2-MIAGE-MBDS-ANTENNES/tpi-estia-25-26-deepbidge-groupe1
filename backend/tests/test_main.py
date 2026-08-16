@@ -34,7 +34,7 @@ def test_detect_stenosis_reports_nascet_and_ecst_side_by_side(
     """Identical slices segment identically, so vary the areas to get a real lesion."""
     areas_per_slice = iter([(300.0, 300.0), (300.0, 80.0), (150.0, 300.0), (250.0, 300.0)])
     monkeypatch.setattr(
-        "infrastructure.ml.segmenter.extract_carotid_areas", lambda _mask: next(areas_per_slice)
+        "infrastructure.ml.segmenter.contour_areas", lambda _contours, _width: next(areas_per_slice)
     )
 
     response = client.post("/api/v2/detect-stenosis", json=_payload(slices=4))
@@ -60,7 +60,7 @@ def test_detect_stenosis_reports_the_unmeasurable_side_as_null_with_a_warning(
 ) -> None:
     areas_per_slice = iter([(300.0, 0.0), (80.0, 0.0), (300.0, 0.0)])
     monkeypatch.setattr(
-        "infrastructure.ml.segmenter.extract_carotid_areas", lambda _mask: next(areas_per_slice)
+        "infrastructure.ml.segmenter.contour_areas", lambda _contours, _width: next(areas_per_slice)
     )
 
     response = client.post("/api/v2/detect-stenosis", json=_payload(slices=3))
@@ -78,7 +78,7 @@ def test_recommendation_follows_the_measured_side_and_the_patient_context(
     """Left at ~72% NASCET, right never segmented: one recommendation, one null."""
     areas_per_slice = iter([(1000.0, 0.0), (80.0, 0.0), (1000.0, 0.0)])
     monkeypatch.setattr(
-        "infrastructure.ml.segmenter.extract_carotid_areas", lambda _mask: next(areas_per_slice)
+        "infrastructure.ml.segmenter.contour_areas", lambda _contours, _width: next(areas_per_slice)
     )
 
     response = client.post(
@@ -101,7 +101,7 @@ def test_recommendation_without_patient_context_asks_for_a_specialist(
     """Symptomatic status unknown: no rule applies, and none is assumed."""
     areas_per_slice = iter([(1000.0, 0.0), (80.0, 0.0), (1000.0, 0.0)])
     monkeypatch.setattr(
-        "infrastructure.ml.segmenter.extract_carotid_areas", lambda _mask: next(areas_per_slice)
+        "infrastructure.ml.segmenter.contour_areas", lambda _contours, _width: next(areas_per_slice)
     )
 
     response = client.post("/api/v2/detect-stenosis", json=_payload(slices=3))

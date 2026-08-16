@@ -11,19 +11,16 @@ using DeepBridge.Desktop.Infrastructure.Rendering;
 
 namespace DeepBridge.Desktop.Presentation.ViewModels;
 
-// Orchestrates one call to ai-api: encode the cervical range, post it, expose what to display.
-// No pixel work here -- the PNG encoder is injected because encoding needs Avalonia, and the
-// HTTP client is injected so this can be tested without a server.
+// One call to ai-api: encode the cervical range, post it, expose what to display. The PNG
+// encoder is injected because encoding needs Avalonia, the client so this is testable.
 public partial class StenosisAnalysisViewModel : ObservableObject
 {
-    /// <summary>Doit rester aligné sur `max_content_length_bytes` de l'API (128 Mo), avec une
-    /// marge pour l'enveloppe JSON. Dépassé, le serveur répond 413 après avoir tout reçu. Ce
-    /// budget couvre la série TSA la plus large mesurée (1400 coupes) sans décimer une plage
-    /// cervicale ; `StrideForBudget` reste un filet, pas le comportement nominal. Voir #45.</summary>
+    /// <summary>Must stay under the API's max_content_length_bytes (128 MB), with margin for
+    /// the JSON envelope.</summary>
     private const long MaxPayloadBytes = 120L * 1024 * 1024;
 
-    /// <summary>Libellés des deux colonnes. Le service écrit « gauche »/« droite » dans ses
-    /// avertissements : ces mêmes libellés servent à rattacher un motif à sa colonne.</summary>
+    /// <summary>The service writes these same labels in its warnings, which is how a warning
+    /// is attached to a column.</summary>
     private const string LeftLabel = "Carotide gauche";
 
     private const string RightLabel = "Carotide droite";
@@ -40,22 +37,18 @@ public partial class StenosisAnalysisViewModel : ObservableObject
     [ObservableProperty]
     private bool _isBusy;
 
-    /// <summary>Erreur, ou message d'attente. Vide quand un résultat est affiché.</summary>
+    /// <summary>Error, or waiting message. Empty when a result is shown.</summary>
     [ObservableProperty]
     private string _status = string.Empty;
 
-    /// <summary>Trois états : `null` = inconnu, et l'inconnu n'est jamais remplacé par « non ».</summary>
+    /// <summary>Three states: null is unknown, and unknown is never turned into "no".</summary>
     [ObservableProperty]
     private bool? _symptomatic;
 
-    /// <summary>Les deux carotides, gauche puis droite, dans l'ordre où le panneau les affiche.
-    /// Vide tant qu'aucune analyse n'a abouti. Une seule collection : les deux côtés passent par
-    /// le même gabarit et restent donc traités symétriquement.</summary>
     [ObservableProperty]
     private IReadOnlyList<CarotidSideViewModel> _sides = [];
 
-    /// <summary>Avertissements qui ne visent aucun côté en particulier — ceux qui en visent un
-    /// sont affichés dans sa colonne.</summary>
+    /// <summary>Warnings that target no side in particular.</summary>
     [ObservableProperty]
     private string _warnings = string.Empty;
 
@@ -65,24 +58,22 @@ public partial class StenosisAnalysisViewModel : ObservableObject
     [ObservableProperty]
     private string _method = string.Empty;
 
-    /// <summary>Masques de segmentation, un par coupe envoyée. Vide tant qu'aucune analyse n'a abouti.</summary>
+    /// <summary>One per slice sent.</summary>
     public IReadOnlyList<byte[]> Masks { get; private set; } = [];
 
-    /// <summary>Indice, dans la série, de la première coupe envoyée : les masques et les index de l'API en dépendent.</summary>
     public int FirstSliceIndex { get; private set; }
 
-    /// <summary>Pas d'échantillonnage : 1 = toutes les coupes de la plage ont été envoyées.</summary>
+    /// <summary>Sampling step: 1 means every slice of the range was sent.</summary>
     public int Stride { get; private set; } = 1;
 
     public bool HasResult => Masks.Count > 0;
 
-    /// <summary>Une action a échoué ou attend un acte explicite : proposer de réessayer.</summary>
     [ObservableProperty]
     private bool _canRetry;
 
     private string _samplingWarning = string.Empty;
 
-    /// <summary>Masque correspondant à une coupe de la série, ou `null` si elle n'a pas été analysée.</summary>
+    /// <summary>The mask for a slice of the series, or null if it was not analysed.</summary>
     public byte[]? MaskForSlice(int sliceIndex)
     {
         int offset = sliceIndex - FirstSliceIndex;
@@ -96,10 +87,9 @@ public partial class StenosisAnalysisViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Le pas qui fait tenir <paramref name="images"/> sous <paramref name="budgetBytes"/> une fois
-    /// encodées en base64 (×4/3). Décime plutôt que tronquer : la couverture anatomique reste
-    /// entière de bout en bout, seule la densité en z baisse — une sténose fait plusieurs
-    /// millimètres, une coupe 0,625 mm.
+    /// The step that fits <paramref name="images"/> under <paramref name="budgetBytes"/> once
+    /// base64-encoded (x4/3). Decimating rather than truncating keeps the anatomical coverage
+    /// whole: a stenosis spans millimetres, a slice is 0.625 mm.
     /// </summary>
     public static int StrideForBudget(IReadOnlyList<byte[]> images, long budgetBytes)
     {
@@ -109,8 +99,8 @@ public partial class StenosisAnalysisViewModel : ObservableObject
             return 1;
         }
 
-        // ponytail: pas uniforme dimensionne sur la taille moyenne. Les PNG varient d'une coupe
-        // à l'autre ; la boucle ci-dessous vérifie donc le pas obtenu au lieu de s'y fier.
+        // ponytail: uniform step sized on the average; PNG sizes vary, so the loop checks the
+        // step it got instead of trusting it.
         int stride = (int)Math.Ceiling((double)total / budgetBytes);
         while (stride < images.Count
                && images.Where((_, index) => index % stride == 0).Sum(image => (long)image.Length) * 4 / 3
@@ -122,8 +112,8 @@ public partial class StenosisAnalysisViewModel : ObservableObject
         return stride;
     }
 
-    /// <param name="minSlice">Borne basse de la plage cervicale, 1-based comme dans l'UI.</param>
-    /// <param name="maxSlice">Borne haute incluse, 1-based.</param>
+    /// <param name="minSlice">Lower bound of the cervical range, 1-based as in the UI.</param>
+    /// <param name="maxSlice">Upper bound, inclusive, 1-based.</param>
     public async Task AnalyzeAsync(
         DicomMetadata[] slices, int minSlice, int maxSlice, CancellationToken cancellationToken = default)
     {
@@ -137,7 +127,6 @@ public partial class StenosisAnalysisViewModel : ObservableObject
             return;
         }
 
-        // pixel_spacing_mm est obligatoire : sans échelle, l'API répondrait 422. On le dit ici.
         var reference = slices[first];
         if (reference.PixelSpacingRow is not double rowMm || reference.PixelSpacingColumn is not double columnMm)
         {
@@ -149,14 +138,11 @@ public partial class StenosisAnalysisViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            // L'encodage PNG de la plage tenait le thread UI : sur une série entière, l'application
-            // paraissait plantée pendant tout l'encodage, avant même le premier octet réseau.
+            // Off the UI thread: encoding a whole range froze the window before the first byte.
             Status = $"Encodage de {last - first + 1} coupes…";
             var images = await Task.Run(
                 () => slices[first..(last + 1)].Select(_encodePng).ToList(), cancellationToken);
 
-            // Tenir dans le plafond du service est le travail du client, pas celui de
-            // l'utilisateur : il échantillonne au lieu de demander de réduire la plage.
             Stride = StrideForBudget(images, MaxPayloadBytes);
             if (Stride > 1)
             {
@@ -166,8 +152,8 @@ public partial class StenosisAnalysisViewModel : ObservableObject
                                  + "entière, la résolution en z est réduite.";
             }
 
-            // Le service mesure les aires sur les coupes envoyées, pas sur la grille du DICOM :
-            // le PixelSpacing du tag décrirait une résolution que l'API ne voit jamais (#34).
+            // Areas are measured on the slices sent, not on the DICOM grid: the tag's
+            // PixelSpacing would describe a resolution the API never sees (#34).
             var request = new DetectStenosisRequest
             {
                 Images = images,
@@ -210,12 +196,9 @@ public partial class StenosisAnalysisViewModel : ObservableObject
         }
     }
 
-    /// <summary>Tentatives avant d'admettre l'échec. Un service qui démarre, un modèle qui se
-    /// charge ou un réseau qui hoquette ne sont pas des erreurs à montrer au praticien.</summary>
     private const int MaxAttempts = 3;
 
-    // Ne réessaie que ce qui a une chance de passer à la tentative suivante : indisponibilité,
-    // délai, panne serveur. Une requête invalide (422) ou trop grosse (413) ne changera pas.
+    // Only retries what a later attempt could fix: unavailability, timeout, server failure.
     private async Task<DetectStenosisResponse> SendWithRetriesAsync(
         DetectStenosisRequest request, CancellationToken cancellationToken)
     {
@@ -285,13 +268,12 @@ public partial class StenosisAnalysisViewModel : ObservableObject
             ? CarotidSideViewModel.Unmeasurable(label, Reason(label, warnings))
             : CarotidSideViewModel.Measured(label, measurement, recommendation, firstSliceIndex);
 
-    // Un côté non mesurable garde sa colonne : sans motif, elle serait un trou muet.
     private static string Reason(string label, IEnumerable<string> warnings) =>
         warnings.FirstOrDefault(warning => Mentions(warning, label))
         ?? "Le service n'a pas précisé le motif.";
 
-    // Le contrat ne rattache un avertissement à un côté que par le texte que le service écrit.
-    // ponytail: match sur le libellé, un code par côté dans le contrat serait plus solide.
+    // ponytail: the contract ties a warning to a side by its text only; a per-side code in the
+    // contract would be sturdier.
     private static bool Mentions(string warning, string label) =>
         warning.Contains(label, StringComparison.OrdinalIgnoreCase);
 
