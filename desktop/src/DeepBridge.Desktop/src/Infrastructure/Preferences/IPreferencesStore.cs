@@ -1,7 +1,6 @@
 namespace DeepBridge.Desktop.Infrastructure.Preferences;
 
-// Injecte dans MainWindowViewModel comme IStenosisApiClient l'est dans StenosisAnalysisViewModel :
-// le ViewModel se teste sans toucher le disque.
+// Injected into MainWindowViewModel so it can be tested without touching the disk.
 public interface IPreferencesStore
 {
     AppPreferences Load();

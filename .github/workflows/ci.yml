@@ -1,15 +1,25 @@
 name: CI
 
+# Pull requests only. A `push` trigger on main/dev would fire *after* the merge, too late to
+# block anything; what keeps a direct push out is branch protection on those branches, not a
+# workflow trigger.
 on:
   pull_request:
-    # dev est la branche d'integration : une PR non verifiee y entre sinon, et
-    # main ne voit le probleme qu'au merge suivant.
     branches: [main, dev]
+
+permissions:
+  contents: read
+
+# A new push to the same PR cancels the run still in flight.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   python:
     name: Python ${{ matrix.python-version }} (backend)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     # Both ends of the range declared in pyproject.toml (>=3.12,<3.14), so the
     # supported versions are the tested ones.
     strategy:
@@ -24,12 +34,15 @@ jobs:
         with:
           lfs: true # tests load the real U-Net model
 
+      # Before setup-python, which needs poetry on PATH to resolve the cache.
+      - name: Install Poetry
+        run: pipx install poetry
+
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-
-      - name: Install Poetry
-        run: pip install poetry
+          cache: poetry
+          cache-dependency-path: backend/poetry.lock
 
       - name: Install dependencies
         run: poetry install
@@ -44,19 +57,27 @@ jobs:
         run: poetry run mypy
 
       - name: pytest
-        run: poetry run pytest --cov
+        run: poetry run pytest
 
   dotnet:
     name: .NET (DeepBridge.slnx)
     # windows-latest is the only platform validated so far. Revisit if Avalonia
     # needs cross-platform CI.
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
 
       - name: Restore
         run: dotnet restore DeepBridge.slnx
@@ -72,10 +93,11 @@ jobs:
 
   contract:
     name: Contrat -> client C# genere
-    # Le contrat est la source de verite : un client non regenere doit faire echouer la PR,
-    # pas dormir dans le depot. La version de NSwag est figee, sinon l'en-tete du fichier
-    # genere change et le diff devient un faux positif.
+    # The contract is the source of truth: a client that was not regenerated must fail the PR
+    # rather than sleep in the repo. The NSwag version is pinned, otherwise the generated
+    # file's header changes and the diff becomes a false positive.
     runs-on: windows-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 

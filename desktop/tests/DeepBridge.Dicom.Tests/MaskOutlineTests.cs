@@ -7,7 +7,7 @@ public class MaskOutlineTests
     [Fact]
     public void Extract_KeepsTheBorderAndHollowsTheInside()
     {
-        // Carré plein 3x3 au centre d'une image 5x5 : son seul pixel intérieur est le centre.
+        // A filled 3x3 square in a 5x5 image: its only interior pixel is the centre.
         var mask = Square(5, 5, left: 1, top: 1, size: 3);
 
         var outline = MaskOutline.Extract(mask, 5, 5);
@@ -32,8 +32,8 @@ public class MaskOutlineTests
     [Fact]
     public void Extract_OnAMaskTouchingTheEdge_StaysClosed()
     {
-        // Le bord de l'image compte comme extérieur : sans ça le contour serait ouvert
-        // sur une carotide coupée par le cadre.
+        // The image edge counts as outside, otherwise a carotid cut by the frame would have
+        // an open contour.
         var mask = Square(3, 3, left: 0, top: 0, size: 3);
 
         var outline = MaskOutline.Extract(mask, 3, 3);

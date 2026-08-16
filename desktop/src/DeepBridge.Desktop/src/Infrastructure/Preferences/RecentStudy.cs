@@ -1,8 +1,7 @@
 namespace DeepBridge.Desktop.Infrastructure.Preferences;
 
-// Ce qui est autorise a survivre entre deux lancements sans condition supplementaire,
-// docs/COMPLIANCE.md #30/#25 : le chemin, le pseudonyme DICOM deja affiche a l'ecran (jamais
-// un champ d'identite calcule ici), la date d'examen, et la plage cervicale retenue.
+// What may survive between launches (docs/COMPLIANCE.md): the path, the DICOM pseudonym
+// already on screen, the study date, and the cervical range. Never a computed identity field.
 public sealed class RecentStudy
 {
     public string Path { get; set; } = string.Empty;

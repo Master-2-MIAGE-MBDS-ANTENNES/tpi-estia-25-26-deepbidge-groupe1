@@ -1,7 +1,7 @@
-"""La conversion pixels -> mm, du masque du modele jusqu'a `SideMeasurement` (#34).
+"""Pixels -> mm, from the model's mask through to `SideMeasurement` (#34).
 
-Les tests de `stenosis.py` partent d'aires deja en pixels : ils ne peuvent pas voir que le
-masque et le `PixelSpacing` recu ne parlent pas de la meme grille. Celui-ci part du masque.
+The `stenosis.py` tests start from areas already in pixels, so they cannot see that the
+mask and the received `PixelSpacing` describe different grids. This one starts at the mask.
 """
 
 import base64
@@ -17,10 +17,10 @@ from numpy.typing import NDArray
 from infrastructure.ml.model import StenosisModel
 
 MASK_SIZE = 256
-"""Resolution de travail du modele (`AI_API_IMG_WIDTH`/`_HEIGHT`)."""
+"""The model's working resolution (`AI_API_IMG_WIDTH`/`_HEIGHT`)."""
 
 SLICE_SIZE = 512
-"""Resolution des coupes envoyees, celle que decrit le `pixel_spacing_mm` de la requete."""
+"""Resolution of the slices sent, the one the request's `pixel_spacing_mm` describes."""
 
 PIXEL_SPACING_MM = 0.45
 LESION_SIDE_PX = 21
@@ -43,9 +43,9 @@ def _mask(side_px: int) -> NDArray[Any]:
 def test_lumen_diameter_follows_the_grid_the_areas_were_counted_on(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Coupes 512, masque 256 : un diametre converti au `pixel_spacing` recu vaut la moitie."""
-    masks = iter([_mask(REFERENCE_SIDE_PX), _mask(LESION_SIDE_PX), _mask(REFERENCE_SIDE_PX)])
-    monkeypatch.setattr(StenosisModel, "predict_mask", lambda self, image, width, height: next(masks))
+    """512 slices, 256 mask: a diameter converted at the received `pixel_spacing` is halved."""
+    batch = np.stack([_mask(REFERENCE_SIDE_PX), _mask(LESION_SIDE_PX), _mask(REFERENCE_SIDE_PX)])
+    monkeypatch.setattr(StenosisModel, "predict_masks", lambda self, images, width, height: batch)
 
     response = client.post(
         "/api/v2/detect-stenosis",
@@ -58,7 +58,7 @@ def test_lumen_diameter_follows_the_grid_the_areas_were_counted_on(
     assert response.status_code == 200
     data = response.json()
     lesion_area_px2 = float((LESION_SIDE_PX - 1) ** 2)
-    # Les aires restent celles du masque : ce sont les aires des masques renvoyes a cote.
+    # Areas stay those of the mask: they are the areas of the masks returned alongside.
     assert data["areas_left_px2"][1] == lesion_area_px2
 
     mask_spacing_mm = PIXEL_SPACING_MM * SLICE_SIZE / MASK_SIZE

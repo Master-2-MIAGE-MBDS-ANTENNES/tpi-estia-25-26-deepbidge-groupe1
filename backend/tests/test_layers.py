@@ -1,7 +1,7 @@
-"""Le sens des dependances est une regle, donc il est verifie.
+"""The direction of dependencies is a rule, so it is checked.
 
-Le domaine et le cas d'usage ne connaissent ni le web, ni le modele, ni les pixels. Sans ce
-test, la regle ne tient qu'a la relecture -- et une seule ligne suffit a la perdre.
+The domain and the use case know nothing of the web, the model or the pixels. Without this
+test the rule holds by review only -- and a single line is enough to lose it.
 """
 
 import ast
@@ -37,6 +37,6 @@ def test_domain_does_not_depend_on_application_or_infrastructure() -> None:
 
 
 def test_application_does_not_depend_on_infrastructure() -> None:
-    """Le cas d'usage passe par ses ports ; c'est la racine de composition qui les branche."""
+    """The use case goes through its ports; the composition root is what wires them."""
     for module in (SRC / "application").rglob("*.py"):
         assert "infrastructure" not in imported_roots(module), module

@@ -7,7 +7,7 @@ namespace DeepBridge.Desktop.Tests;
 
 public class StenosisAnalysisViewModelTests
 {
-    // Client substitué : le ViewModel doit être testable sans serveur ni Avalonia.
+    // Substituted client: the ViewModel must be testable without a server or Avalonia.
     private sealed class FakeApiClient : IStenosisApiClient
     {
         private readonly Func<DetectStenosisRequest, DetectStenosisResponse> _respond;
@@ -30,7 +30,7 @@ public class StenosisAnalysisViewModelTests
             Task.FromResult(new HealthResponse { Status = "healthy", Model_loaded = true, Version = "2.1.0" });
     }
 
-    // Grille 512² : les coupes partent en 256², donc le spacing envoyé vaut le double du tag.
+    // 512 grid, slices sent at 256: the spacing sent is twice the tag's.
     private static DicomMetadata Slice(double? spacing = 0.5) =>
         new()
         {
@@ -148,8 +148,7 @@ public class StenosisAnalysisViewModelTests
 
         await vm.AnalyzeAsync([Slice(), Slice()], minSlice: 1, maxSlice: 2);
 
-        // 0.8 se lit « 80 % » : une confiance affichée « 0,80 » se confond avec un pourcentage
-        // de sténose posé à côté d'elle.
+        // A confidence shown as "0,80" reads as a stenosis percentage sitting next to it.
         Assert.Contains("80", vm.Sides[0].Confidence);
         Assert.DoesNotContain("0,8", vm.Sides[0].Confidence);
     }
@@ -157,8 +156,8 @@ public class StenosisAnalysisViewModelTests
     [Fact]
     public async Task AnalyzeAsync_MeasuredSideWithoutRecommendation_ShowsNoSynthesis()
     {
-        // Le contrat autorise `recommendation_right` à `null` : aucun état de synthèse ne peut
-        // alors être dérivé, et aucun seuil n'est rejoué côté client pour en fabriquer un.
+        // The contract allows a null recommendation: no threshold is replayed client-side to
+        // manufacture one.
         var vm = Create(new FakeApiClient(_ => Response(Measurement(), Measurement())));
 
         await vm.AnalyzeAsync([Slice(), Slice()], minSlice: 1, maxSlice: 2);
@@ -174,8 +173,7 @@ public class StenosisAnalysisViewModelTests
     {
         var vm = Create(new FakeApiClient(_ => Response(Measurement(), null)));
 
-        // Plage 10..20 de l'UI => première coupe envoyée à l'indice 9 ; lésion à l'indice 2 du
-        // lot => coupe 11 dans la numérotation du curseur.
+        // UI range 10..20 => first slice sent is index 9; lesion at batch index 2 => slice 11.
         await vm.AnalyzeAsync(Enumerable.Range(0, 30).Select(_ => Slice()).ToArray(), minSlice: 10, maxSlice: 20);
 
         Assert.Contains("coupe 11", vm.Sides[0].Evidence);
@@ -194,7 +192,7 @@ public class StenosisAnalysisViewModelTests
         Assert.Empty(right.Nascet);
         Assert.Empty(right.Ecst);
         Assert.False(right.HasRecommendation);
-        // Le motif est dans sa colonne : il ne reste pas aussi dans le bloc global.
+        // The reason belongs to its column, it is not repeated in the global block.
         Assert.Empty(vm.Warnings);
     }
 

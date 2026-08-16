@@ -4,71 +4,113 @@ import cv2
 import numpy as np
 import pytest
 
-from infrastructure.ml.postprocess import encode_mask_png_base64, extract_carotid_areas
+from infrastructure.ml.postprocess import (
+    contour_areas,
+    encode_contours_png_base64,
+    select_carotid_contours,
+)
+
+SIZE = 40
+"""Test masks are square; the midline that decides the side is at SIZE / 2."""
 
 
-class TestExtractCarotidAreas:
+def _areas(mask: np.ndarray) -> tuple[float, float]:
+    return contour_areas(select_carotid_contours(mask), image_width=mask.shape[1])
+
+
+def _encode(mask: np.ndarray, size: int) -> str:
+    return encode_contours_png_base64(select_carotid_contours(mask), width=size, height=size)
+
+
+class TestCarotidAreas:
+    """The column index grows towards the patient's left, so a blob at a high column index
+    is on the patient's LEFT and one at a low column index on the patient's right."""
+
     @staticmethod
     def _mask_with_two_blobs() -> np.ndarray:
-        mask = np.zeros((20, 20), dtype=np.uint8)
-        mask[8:12, 2:6] = 1  # bloc de gauche
-        mask[8:12, 14:18] = 1  # bloc de droite
+        mask = np.zeros((SIZE, SIZE), dtype=np.uint8)
+        mask[8:12, 4:8] = 1  # patient's right
+        mask[8:12, 32:36] = 1  # patient's left
         return mask
 
     def test_no_contours_returns_zero(self) -> None:
-        mask = np.zeros((20, 20), dtype=np.uint8)
+        mask = np.zeros((SIZE, SIZE), dtype=np.uint8)
 
-        assert extract_carotid_areas(mask) == (0.0, 0.0)
+        assert _areas(mask) == (0.0, 0.0)
 
-    def test_single_blob_returns_only_left(self) -> None:
-        mask = np.zeros((20, 20), dtype=np.uint8)
-        mask[8:12, 8:12] = 1
-
-        area_left, area_right = extract_carotid_areas(mask)
-
-        assert area_left > 0
-        assert area_right == 0.0
-
-    def test_two_blobs_sorted_left_to_right(self) -> None:
-        area_left, area_right = extract_carotid_areas(self._mask_with_two_blobs())
+    def test_two_blobs_are_returned_in_patient_order(self) -> None:
+        area_left, area_right = _areas(self._mask_with_two_blobs())
 
         assert area_left > 0
         assert area_right > 0
         assert area_left == pytest.approx(area_right)
 
+    def test_the_patients_left_carotid_is_the_one_further_right_in_the_image(self) -> None:
+        mask = np.zeros((SIZE, SIZE), dtype=np.uint8)
+        mask[18:26, 4:12] = 1  # patient's right, small
+        mask[18:30, 26:38] = 1  # patient's left, larger
+
+        area_left, area_right = _areas(mask)
+
+        assert area_left > area_right > 0
+
+    def test_a_single_contour_is_attributed_to_its_own_side(self) -> None:
+        # It used to land in "left" whatever its position, so a lone right carotid was
+        # measured as the left one and the right came out unmeasurable.
+        mask = np.zeros((SIZE, SIZE), dtype=np.uint8)
+        mask[18:26, 4:12] = 1  # patient's right only
+
+        area_left, area_right = _areas(mask)
+
+        assert area_left == 0.0
+        assert area_right > 0
+
+    def test_two_contours_on_the_same_side_leave_the_other_side_empty(self) -> None:
+        # The failure #11 measured: both contours on one side of the patient. Reporting the
+        # other side as zero makes it unmeasurable, instead of a NASCET on two vessels of
+        # the same side that nothing signals.
+        mask = np.zeros((SIZE, SIZE), dtype=np.uint8)
+        mask[8:16, 24:32] = 1
+        mask[20:28, 30:38] = 1
+
+        area_left, area_right = _areas(mask)
+
+        assert area_left > 0
+        assert area_right == 0.0
+
     @staticmethod
     def _noisy_mask() -> np.ndarray:
-        """Un masque reel : les deux vaisseaux, et du bruit plus a gauche qu'eux."""
-        mask = np.zeros((40, 40), dtype=np.uint8)
-        mask[3:5, 1:3] = 1  # bruit, le plus a gauche
-        mask[30:32, 4:6] = 1  # bruit, deuxieme plus a gauche
-        mask[18:26, 10:18] = 1  # vaisseau gauche
-        mask[18:26, 26:34] = 1  # vaisseau droit
+        """A real mask: the two vessels, and noise further out than either of them."""
+        mask = np.zeros((SIZE, SIZE), dtype=np.uint8)
+        mask[3:5, 1:3] = 1  # noise
+        mask[30:32, 4:6] = 1  # noise
+        mask[18:26, 10:18] = 1  # patient's right vessel
+        mask[18:26, 26:34] = 1  # patient's left vessel
         return mask
 
-    def test_noise_left_of_the_vessels_is_not_measured(self) -> None:
-        # Le tri se faisait par abscisse : les deux taches les plus a gauche etaient
-        # mesurees, c'est-a-dire le bruit, et les carotides etaient ignorees.
-        area_left, area_right = extract_carotid_areas(self._noisy_mask())
+    def test_noise_is_not_measured(self) -> None:
+        # Sorting used to be by abscissa: the two leftmost blobs were measured, meaning the
+        # noise, and the carotids were ignored.
+        area_left, area_right = _areas(self._noisy_mask())
 
         assert area_left == pytest.approx(area_right)
-        assert area_left > 25  # les vaisseaux (7x7 de contour), pas le bruit (1x1)
+        assert area_left > 25  # the vessels (7x7 contour), not the noise (1x1)
 
     def test_keeps_the_two_largest_even_when_a_third_blob_is_bigger_than_noise(self) -> None:
-        mask = np.zeros((40, 40), dtype=np.uint8)
-        mask[2:8, 2:8] = 1  # moyenne, la plus a gauche
-        mask[18:30, 12:24] = 1  # la plus grande
-        mask[18:28, 28:38] = 1  # la deuxieme plus grande
+        mask = np.zeros((SIZE, SIZE), dtype=np.uint8)
+        mask[2:8, 2:8] = 1  # medium, discarded
+        mask[18:30, 6:18] = 1  # largest, patient's right
+        mask[18:28, 28:38] = 1  # second largest, patient's left
 
-        area_left, area_right = extract_carotid_areas(mask)
+        area_left, area_right = _areas(mask)
 
-        assert area_left > area_right > 0  # les deux grandes, dans l'ordre anatomique
-        assert area_left == pytest.approx(
-            cv2.contourArea(np.array([[[12, 18]], [[23, 18]], [[23, 29]], [[12, 29]]], dtype=np.int32))
+        assert area_right > area_left > 0
+        assert area_right == pytest.approx(
+            cv2.contourArea(np.array([[[6, 18]], [[17, 18]], [[17, 29]], [[6, 29]]], dtype=np.int32))
         )
 
 
-class TestEncodeMaskPngBase64:
+class TestEncodeContoursPngBase64:
     @staticmethod
     def _decode(encoded: str) -> np.ndarray:
         raw = base64.b64decode(encoded)
@@ -78,22 +120,22 @@ class TestEncodeMaskPngBase64:
         mask = np.zeros((10, 10), dtype=np.uint8)
         mask[2:5, 2:5] = 1
 
-        decoded_image = self._decode(encode_mask_png_base64(mask, width=10, height=10))
+        decoded_image = self._decode(_encode(mask, size=10))
 
         assert decoded_image.shape == (10, 10)
         assert decoded_image.max() == 255
         assert decoded_image.min() == 0
 
     def test_shows_only_what_was_measured(self) -> None:
-        # Le masque brut affichait des dizaines de taches a cote de deux chiffres issus
-        # de deux d'entre elles : impossible de juger si les bons vaisseaux etaient vus.
-        mask = np.zeros((40, 40), dtype=np.uint8)
-        mask[3:5, 1:3] = 1  # bruit
-        mask[18:26, 10:18] = 1  # vaisseau gauche
-        mask[18:26, 26:34] = 1  # vaisseau droit
+        # The raw mask showed dozens of blobs next to two numbers taken from two of them:
+        # there was no way to judge whether the right vessels had been seen.
+        mask = np.zeros((SIZE, SIZE), dtype=np.uint8)
+        mask[3:5, 1:3] = 1  # noise
+        mask[18:26, 10:18] = 1
+        mask[18:26, 26:34] = 1
 
-        decoded_image = self._decode(encode_mask_png_base64(mask, width=40, height=40))
+        decoded_image = self._decode(_encode(mask, size=SIZE))
 
-        assert decoded_image[3:5, 1:3].max() == 0  # le bruit n'est pas dessine
+        assert decoded_image[3:5, 1:3].max() == 0  # the noise is not drawn
         assert decoded_image[18:26, 10:18].max() == 255
         assert decoded_image[18:26, 26:34].max() == 255

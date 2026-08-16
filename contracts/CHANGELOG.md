@@ -3,6 +3,32 @@
 Toute rupture de compatibilité de `openapi.yaml` est listée ici (règles de contrat dans
 `README.md` : « toute rupture ⇒ nouvelle version d'URL + entrée dans ce fichier »).
 
+## 2.1.0 — 2026-08-16 : `left` et `right` désignent enfin les bons côtés
+
+**Aucun changement de schéma** : ni champ, ni type, ni obligation ne bougent. Ce qui change
+sont les **valeurs** de `left`, `right`, `areas_left_px2`, `areas_right_px2`,
+`recommendation_left` et `recommendation_right`.
+
+- **Les deux côtés étaient intervertis.** Les contours retenus étaient attribués par
+  abscisse croissante, et le premier nommé `left`. Or en acquisition axiale l'indice de
+  colonne croît **vers la gauche du patient** : le contour le plus à gauche de l'image est
+  sa carotide **droite**. Le contrat disait déjà « Carotide gauche » — c'est le service qui
+  ne le respectait pas.
+- **Le côté vient désormais de la position par rapport à la ligne médiane**, jamais du rang.
+  Conséquence : une coupe où le modèle ne trouve qu'un contour n'attribue plus ce contour à
+  la gauche par défaut, et une coupe dont les deux contours sont du même côté du patient
+  laisse l'autre côté à zéro.
+- **Effet attendu : davantage de côtés `null`**, avec leur motif dans `warnings`. C'est le
+  mode d'échec mesuré en #11 (43,7 % des coupes avec les deux contours du même côté), qui
+  produisait jusqu'ici un NASCET calculé sur deux vaisseaux du même côté sans aucun signal.
+  Un côté non mesurable est un résultat, un NASCET faux n'en est pas un.
+- Un client n'a rien à changer. Un compte rendu produit avant cette date porte les côtés
+  inversés.
+
+Hypothèse posée dans le code : `ImageOrientationPatient = [1,0,0,0,1,0]`, vérifié sur
+39 des 40 études mesurées du jeu de données (la 40ᵉ est une série sagittale de repérage).
+Une acquisition d'orientation différente devrait transmettre la sienne avec la requête.
+
 ## 2.1.0 — 2026-08-11 : `masks` montre ce qui a été mesuré (#36)
 
 **Aucun changement de schéma** : ni champ, ni type, ni obligation ne bougent. Ce qui change

@@ -2,9 +2,9 @@ using DeepBridge.Desktop.Infrastructure.Api;
 
 namespace DeepBridge.Desktop.Tests;
 
-// Le déclenchement automatique de l'analyse (#36) est conditionné à cette règle :
-// envoyer des coupes sans acte de l'utilisateur n'est acceptable que tant que rien
-// ne quitte la machine (docs/COMPLIANCE.md §4).
+// Automatic analysis is conditioned on this rule:
+// sending slices without a user action is only acceptable while nothing leaves the
+// machine (docs/COMPLIANCE.md §4).
 public class StenosisApiTests
 {
     [Theory]

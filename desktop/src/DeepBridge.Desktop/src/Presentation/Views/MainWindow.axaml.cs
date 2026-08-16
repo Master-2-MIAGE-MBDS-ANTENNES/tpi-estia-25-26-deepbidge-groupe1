@@ -33,7 +33,6 @@ public partial class MainWindow : Window
         }
     }
 
-    // Reouvre un dossier deja visite sans repasser par le selecteur natif (#25).
     private void RecentFoldersList_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (sender is not ListBox listBox)
@@ -49,7 +48,6 @@ public partial class MainWindow : Window
         listBox.SelectedItem = null;
     }
 
-    // Reouvre directement l'etude, sans repasser par la liste des dossiers d'un parent (#25).
     private async void RecentStudiesList_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (sender is not ListBox listBox)
@@ -86,8 +84,7 @@ public partial class MainWindow : Window
         }
     }
 
-    // Point d'entree commun a l'ouverture depuis la liste, le double-clic, et les etudes
-    // recentes (#25) : la plage retenue n'est connue qu'a la fermeture de la fenetre d'analyse.
+    // Common entry point: folder list, double-click, and recent studies.
     private async Task OpenStudyAsync(MainWindowViewModel ctx, string path)
     {
         DicomViewer viewer;
@@ -97,7 +94,6 @@ public partial class MainWindow : Window
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException)
         {
-            // Séries mélangées ou dossier illisible : le dire, plutôt que fermer l'application.
             ctx.FolderHint = $"Série inexploitable : {exception.Message}";
             return;
         }

@@ -40,10 +40,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.settings = settings
         app.state.rules = rules
-        app.state.model = StenosisModel(
-            settings.model_path, threshold=settings.threshold, class_weight=settings.class_weight
-        )
-        # Composition root : c'est le seul endroit qui sait quel adaptateur remplit le port.
+        app.state.model = StenosisModel(settings.model_path, threshold=settings.threshold)
+        # Composition root: the only place that knows which adapter fills the port.
         app.state.segmenter = TensorFlowCarotidSegmenter(app.state.model, settings)
         if not app.state.model.is_loaded:
             logger.error(

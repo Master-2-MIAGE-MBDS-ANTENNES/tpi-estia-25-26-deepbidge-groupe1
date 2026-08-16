@@ -1,54 +1,32 @@
 import logging
-from collections.abc import Callable
+import threading
+from collections.abc import Sequence
 from typing import Any, cast
 
 import numpy as np
-import tensorflow as tf
 from numpy.typing import NDArray
 from tensorflow.keras.models import load_model
-from tensorflow.keras.optimizers import Adam
 
 logger = logging.getLogger("ai_api")
-
-# TensorFlow ships no usable type stubs for tensors, hence the deliberate Any.
-Tensor = Any
 
 
 class StenosisModel:
     """Wraps the U-Net model: loading and binary mask prediction."""
 
-    def __init__(self, model_path: str, threshold: float, class_weight: float = 70.0):
+    def __init__(self, model_path: str, threshold: float):
         self._threshold = threshold
-        self._model = self._load(model_path, class_weight)
+        self._model = self._load(model_path)
+        # Keras predict is not thread-safe and FastAPI runs sync routes in a threadpool, so
+        # two concurrent requests would otherwise hit the same model.
+        # ponytail: serialises inference, which a loopback single-client service can afford.
+        self._lock = threading.Lock()
 
     @staticmethod
-    def _weighted_binary_crossentropy(class_weight: float) -> Callable[[Tensor, Tensor], Tensor]:
-        def loss(y_true: Tensor, y_pred: Tensor) -> Tensor:
-            epsilon = tf.keras.backend.epsilon()
-            y_pred = tf.clip_by_value(y_pred, epsilon, 1.0 - epsilon)
-            bce = -(y_true * tf.math.log(y_pred) + (1.0 - y_true) * tf.math.log(1.0 - y_pred))
-            weighted_bce = bce * (y_true * class_weight + (1.0 - y_true))
-            return tf.reduce_mean(weighted_bce)
-
-        return loss
-
-    @staticmethod
-    def _dice_coefficient(y_true: Tensor, y_pred: Tensor, smooth: float = 1.0) -> Tensor:
-        y_true_f = tf.cast(tf.keras.backend.flatten(y_true), tf.float32)
-        y_pred_f = tf.keras.backend.flatten(y_pred)
-        intersection = tf.keras.backend.sum(y_true_f * y_pred_f)
-        return (2.0 * intersection + smooth) / (
-            tf.keras.backend.sum(y_true_f) + tf.keras.backend.sum(y_pred_f) + smooth
-        )
-
-    def _load(self, model_path: str, class_weight: float) -> Any | None:
+    def _load(model_path: str) -> Any | None:
+        # compile=False: inference uses no optimiser, loss or metric. Training compiles
+        # its own in training/train.py.
         try:
             model = load_model(model_path, compile=False)
-            model.compile(
-                optimizer=Adam(learning_rate=0.0001),
-                loss=self._weighted_binary_crossentropy(class_weight),
-                metrics=["accuracy", self._dice_coefficient],
-            )
             logger.info("Model %s loaded", model_path)
             return model
         except Exception:
@@ -59,10 +37,16 @@ class StenosisModel:
     def is_loaded(self) -> bool:
         return self._model is not None
 
-    def predict_mask(self, preprocessed_image: NDArray[Any], width: int, height: int) -> NDArray[Any]:
-        """Predict the binary mask (0/1) for an already preprocessed image."""
+    def predict_masks(self, images: Sequence[NDArray[Any]], width: int, height: int) -> NDArray[Any]:
+        """Binary masks (0/1) for already preprocessed slices, in one inference call.
+
+        One call per slice paid the Keras call overhead once per slice, which dominated
+        a 60-slice series.
+        """
         if self._model is None:
-            raise RuntimeError("Model not loaded: check is_loaded before predict_mask.")
-        input_img = preprocessed_image.reshape(1, height, width, 1)
-        prediction = self._model.predict(input_img, verbose=0)[0]
-        return cast(NDArray[Any], (prediction > self._threshold).astype(np.uint8))
+            raise RuntimeError("Model not loaded: check is_loaded before predict_masks.")
+
+        batch = np.stack(images).reshape(len(images), height, width, 1)
+        with self._lock:
+            predictions = self._model.predict(batch, verbose=0)
+        return cast(NDArray[Any], (predictions > self._threshold).astype(np.uint8))

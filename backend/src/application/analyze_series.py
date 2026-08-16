@@ -1,7 +1,7 @@
-"""Le cas d'usage : d'une serie cadree a une conduite a tenir par carotide.
+"""The use case: from a cropped series to a conduct to hold per carotid.
 
-Il ne connait ni HTTP ni TensorFlow. Les erreurs qu'il leve sont metier ; c'est
-l'adaptateur entrant qui decide du code de statut a leur donner.
+It knows neither HTTP nor TensorFlow. The errors it raises are business errors; the
+incoming adapter decides which status code they get.
 """
 
 from collections.abc import Sequence
@@ -36,11 +36,11 @@ class AnalysisResult:
 
 
 class NoDecodableImageError(Exception):
-    """Aucune des coupes recues n'a pu etre decodee."""
+    """None of the received slices could be decoded."""
 
 
 class NoMeasurableCarotidError(Exception):
-    """Les deux carotides sont non mesurables : il n'y a rien a recommander."""
+    """Both carotids are unmeasurable, so there is nothing to recommend."""
 
 
 def analyze_series(request: AnalysisRequest, segmenter: CarotidSegmenter, rules: RuleTable) -> AnalysisResult:
@@ -77,7 +77,7 @@ def analyze_series(request: AnalysisRequest, segmenter: CarotidSegmenter, rules:
 def _measure(
     side: str, areas_px2: list[float], pixel_spacing_mm: tuple[float, float], warnings: list[str]
 ) -> SideMeasurement | None:
-    """None plus un avertissement nomme quand c'est non mesurable -- jamais un 0 % silencieux."""
+    """None plus a named warning when unmeasurable -- never a silent 0 %."""
     try:
         return measure_stenosis(areas_px2, pixel_spacing_mm)
     except StenosisMeasurementError as error:
@@ -88,7 +88,7 @@ def _measure(
 def _recommend(
     rules: RuleTable, measurement: SideMeasurement | None, request: AnalysisRequest
 ) -> Recommendation | None:
-    """NASCET seul : les seuils de la table sont des seuils NASCET, ECST est toujours plus eleve."""
+    """NASCET only: the table's thresholds are NASCET ones, and ECST always reads higher."""
     if measurement is None:
         return None
     return recommend(

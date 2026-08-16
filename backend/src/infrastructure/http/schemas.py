@@ -58,8 +58,8 @@ class DetectStenosisResponse(BaseModel):
     areas_left_px2: list[float]
     areas_right_px2: list[float]
     masks: list[str]
-    # Defaut litteral plutot que default_factory : pydantic le recopie par instance, et il
-    # apparait dans le schema servi -- c'est ce qui prouve au client que le champ est toujours la.
+    # Literal default rather than default_factory: pydantic copies it per instance, and it
+    # shows up in the served schema -- which is what tells the client the field is always there.
     warnings: list[str] = []
     disclaimer: str = "Aide a la decision. Ne constitue pas un diagnostic."
 

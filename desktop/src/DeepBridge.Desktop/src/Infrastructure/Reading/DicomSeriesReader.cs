@@ -39,7 +39,6 @@ public class DicomSeriesReader
         return OrderAsValidatedSeries(slices);
     }
 
-    // Split from ReadAllDicomFiles to stay testable without real DICOM files.
     // Rejects slices from another series, then sorts by physical position.
     public static DicomMetadata[] OrderAsValidatedSeries(IEnumerable<DicomMetadata> slices)
     {
@@ -61,12 +60,11 @@ public class DicomSeriesReader
         return array.OrderBy(slice => slice.SliceLocation).ToArray();
     }
 
-    // Lets the caller tell "wrong folder level" from "empty folder": a leaf series
-    // folder holds the .dcm files itself, its parent holds the series folders.
+    // Lets the caller tell "wrong folder level" from "empty folder": a leaf series folder
+    // holds the .dcm files itself, its parent holds the series folders.
     public static int CountDicomFiles(string path) => Directory.GetFiles(path, "*.dcm").Length;
 
-    // Skips folders with few .dcm files (reports, annexes): a real cervical
-    // series has dozens of slices.
+    // Skips folders with few .dcm files (reports, annexes): a real cervical series has dozens.
     public static DicomItem[] ListDicomFolders(string rootPath, int minDicomFileCount = 10)
     {
         var items = new List<DicomItem>();

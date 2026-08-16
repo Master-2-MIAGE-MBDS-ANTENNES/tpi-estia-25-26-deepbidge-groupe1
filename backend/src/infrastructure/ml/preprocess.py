@@ -14,14 +14,12 @@ def decode_base64_image(image_b64: str) -> NDArray[Any]:
 
 
 def preprocess_image(image_array: NDArray[Any], width: int, height: int) -> NDArray[Any]:
-    """Grayscale, resize, normalize, then CLAHE."""
-    if len(image_array.shape) == 3:
+    """Grayscale, resize, CLAHE, normalised to 0..1 as float32 (the model's input dtype)."""
+    if image_array.ndim == 3:
         image = cv2.cvtColor(image_array, cv2.COLOR_BGR2GRAY)
     else:
         image = image_array
 
-    resized = cv2.resize(image, (width, height))
-    normalized = resized / 255.0
-
+    resized = cv2.resize(image, (width, height)).astype(np.uint8)
     clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
-    return clahe.apply((normalized * 255).astype(np.uint8)) / 255.0
+    return (clahe.apply(resized) / 255.0).astype(np.float32)

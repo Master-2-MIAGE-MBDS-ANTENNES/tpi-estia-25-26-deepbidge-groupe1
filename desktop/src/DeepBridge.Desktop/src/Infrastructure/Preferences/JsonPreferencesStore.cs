@@ -4,9 +4,7 @@ using System.Text.Json;
 
 namespace DeepBridge.Desktop.Infrastructure.Preferences;
 
-// Pas de schema, pas de migration (#25) : un fichier JSON sous le profil utilisateur. Des
-// preferences absentes ou illisibles ne doivent jamais empecher l'application de demarrer,
-// elles reviennent alors aux valeurs par defaut.
+// Missing or unreadable preferences fall back to defaults: they never block startup.
 public sealed class JsonPreferencesStore : IPreferencesStore
 {
     private readonly string _filePath;
@@ -59,8 +57,7 @@ public sealed class JsonPreferencesStore : IPreferencesStore
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // Ne pas se souvenir du dernier dossier n'est jamais une raison de faire tomber
-            // l'application au milieu d'une session.
+            // Failing to remember the last folder is never a reason to crash mid-session.
         }
     }
 }
