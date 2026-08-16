@@ -11,6 +11,53 @@ L'état d'origine du dépôt, avant la refonte, reste accessible via le tag Git
 
 ---
 
+## 2026-08-16 — La campagne d'annotation, débloquée par l'étage d'amorçage
+
+### Ce qui bloquait n'était pas l'anatomie
+
+#51 concluait que 2 études sur 5 ne pouvaient pas être annotées, faute de pouvoir désigner
+les carotides avec certitude. La cause était ailleurs : `annotate.py` amorçait au **tiers
+supérieur** de la plage cervicale — la base du crâne, où carotide interne, branches externes
+et vertébrales se serrent les unes contre les autres.
+
+Au **tiers inférieur**, on est sur la carotide commune, sous la bifurcation, flanquée d'une
+jugulaire que la phase artérielle laisse à ~170 HU contre ~300 HU. `study006`, déclarée
+inannotable, s'amorce alors sans hésitation : 281 coupes. **Défaut changé.**
+
+### Désigner par la symétrie, pas par le calibre
+
+La première règle automatique — « la plus grosse lumière de chaque côté » — désignait une
+calcification médiane à 445 HU. Ce qu'aucune autre structure du cou n'imite, c'est **la
+paire** : deux lumières de même calibre, même densité, même hauteur, en miroir autour de la
+ligne médiane. Sur 150 études : **108 amorçables, dont 74 sans réserve.**
+
+### Le filtre de qualité, construit par échecs successifs
+
+`screen_annotations.py` mesure avant de faire regarder. Chaque critère existe parce qu'un cas
+concret est passé au travers du précédent :
+
+| Critère | Ce qu'il attrape |
+|---|---|
+| Calibre ≥ 10 mm² | propagation sur une structure trop petite pour être une carotide |
+| Ratio gauche/droite ≤ 2,5 | un côté sur la carotide, l'autre à côté |
+| Écart à la médiane ≥ 35 px | propagation glissée sur une artère vertébrale |
+| Densité ≥ 230 HU, p25 ≥ 220 | structure non opacifiée à côté du vaisseau |
+| ≥ 30 coupes bilatérales | études trop maigres pour valoir leur risque |
+
+**Ce que ça change au protocole, et qu'il faut dire :** `review.py` demandait un humain sur
+chaque masque. À cette échelle ce n'est pas tenable, et l'œil est peu fiable en planche de
+contact — **deux études jugées inutilisables à l'écran ont été innocentées par la mesure**
+(calibre 21 mm² / 353 HU pour l'une, 304 HU pour l'autre). La relecture visuelle sert
+désormais à trancher ce que les mesures ne tranchent pas, à un zoom qui le permet.
+
+### Le découpage n'était pas étanche
+
+`dataset.py` répartissait **par étude**, alors que le jeu compte 147 patients pour 149 études.
+Les deux études d'un même patient pouvaient tomber de part et d'autre et flatter le Dice —
+exactement ce que la docstring du module prétendait interdire. Regroupement **par `PatientID`**.
+
+---
+
 ## 2026-08-16 — « Gauche » désignait la carotide droite du patient
 
 ### Le problème

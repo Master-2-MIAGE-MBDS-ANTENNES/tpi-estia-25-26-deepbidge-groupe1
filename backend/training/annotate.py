@@ -401,9 +401,11 @@ def annotate_study(
 
     slices = sorted_slices(series)
     top, bottom = detect_neck_range(slices, *DISPLAY_PRESET)
-    # The middle of the cervical range often lands at thyroid level, where the lumen
-    # touches the gland; the upper third is clear of it and of the clavicles.
-    start = seed_slice if seed_slice is not None else top + 2 * (bottom - top) // 3
+    # Lower third: the common carotid, below the bifurcation, paired with a jugular the
+    # arterial phase leaves far less dense. The upper third lands at the skull base, where
+    # internal carotid, external branches and vertebrals crowd together -- a study given up
+    # as "not designable" there was seeded without hesitation down here.
+    start = seed_slice if seed_slice is not None else top + (bottom - top) // 3
 
     seed_ds = pydicom.dcmread(slices[start], force=True)
     seed_spacing = (float(seed_ds.PixelSpacing[0]), float(seed_ds.PixelSpacing[1]))
@@ -539,7 +541,7 @@ def show_candidates(
 
     slices = sorted_slices(series)
     top, bottom = detect_neck_range(slices, *DISPLAY_PRESET)
-    start = seed_slice if seed_slice is not None else top + 2 * (bottom - top) // 3
+    start = seed_slice if seed_slice is not None else top + (bottom - top) // 3
 
     ds = pydicom.dcmread(slices[start], force=True)
     spacing = (float(ds.PixelSpacing[0]), float(ds.PixelSpacing[1]))
@@ -567,7 +569,7 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--study", type=int, help="rang de l'etude dans le dataset trie")
     parser.add_argument("--seeds", help="x1,y1,x2,y2 pour amorcer sans cliquer")
-    parser.add_argument("--seed-slice", type=int, help="coupe d'amorce (defaut : tiers superieur cervical)")
+    parser.add_argument("--seed-slice", type=int, help="coupe d'amorce (defaut : tiers inferieur cervical)")
     parser.add_argument("--lumen-hu", default=",".join(str(v) for v in LUMEN_HU))
     parser.add_argument("--candidates", action="store_true", help="numeroter les lumieres et sortir")
     parser.add_argument("--pick", help="i,j : deux candidats numerotes par --candidates")
