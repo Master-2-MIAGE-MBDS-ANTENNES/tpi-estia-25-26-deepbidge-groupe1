@@ -11,6 +11,77 @@ L'état d'origine du dépôt, avant la refonte, reste accessible via le tag Git
 
 ---
 
+## 2026-08-16 — Trois plans depuis une seule acquisition, par réindexation et non par interpolation
+
+### Le problème
+
+Le visualiseur n'affichait que le plan d'acquisition. Une bifurcation carotidienne se juge en
+hauteur autant qu'en coupe : sans vue sagittale ni coronale, il fallait quitter l'application
+pour regarder la même série sous un autre angle. #52, issue de #40.
+
+### La décision : réindexer le volume, pas le rééchantillonner
+
+Les coupes du jeu de données sont axiales, parallèles et régulièrement espacées — vérifié sur
+une série réelle : 557 écarts consécutifs valant tous 0,625 mm, une seule origine dans le plan,
+une seule taille de grille. Sous cette condition, le pixel (x, y) d'un plan sagittal ou coronal
+**est** un pixel existant d'une coupe acquise. Aucune interpolation trilinéaire n'est nécessaire,
+donc aucune n'a été écrite.
+
+`MprResampler` (`DeepBridge.Dicom/src/Volume/`) est ce calcul pur, sans Avalonia ni rendu, comme
+`SliceLocator` et `VolumePointCloudBuilder`. `CanReslice` vérifie la condition et l'interface se
+tait quand elle est fausse, plutôt que de reconstruire une image devinée. Un plan oblique
+arbitraire, lui, demanderait le rééchantillonnage que `VolumePointCloudBuilder` fait déjà depuis
+`ImagePositionPatient`/`ImageOrientationPatient` — il n'a pas été écrit non plus, faute de
+demande.
+
+### Le coût qu'on croyait devoir payer, et qui n'existe pas
+
+#52 demandait de chiffrer la performance avant de choisir : rééchantillonnage à la volée, ou
+pré-calcul du volume en mémoire. La question tombe. Une image reconstruite ne lit **qu'une ligne
+ou une colonne par coupe** : 512 pixels au lieu de 262 144, soit le coût d'une seule coupe axiale
+pour toute la reconstruction. Mesuré sur une série de 558 coupes : **9 ms**. Ni cache, ni volume
+en mémoire, ni pré-calcul.
+
+Ce qui a rendu ce chiffre atteignable : le fenêtrage a été extrait de
+`DicomWindowRenderer.ConvertToGrayscaleBytes` en un `Windowing` préparé une fois par coupe puis
+appliqué pixel par pixel. La conversion de coupe entière passe désormais par lui — une seule
+implémentation du fenêtrage, pas deux qui divergeront.
+
+### Le risque de #40, repris tel quel : tête en haut, gauche et droite non inversées
+
+La vue 3D avait produit une orientation fausse (entrée du 2026-08-10), et l'inversion
+gauche/droite y a été un bug réel. La reconstruction reprend les deux garde-fous :
+
+- **Tête en haut** — le sens d'empilement vient de `ImagePositionPatient[2]` entre la première et
+  la dernière coupe (`SliceLocator.IndexIncreasesTowardHead`), pas de l'indice.
+- **Gauche/droite** — l'axe horizontal du plan coronal parcourt les colonnes, exactement comme
+  l'affichage axial déjà validé à l'écran : la gauche du patient reste du même côté de l'image.
+- **Proportions** — les pixels reconstruits ne sont pas carrés (0,408 mm dans le plan contre
+  0,625 mm entre coupes). Le rapport est porté par le DPI du bitmap, qu'Avalonia applique via
+  `Stretch="Uniform"` — rien n'est rééchantillonné pour l'affichage.
+
+### Vérifié sur une image réelle, sans environnement graphique
+
+C'est la contrainte qui avait fait écarter ce travail de #40. Contournée : un outil jetable rend
+les plans reconstruits d'une étude réelle en PNG, à pixels carrés, hors de toute fenêtre. Le
+sagittal montre crâne, sinus, mandibule et rachis cervical C1-C7, face à gauche, tête en haut ;
+le coronal montre le crâne, les orbites et le massif facial aux bonnes proportions. La géométrie
+est donc contrôlée sur des pixels, pas sur une intention.
+
+**Reste à valider à l'écran** (cf. #7) : les flèches (← → changent de plan, ↑ ↓ parcourent le
+plan courant, posées en tunnel pour qu'un curseur qui a le focus ne les consomme pas), et le
+rendu réel du rapport d'aspect dans la fenêtre.
+
+### Ce qui n'a pas été fait, et pourquoi
+
+Le plan reconstruit ne porte **ni masque ni mesure**. La segmentation vient des coupes acquises ;
+la reporter sur un plan reconstruit laisserait croire à une segmentation qui n'y a jamais été
+faite. La vue le dit à l'écran plutôt que de laisser l'utilisateur le supposer. La jauge de #40
+disparaît dans ces plans pour la même raison : toute la hauteur du patient y est déjà dans
+l'image, une position le long de l'axe tête-pieds n'y désigne rien.
+
+---
+
 ## 2026-08-14 — Une jauge dit où l'on est dans le patient, sans reconstruire une seule image
 
 ### Le problème

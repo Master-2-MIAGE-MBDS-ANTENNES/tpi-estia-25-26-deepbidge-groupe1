@@ -3,8 +3,10 @@ using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using DeepBridge.Dicom.Neck;
+using DeepBridge.Dicom.Volume;
 using DeepBridge.Desktop.Infrastructure.Rendering;
 using DeepBridge.Desktop.Infrastructure.Api;
 using DeepBridge.Desktop.Presentation.ViewModels;
@@ -24,6 +26,7 @@ public partial class DicomViewer : Window
     public DicomViewer()
     {
         InitializeComponent();
+        AddHandler(KeyDownEvent, Viewer_KeyDown, RoutingStrategies.Tunnel);
     }
 
     public DicomViewer(string folder) : this()
@@ -176,14 +179,43 @@ public partial class DicomViewer : Window
         }
 
         ctx.CurrentSlice = index;
-        var currentSlice = ctx.Dicoms[index];
+        Refresh();
+    }
 
-        SliceRepresentation.Source = AvaloniaBitmapConverter.ConvertToAvaloniaBitmap(currentSlice, ctx.WindowWidth, ctx.WindowCenter);
+    /// <summary>
+    /// Tout ce que la fenêtre montre du plan courant : l'image, le curseur, le fenêtrage, le
+    /// masque et le repère. Séparé de `ChangeSlice` depuis #52 : changer de plan repeint la
+    /// même chose sans changer de coupe acquise.
+    /// </summary>
+    private void Refresh()
+    {
+        if (DataContext is not DicomViewerViewModel ctx || ctx.Dicoms.Length == 0)
+        {
+            return;
+        }
 
-        SliceInformation.Text = $"Slice {index} of {ctx.SlicesCount - 1}";
-        SliceSlider.Minimum = 1;
-        SliceSlider.Maximum = ctx.SlicesCount - 1;
-        SliceSlider.Value = index;
+        bool reconstructed = ctx.Plane != ReslicePlane.Axial;
+        if (reconstructed)
+        {
+            var reslice = MprResampler.Build(
+                ctx.Dicoms, ctx.Plane, ctx.PlaneIndex, ctx.WindowWidth, ctx.WindowCenter);
+            SliceRepresentation.Source = AvaloniaBitmapConverter.FromReslice(reslice);
+            SliceInformation.Text = $"{ctx.PlaneLabel} — {ctx.PlaneIndex + 1} / {ctx.PlaneSliceCount}";
+            SliceSlider.Minimum = 0;
+            SliceSlider.Maximum = Math.Max(0, ctx.PlaneSliceCount - 1);
+            SliceSlider.Value = ctx.PlaneIndex;
+        }
+        else
+        {
+            SliceRepresentation.Source = AvaloniaBitmapConverter.ConvertToAvaloniaBitmap(
+                ctx.Dicoms[ctx.CurrentSlice], ctx.WindowWidth, ctx.WindowCenter);
+            SliceInformation.Text = $"Slice {ctx.CurrentSlice} of {ctx.SlicesCount - 1}";
+            SliceSlider.Minimum = 1;
+            SliceSlider.Maximum = ctx.SlicesCount - 1;
+            SliceSlider.Value = ctx.CurrentSlice;
+        }
+
+        ReconstructedPlaneHint.IsVisible = reconstructed;
 
         MinSlice.Value = ctx.MinSlice;
         MaxSlice.Value = ctx.MaxSlice;
@@ -195,7 +227,7 @@ public partial class DicomViewer : Window
         WindowWidthSliderLabel.Text = $"Window Width : {ctx.WindowWidth}";
         WindowWidthSlider.Value = ctx.WindowWidth;
 
-        UpdateMaskOverlay(index);
+        UpdateMaskOverlay(ctx.CurrentSlice);
         UpdateSliceLocator(ctx);
     }
 
@@ -206,7 +238,9 @@ public partial class DicomViewer : Window
 
     private void UpdateSliceLocator(DicomViewerViewModel ctx)
     {
-        if (ctx.SlicesCount <= 1)
+        // Dans un plan reconstruit, toute la hauteur du patient est déjà dans l'image : une jauge
+        // de position le long de l'axe tête-pieds n'y désigne rien.
+        if (ctx.SlicesCount <= 1 || ctx.Plane != ReslicePlane.Axial)
         {
             SliceLocatorWidget.IsVisible = false;
             return;
@@ -234,6 +268,16 @@ public partial class DicomViewer : Window
     // Une coupe hors plage analysée le dit, plutôt que de laisser croire à une absence de carotide.
     private void UpdateMaskOverlay(int index)
     {
+        // Les masques viennent des coupes acquises : les superposer à un plan reconstruit
+        // laisserait croire à une segmentation qui n'a jamais été faite dans ce plan.
+        if (DataContext is DicomViewerViewModel ctx && ctx.Plane != ReslicePlane.Axial)
+        {
+            MaskOverlay.Source = null;
+            MaskOverlay.IsVisible = false;
+            OutOfRangeHint.IsVisible = false;
+            return;
+        }
+
         var mask = _analysis?.MaskForSlice(index);
         if (mask is null)
         {
@@ -324,8 +368,61 @@ public partial class DicomViewer : Window
 
     private void SliceSlider_ValueChanged(object? sender, RangeBaseValueChangedEventArgs e)
     {
-        double newValue = e.NewValue;
-        ChangeSlice((int)newValue);
+        if (DataContext is not DicomViewerViewModel ctx || ctx.Dicoms.Length == 0)
+        {
+            return;
+        }
+
+        int value = (int)e.NewValue;
+        if (ctx.Plane == ReslicePlane.Axial)
+        {
+            ChangeSlice(value);
+            return;
+        }
+
+        if (value == ctx.PlaneIndex)
+        {
+            return; // Écho de Refresh qui vient d'écrire le curseur : pas de boucle.
+        }
+
+        ctx.PlaneIndex = value;
+        Refresh();
+    }
+
+    /// <summary>
+    /// Les flèches (#52) : gauche/droite changent de plan, haut/bas parcourent le plan courant.
+    /// </summary>
+    /// <remarks>
+    /// Posé en tunnel dans le constructeur : un curseur qui a le focus consomme les flèches avant
+    /// que la fenêtre les voie.
+    /// </remarks>
+    private void Viewer_KeyDown(object? sender, KeyEventArgs e)
+    {
+        if (DataContext is not DicomViewerViewModel ctx || ctx.Dicoms.Length == 0)
+        {
+            return;
+        }
+
+        switch (e.Key)
+        {
+            case Key.Left when ctx.CanReslice:
+                ctx.CyclePlane(-1);
+                break;
+            case Key.Right when ctx.CanReslice:
+                ctx.CyclePlane(1);
+                break;
+            case Key.Up:
+                ctx.Advance(1);
+                break;
+            case Key.Down:
+                ctx.Advance(-1);
+                break;
+            default:
+                return;
+        }
+
+        e.Handled = true;
+        Refresh();
     }
 
     private void WindowCenterSlider_ValueChanged(object? sender, RangeBaseValueChangedEventArgs e)

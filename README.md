@@ -133,6 +133,11 @@ DICOM (`*.dcm`), choisir une série, ouvrir le visualiseur. L'analyse démarre s
 coupes se parcourent et le fenêtrage se règle pendant qu'elle tourne. Le rendu 3D reste un
 bouton.
 
+Les flèches ← → changent de plan — acquis, coronal, sagittal — et ↑ ↓ parcourent le plan
+courant. Coronal et sagittal sont **reconstruits** depuis les coupes axiales : la vue le dit,
+leur résolution verticale est celle de l'écart entre coupes, et ni les masques ni les mesures
+n'y sont reportés. Les flèches restent sans effet sur une série qui ne s'y prête pas.
+
 Pour l'analyse des carotides, le service IA ci-dessous doit tourner. Si son URL n'est pas
 `http://localhost:8000` :
 

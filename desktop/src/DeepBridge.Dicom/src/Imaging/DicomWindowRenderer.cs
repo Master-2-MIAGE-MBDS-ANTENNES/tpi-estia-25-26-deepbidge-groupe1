@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using DeepBridge.Dicom.Models;
 
 namespace DeepBridge.Dicom.Imaging;
@@ -11,47 +12,89 @@ public class DicomWindowRenderer
     public static byte[] ConvertToGrayscaleBytes(
         DicomMetadata metadata, int? windowWidth = null, int? windowCenter = null)
     {
-        int width = Math.Max(1, windowWidth ?? metadata.WindowWidth);
-        int center = windowCenter ?? metadata.WindowCenter;
-
-        var pixelDataArray = metadata.PixelData.ToArray();
-        var mask = (ushort)(ushort.MaxValue >> (metadata.BitsAllocated - metadata.BitsStored));
-        var maxValue = Math.Pow(2, metadata.BitsStored);
-        var windowHalf = ((width - 1) / 2.0) - 0.5;
+        var windowing = Windowing.For(metadata, windowWidth, windowCenter);
+        var pixelData = CollectionsMarshal.AsSpan(metadata.PixelData);
 
         int pixelCount = metadata.Rows * metadata.Columns;
         var output = new byte[pixelCount];
 
-        for (int i = 0, j = 0; i < pixelCount; i++, j += 2)
+        for (int i = 0; i < pixelCount; i++)
         {
-            ushort pixelValue = (ushort)(pixelDataArray[j] | (pixelDataArray[j + 1] << 8));
-            double hounsfield = pixelValue & mask;
-
-            if (metadata.PixelRepresentation == 1 && hounsfield > (maxValue / 2))
-            {
-                hounsfield -= maxValue;
-            }
-
-            hounsfield = metadata.RescaleSlope * hounsfield + metadata.RescaleIntercept;
-
-            byte intensity;
-            if (hounsfield <= center - windowHalf)
-            {
-                intensity = 0;
-            }
-            else if (hounsfield >= center + windowHalf)
-            {
-                intensity = 255;
-            }
-            else
-            {
-                intensity = (byte)(((hounsfield - (center - 0.5)) / (width - 1) + 0.5) * 255);
-            }
-
-            output[i] = intensity;
+            output[i] = windowing.Map(pixelData, i);
         }
 
         return output;
+    }
+
+    /// <summary>Le fenêtrage d'une coupe, préparé une fois puis appliqué pixel par pixel.</summary>
+    /// <remarks>
+    /// Extrait pour la reconstruction multi-plan (#52) : elle ne lit qu'une ligne ou une colonne
+    /// par coupe, et convertir la coupe entière pour en garder 512 pixels coûtait 512 fois trop.
+    /// Le calcul est celui de `ConvertToGrayscaleBytes`, qui passe désormais par ici : une seule
+    /// implémentation du fenêtrage, pas deux qui divergeront.
+    /// </remarks>
+    public readonly struct Windowing
+    {
+        private readonly ushort _mask;
+        private readonly double _maxValue;
+        private readonly bool _signed;
+        private readonly double _slope;
+        private readonly double _intercept;
+        private readonly double _center;
+        private readonly double _width;
+        private readonly double _half;
+
+        private Windowing(
+            ushort mask, double maxValue, bool signed,
+            double slope, double intercept, double center, double width)
+        {
+            _mask = mask;
+            _maxValue = maxValue;
+            _signed = signed;
+            _slope = slope;
+            _intercept = intercept;
+            _center = center;
+            _width = width;
+            _half = ((width - 1) / 2.0) - 0.5;
+        }
+
+        public static Windowing For(
+            DicomMetadata metadata, int? windowWidth = null, int? windowCenter = null) =>
+            new(
+                mask: (ushort)(ushort.MaxValue >> (metadata.BitsAllocated - metadata.BitsStored)),
+                maxValue: Math.Pow(2, metadata.BitsStored),
+                signed: metadata.PixelRepresentation == 1,
+                slope: metadata.RescaleSlope,
+                intercept: metadata.RescaleIntercept,
+                center: windowCenter ?? metadata.WindowCenter,
+                width: Math.Max(1, windowWidth ?? metadata.WindowWidth));
+
+        /// <summary>L'intensité 8 bits du pixel d'indice `pixelIndex`, deux octets par pixel.</summary>
+        public byte Map(ReadOnlySpan<byte> pixelData, int pixelIndex)
+        {
+            int offset = pixelIndex * 2;
+            ushort pixelValue = (ushort)(pixelData[offset] | (pixelData[offset + 1] << 8));
+            double hounsfield = pixelValue & _mask;
+
+            if (_signed && hounsfield > (_maxValue / 2))
+            {
+                hounsfield -= _maxValue;
+            }
+
+            hounsfield = (_slope * hounsfield) + _intercept;
+
+            if (hounsfield <= _center - _half)
+            {
+                return 0;
+            }
+
+            if (hounsfield >= _center + _half)
+            {
+                return 255;
+            }
+
+            return (byte)(((hounsfield - (_center - 0.5)) / (_width - 1) + 0.5) * 255);
+        }
     }
 
     /// <summary>Box-average resample of an 8-bit grayscale buffer.</summary>

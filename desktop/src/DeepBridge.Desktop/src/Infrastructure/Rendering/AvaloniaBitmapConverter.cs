@@ -5,6 +5,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using DeepBridge.Dicom.Imaging;
 using DeepBridge.Dicom.Models;
+using DeepBridge.Dicom.Volume;
 
 namespace DeepBridge.Desktop.Infrastructure.Rendering;
 
@@ -18,7 +19,21 @@ public class AvaloniaBitmapConverter
         return ToBitmap(grayscale, metadata.Columns, metadata.Rows);
     }
 
-    private static Bitmap ToBitmap(byte[] grayscale, int width, int height)
+    /// <summary>
+    /// Une reconstruction multi-plan (#52) en bitmap. Ses pixels ne sont pas carrés — l'écart
+    /// entre coupes n'est pas le pas de la grille dans le plan — et c'est le DPI du bitmap qui
+    /// porte ce rapport : `Stretch="Uniform"` étire alors l'image aux bonnes proportions, sans
+    /// rééchantillonner quoi que ce soit. Avalonia calcule `Size = pixels × 96 / dpi`, donc un
+    /// DPI de `96 / mm` donne une taille en millimètres.
+    /// </summary>
+    public static Bitmap FromReslice(Reslice reslice) =>
+        ToBitmap(
+            reslice.Grayscale,
+            reslice.Width,
+            reslice.Height,
+            new Vector(96 / reslice.PixelWidthMm, 96 / reslice.PixelHeightMm));
+
+    private static Bitmap ToBitmap(byte[] grayscale, int width, int height, Vector? dpi = null)
     {
         var rgba = new byte[grayscale.Length * 4];
         for (int i = 0, j = 0; i < grayscale.Length; i++, j += 4)
@@ -32,7 +47,7 @@ public class AvaloniaBitmapConverter
 
         var bmp = new WriteableBitmap(
             new PixelSize(width, height),
-            new Vector(96, 96),
+            dpi ?? new Vector(96, 96),
             PixelFormat.Rgb32,
             AlphaFormat.Opaque
         );

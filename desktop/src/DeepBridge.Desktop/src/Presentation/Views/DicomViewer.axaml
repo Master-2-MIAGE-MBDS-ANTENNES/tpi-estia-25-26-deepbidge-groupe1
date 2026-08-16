@@ -90,6 +90,15 @@
                                VerticalAlignment="Top" HorizontalAlignment="Center"
                                Margin="0,6,0,0" FontSize="11" Opacity="0.7"/>
 
+                    <!-- Plan reconstruit (#52) : il est calculé depuis les coupes axiales, sa
+                         résolution verticale est celle de l'écart entre coupes, et rien n'y est
+                         segmenté. Le dire, plutôt que laisser croire à une seconde acquisition. -->
+                    <TextBlock x:Name="ReconstructedPlaneHint" IsVisible="False"
+                               Text="Plan reconstruit depuis les coupes axiales — résolution verticale limitée par l'écart entre coupes. Masques et mesures restent sur le plan acquis."
+                               VerticalAlignment="Top" HorizontalAlignment="Center" MaxWidth="420"
+                               TextWrapping="Wrap" TextAlignment="Center"
+                               Margin="0,6,0,0" FontSize="11" Foreground="OrangeRed"/>
+
                     <!-- Repère de position (#40) : où la coupe courante se situe dans le
                          patient, tête en haut, avec la plage analysée matérialisée dessus.
                          Purement géométrique — pas une reconstruction d'image. -->
@@ -118,6 +127,11 @@
                                 IsSnapToTickEnabled="True"
                                 Orientation="Horizontal"
                                 ValueChanged="SliceSlider_ValueChanged"/>
+                        <!-- N'apparaît que si la série se prête à la reconstruction (#52) :
+                             annoncer des touches sans effet vaut moins que ne rien annoncer. -->
+                        <TextBlock Text="← → changer de plan (axial · coronal · sagittal)  ·  ↑ ↓ image suivante"
+                                   IsVisible="{Binding CanReslice}"
+                                   FontSize="11" Opacity="0.7" HorizontalAlignment="Center"/>
                         <TextBlock Text="Plage de coupes envoyée à l'analyse et à la vue 3D"
                                    FontSize="11" Opacity="0.7" Margin="0,6,0,2"/>
                         <StackPanel Orientation="Horizontal" Spacing="2">
