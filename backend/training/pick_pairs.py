@@ -17,9 +17,7 @@ CAROTID_AREA_MM2 = (8.0, 110.0)
 MAX_HEIGHT_GAP_PX = 60
 """Both carotids sit at nearly the same height on an axial slice."""
 
-ROW = re.compile(
-    r"\s*(\d+): x=\s*(\d+) y=\s*(\d+)\s+aire=\s*([\d.]+) mm2\s+densite=\s*([\d.]+) HU"
-)
+ROW = re.compile(r"\s*(\d+): x=\s*(\d+) y=\s*(\d+)\s+aire=\s*([\d.]+) mm2\s+densite=\s*([\d.]+) HU")
 
 
 def parse(text: str) -> dict[str, list[tuple[int, int, int, float, float]]]:
