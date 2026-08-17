@@ -21,17 +21,26 @@ from typing import Final
 
 METHOD: Final = "nascet_ecst_lumen_equivalent_diameter_v2"
 
-MIN_LUMEN_AREA_PX2 = 4.0
-"""Below this a contour is segmentation noise, not a carotid lumen (2x2 px)."""
+MIN_LUMEN_AREA_MM2 = 0.5
+"""Below this a contour is segmentation noise, not a carotid lumen (~0.8 mm across).
+
+In **mm2**, not pixels. Expressed in px2 this floor meant whatever the grid happened to be:
+2x2 px is 0.49 mm2 on the cervical crop the client sends, but 9.7 mm2 -- a 3.5 mm lumen --
+once a whole slice is squeezed onto the same 256 grid. At that scale it deleted every lesion
+past roughly 60% NASCET, which is to say every lesion worth finding. Measured against the
+operative registry: restoring those slices took the studies reaching the surgical threshold
+from 0/7 to 2/7.
+
+Kept far below any measurable lesion on purpose: a tight stenosis *is* a very small lumen,
+and a floor is the easiest way to delete the lesions being looked for.
+"""
 
 MAX_LUMEN_DIAMETER_MM = 14.0
 """Above this the contour is not a carotid: jugular vein, trachea or muscle.
 
 Deliberately far above the 4-7 mm of an internal carotid, because the measurement needs the
 **bulb** -- the widest part of the vessel, 10-12 mm -- as its reference calibre. A tighter
-bound would delete that reference and with it the ECST. There is no lower bound for the
-symmetric reason: a tight stenosis is precisely a very small lumen, and rejecting small
-contours would delete the lesions being looked for.
+bound would delete that reference and with it the ECST.
 """
 
 MIN_REFERENCE_SLICES = 3
@@ -82,8 +91,9 @@ def lumen_diameters_mm(areas_px2: Sequence[float], pixel_spacing_mm: tuple[float
 
     def diameter(area: float) -> float:
         # ponytail: equivalent-circle diameter from the lumen area, both spacings applied.
-        # Upgrade path: minimal luminal diameter (cv2.minAreaRect / distance transform).
-        if area < MIN_LUMEN_AREA_PX2:
+        # Measured against the registry, the minimal luminal diameter (distance transform)
+        # gains nothing here -- it shrinks the reference calibres as much as the lesion.
+        if area * pixel_area_mm2 < MIN_LUMEN_AREA_MM2:
             return 0.0
         millimetres = 2.0 * math.sqrt(area * pixel_area_mm2 / math.pi)
         return millimetres if millimetres <= MAX_LUMEN_DIAMETER_MM else 0.0

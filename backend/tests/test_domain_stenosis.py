@@ -3,7 +3,7 @@ import math
 import pytest
 
 from domain.stenosis import (
-    MIN_LUMEN_AREA_PX2,
+    MIN_LUMEN_AREA_MM2,
     StenosisMeasurementError,
     corroborated,
     lumen_diameters_mm,
@@ -30,7 +30,18 @@ class TestLumenDiametersMm:
         assert lumen_diameters_mm([100.0], SPACING)[0] == pytest.approx(2.0 * math.sqrt(25.0 / math.pi))
 
     def test_noise_sized_contour_is_not_a_lumen(self) -> None:
-        assert lumen_diameters_mm([MIN_LUMEN_AREA_PX2 - 0.1, 0.0], SPACING) == [0.0, 0.0]
+        below_floor_px2 = (MIN_LUMEN_AREA_MM2 / (SPACING[0] * SPACING[1])) * 0.9
+        assert lumen_diameters_mm([below_floor_px2, 0.0], SPACING) == [0.0, 0.0]
+
+    def test_the_noise_floor_means_the_same_size_whatever_the_grid(self) -> None:
+        # It used to be counted in px2, so it stood for 0.5 mm2 on a cervical crop and
+        # 9.7 mm2 -- a 3.5 mm lumen -- on a whole slice squeezed onto the same grid,
+        # deleting every lesion past roughly 60% NASCET.
+        lesion_mm2 = 2.5  # a 1.8 mm lumen: NASCET 70% against a 6 mm distal
+        for spacing in ((0.1, 0.1), (0.45, 0.45), (1.556, 1.556)):
+            area_px2 = lesion_mm2 / (spacing[0] * spacing[1])
+
+            assert lumen_diameters_mm([area_px2], spacing)[0] > 0.0, spacing
 
     @pytest.mark.parametrize("spacing", [(0.0, 0.5), (0.5, 0.0), (-0.5, 0.5)])
     def test_missing_pixel_spacing_fails_explicitly(self, spacing: tuple[float, float]) -> None:

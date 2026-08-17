@@ -47,11 +47,42 @@ Au passage, la borne haute a révélé que **cinq tests décrivaient des lumièr
 Personne ne l'avait vu faute de borne : les fixtures donnaient un champ de 40 cm là où le
 client envoie un cadrage cervical. Corrigé, sans toucher aux rapports que ces tests vérifient.
 
-### La limite qui reste, et qu'il faut dire
+### Le plancher de bruit effaçait les sténoses serrées
 
-**Aucune des 7 études n'atteint 70 % de NASCET, alors que toutes ont été opérées.** Le
-pipeline sous-estime la sévérité, et ce n'est pas causé par ces règles — la mesure à règles
-retirées donne le même chiffre. C'est le prochain vrai sujet, devant tout le reste.
+**Aucune des 7 études n'atteignait 70 % de NASCET, alors que toutes ont été opérées.** La
+cause n'était ni le modèle ni les règles ci-dessus : c'était `MIN_LUMEN_AREA_PX2`, le plancher
+de bruit, **compté en pixels**.
+
+Un plancher en px² ne veut rien dire de constant. 2×2 px valent 0,49 mm² sur le cadrage
+cervical que le client envoie, mais **9,7 mm² — une lumière de 3,5 mm** — dès qu'une coupe
+entière est ramenée sur la même grille de 256. Or une lésion à 70 % de NASCET sur une distale
+de 6 mm mesure **1,8 mm**. Le plancher supprimait donc exactement les lésions cherchées, et
+d'autant plus qu'elles étaient serrées.
+
+Passé en **mm²** (`MIN_LUMEN_AREA_MM2 = 0.5`, soit 0,8 mm de diamètre), il garde son intention
+d'origine à l'échelle de production et cesse de dépendre de la grille. Contre le registre
+opératoire : **les études atteignant le seuil chirurgical passent de 0/7 à 2/7.**
+
+### Une piste séduisante, mesurée puis abandonnée
+
+Le coupable désigné était le **diamètre du disque équivalent** : une sténose est un croissant
+excentré, dont l'aire flatte la lumière résiduelle. Le remplacer par le **diamètre luminal
+minimal** (transformée de distance, plus grand disque inscrit) semblait évident — le
+`ponytail:` du module le proposait déjà comme voie de sortie.
+
+Mesuré sur les mêmes coupes, à plancher neutralisé : médiane 48,9 % contre 46,2 %, et **1/7
+études au seuil chirurgical contre 2/7**. Aucun gain, et une perte sur ce qui compte. La
+raison est mécanique : NASCET est un **rapport**, et le disque inscrit rétrécit les calibres
+de référence autant que la lésion. Le `ponytail:` a été corrigé pour dire que la piste est
+fermée, sinon quelqu'un la rouvrira.
+
+### La limite qui reste
+
+**2/7 seulement**, là où les 7 patients ont été opérés. Le pipeline sous-estime encore la
+sévérité. Ce n'est plus le plancher, ce n'est pas la métrique de diamètre — reste la bande
+analysée, la qualité des contours sur les coupes serrées, et le fait que la lésion soit
+cherchée sur le minimum d'une série entière. Prochain sujet, avec 7 études pour tout intervalle
+de confiance.
 
 La bande analysée reste le second : elle monte jusqu'au crâne parce que `MarginSlices = 60`
 s'applique **symétriquement**, alors que sa justification documentée (ne pas rogner la
