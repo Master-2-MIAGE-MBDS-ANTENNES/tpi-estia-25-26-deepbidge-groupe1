@@ -11,6 +11,23 @@ L'état d'origine du dépôt, avant la refonte, reste accessible via le tag Git
 
 ---
 
+## 2026-08-17 — Cliquer un dossier récent fermait l'application
+
+Le raccourci « dossiers récents » plantait à tous les coups, et la trace désignait Avalonia
+alors que la faute était à nous. `RememberRootFolder` remonte le dossier ouvert en tête de
+liste par `Remove` puis `Insert` — légitime depuis le sélecteur de fichiers ou au démarrage.
+Mais appelé depuis `SelectionChanged`, il modifie l'`ItemsSource` de la ListBox **pendant la
+mise à jour de sélection de cette même ListBox**, ce qu'Avalonia interdit.
+
+L'ouverture est donc **postée** sur le dispatcher plutôt qu'appelée : la sélection se termine,
+puis la liste se réordonne. Le ViewModel n'a pas bougé — il n'a aucun moyen de savoir d'où on
+l'appelle, et il est correct pour les deux autres points d'entrée.
+
+Non couvert par un test : la suite desktop s'arrête au ViewModel, et monter un harnais
+Avalonia headless coûterait plus que le correctif. C'est une dette assumée, pas un oubli.
+
+---
+
 ## 2026-08-17 — v3 remplace v2, chiffres à l'appui
 
 ### Le modèle hérité n'était pas médiocre, il était faux
