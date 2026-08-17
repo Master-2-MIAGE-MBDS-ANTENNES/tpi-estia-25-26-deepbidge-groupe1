@@ -1,3 +1,4 @@
+using DeepBridge.Desktop.Infrastructure.Api.Generated;
 using DeepBridge.Desktop.Presentation.ViewModels;
 
 namespace DeepBridge.Desktop.Tests;
@@ -63,6 +64,22 @@ public class SliceBudgetTests
         var images = Images(count: 4, size: 300);
 
         Assert.Equal(1, StenosisAnalysisViewModel.StrideForBudget(images, budgetBytes: 0));
+    }
+
+    // The mask went through the stride and the lesion index did not, so a sampled range drew the
+    // outline on one slice and named another. Both now speak the same numbering.
+    [Theory]
+    [InlineData(1, 10, 13)]
+    [InlineData(2, 10, 16)]
+    [InlineData(4, 100, 112)]
+    public void Measured_MapsTheLesionIndexThroughTheStride(int stride, int first, int expected)
+    {
+        var side = new SideMeasurement { Stenosis_slice_index = 3, Slices_measured = 8 };
+
+        var carotid = CarotidSideViewModel.Measured(
+            "Carotide gauche", side, recommendation: null, firstSliceIndex: first, stride: stride);
+
+        Assert.Contains($"coupe {expected}", carotid.Evidence);
     }
 
     private static byte[][] Images(int count, int size) =>

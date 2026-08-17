@@ -1,0 +1,306 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:shad="clr-namespace:ShadUI;assembly=ShadUI"
+             xmlns:vm="using:DeepBridge.Desktop.Presentation.ViewModels"
+             xmlns:views="using:DeepBridge.Desktop.Presentation.Views"
+             x:Class="DeepBridge.Desktop.Presentation.Views.StudyView"
+             x:DataType="vm:DicomViewerViewModel">
+    <UserControl.Resources>
+        <!-- Not theme tokens: the surround of a greyscale slice must stay near-black in both
+             variants, because tinting it biases how the greys read. ShadUI has no opinion on
+             radiological display, and should not. -->
+        <SolidColorBrush x:Key="ImageSurround" Color="#0B0B0D"/>
+        <SolidColorBrush x:Key="OnImage" Color="#E6E6E6"/>
+        <SolidColorBrush x:Key="LocatorTrack" Color="#33808080"/>
+        <SolidColorBrush x:Key="LocatorBand" Color="#552A9DF4"/>
+    </UserControl.Resources>
+
+    <Panel>
+        <Grid ColumnDefinitions="300,*,380" ColumnSpacing="14" IsVisible="{Binding !IsLoading}">
+
+            <!-- Left: adjusting the image, and nothing else. -->
+            <DockPanel Grid.Column="0">
+                <Button DockPanel.Dock="Bottom" Classes="Outline" Content="Réinitialiser les réglages"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                        Command="{Binding ResetSelectionCommand}"/>
+                <StackPanel VerticalAlignment="Top" Spacing="4">
+                    <TextBlock Classes="Caption" Text="RÉGLAGE DE L'IMAGE"/>
+                    <TextBlock Classes="Small Muted" Margin="0,0,0,8"
+                               Text="Quelle plage de densités (Hounsfield) est étalée du noir au blanc. Hors plage : tout noir ou tout blanc."/>
+
+                    <!-- Bounds are the usable Hounsfield range: a floor at -1 clamped every
+                         negative preset (Lung sits at -600). -->
+                    <TextBlock Classes="Small Muted" TextAlignment="Center"
+                               Text="{Binding WindowCenterLabel}"/>
+                    <Slider Value="{Binding WindowCenter}"
+                            TickFrequency="1" Minimum="-1024" Maximum="3071"
+                            IsSnapToTickEnabled="True" Orientation="Horizontal"/>
+                    <TextBlock Classes="Small Muted" TextAlignment="Center"
+                               Text="{Binding WindowWidthLabel}"/>
+                    <Slider Value="{Binding WindowWidth}"
+                            TickFrequency="1" Minimum="1" Maximum="4000"
+                            IsSnapToTickEnabled="True" Orientation="Horizontal"/>
+
+                    <TextBlock Classes="Small Muted" Text="Préréglage" Margin="0,8,0,2"/>
+                    <ComboBox ItemsSource="{Binding WindowingOptions}"
+                              SelectedItem="{Binding SelectedWindowingOption}"
+                              HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                              ToolTip.Tip="Couples centre/largeur usuels. « Angiographie (carotides) » est celui adapté à cet examen."/>
+                </StackPanel>
+            </DockPanel>
+
+            <!-- Centre: the slice, or the volume built from the same range. -->
+            <Grid Grid.Column="1" RowDefinitions="*,Auto">
+                <Panel>
+                    <Border Background="{StaticResource ImageSurround}" CornerRadius="4"
+                            IsVisible="{Binding ShowSlice}">
+                        <Grid>
+                            <Image Source="{Binding SliceImage}" Stretch="Uniform"/>
+                            <!-- Mask overlaid on the slice: same cell, same Stretch. It comes back
+                                 at 256x256 and the slice is 512x512, both square, so Uniform
+                                 aligns them. No interpolation: the outline is what gets judged. -->
+                            <Image Source="{Binding MaskImage}" Stretch="Uniform"
+                                   RenderOptions.BitmapInterpolationMode="None"/>
+                            <TextBlock Text="{Binding MaskHint}"
+                                       IsVisible="{Binding MaskHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                       VerticalAlignment="Top" HorizontalAlignment="Center"
+                                       Margin="0,8,0,0" Foreground="{StaticResource OnImage}"/>
+
+                            <!-- Where the current slice sits in the patient, head up, with the
+                                 analysed range drawn on it. Geometric, not a reconstruction. -->
+                            <Border IsVisible="{Binding LocatorVisible}"
+                                    HorizontalAlignment="Right" VerticalAlignment="Top"
+                                    Margin="0,8,8,0" Padding="8"
+                                    Background="{StaticResource LocatorTrack}"
+                                    BorderBrush="{DynamicResource BorderColor}" BorderThickness="1"
+                                    CornerRadius="4"
+                                    ToolTip.Tip="Position approximative de la coupe courante dans le patient">
+                                <StackPanel Spacing="3" Width="64">
+                                    <TextBlock Text="{Binding OrientationLabel}"
+                                               Foreground="{StaticResource OnImage}"
+                                               TextAlignment="Center" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Tête" Foreground="{StaticResource OnImage}"
+                                               HorizontalAlignment="Center"/>
+                                    <!-- Height must stay DicomViewerViewModel.LocatorHeight: the
+                                         gauge is positioned in fractions of it. -->
+                                    <Canvas Width="14" Height="140"
+                                            Background="{StaticResource LocatorTrack}"
+                                            HorizontalAlignment="Center">
+                                        <Rectangle Width="14"
+                                                   Canvas.Top="{Binding LocatorBandTop}"
+                                                   Height="{Binding LocatorBandHeight}"
+                                                   Fill="{StaticResource LocatorBand}"/>
+                                        <Rectangle Width="14" Height="3"
+                                                   Canvas.Top="{Binding LocatorMarkerTop}"
+                                                   Fill="{DynamicResource DestructiveColor}"/>
+                                    </Canvas>
+                                    <TextBlock Text="Pieds" Foreground="{StaticResource OnImage}"
+                                               HorizontalAlignment="Center"/>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </Border>
+
+                    <!-- Same cell, not a separate window: the patient and the measurements stay
+                         on screen while the volume is up. -->
+                    <views:Volume3DView DataContext="{Binding Volume}"
+                                        IsVisible="{Binding #VolumeSwitch.IsChecked}"/>
+                </Panel>
+
+                <StackPanel Grid.Row="1" Spacing="4" Margin="0,10,0,0">
+                    <!-- Turning the overlay off is how the practitioner judges the wall without
+                         the model's opinion on top of it. -->
+                    <CheckBox IsChecked="{Binding ShowMask}"
+                              Content="Afficher la segmentation"
+                              ToolTip.Tip="Décocher pour voir la coupe seule. N'agit que sur l'affichage : les mesures ne changent pas."/>
+                    <TextBlock Classes="Small Muted" TextAlignment="Center" Text="{Binding SliceLabel}"/>
+                    <Slider Value="{Binding CurrentSlice}"
+                            TickFrequency="1" Minimum="1" Maximum="{Binding SliceMaximum}"
+                            IsSnapToTickEnabled="True" Orientation="Horizontal"/>
+
+                    <!-- The 3D toggle sits with the range it consumes. -->
+                    <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto" ColumnSpacing="6"
+                          Margin="0,8,0,0">
+                        <TextBlock Classes="Small Muted" Text="Plage analysée : de" VerticalAlignment="Center"/>
+                        <NumericUpDown Grid.Column="1" Value="{Binding MinSlice}" Increment="1"
+                                       Minimum="1" Maximum="{Binding SlicesCount}" FormatString="0"/>
+                        <TextBlock Grid.Column="2" Classes="Small Muted" Text="à" VerticalAlignment="Center"/>
+                        <NumericUpDown Grid.Column="3" Value="{Binding MaxSlice}" Increment="1"
+                                       Minimum="1" Maximum="{Binding SlicesCount}" FormatString="0"/>
+                        <TextBlock Grid.Column="4" Classes="Small Muted" Text="{Binding RangeHint}"
+                                   VerticalAlignment="Center" Margin="8,0,0,0"/>
+                        <ToggleButton Grid.Column="5" x:Name="VolumeSwitch" MinWidth="100"
+                                      IsChecked="{Binding ShowVolume}"
+                                      Content="{Binding VolumeLabel}"/>
+                    </Grid>
+                </StackPanel>
+            </Grid>
+
+            <!-- Right: the patient, then what the service says about them. -->
+            <DockPanel Grid.Column="2">
+
+                <shad:Card DockPanel.Dock="Top" Margin="0,0,0,12">
+                    <StackPanel Spacing="5">
+                        <TextBlock Classes="Caption" Text="PATIENT"/>
+                        <TextBlock Text="{Binding PatientId}" Classes="h3" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding PatientProfile}" Classes="Small Muted"/>
+                        <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto"
+                              Margin="0,8,0,0" RowSpacing="2">
+                            <TextBlock Classes="Small Muted" Text="Examen" Margin="0,0,12,0"/>
+                            <TextBlock Grid.Column="1" Classes="Small" Text="{Binding StudyDate}"/>
+                            <TextBlock Grid.Row="1" Classes="Small Muted" Text="Modalité" Margin="0,0,12,0"/>
+                            <TextBlock Grid.Row="1" Grid.Column="1" Classes="Small" Text="{Binding Modality}"/>
+                            <TextBlock Grid.Row="2" Classes="Small Muted" Text="Coupes" Margin="0,0,12,0"/>
+                            <TextBlock Grid.Row="2" Grid.Column="1" Classes="Small" Text="{Binding SlicesCount}"/>
+                        </Grid>
+
+                        <!-- The only clinical field the user enters: it belongs with the patient,
+                             not next to a reset. Three states: indeterminate is unknown, never
+                             read as "asymptomatic". -->
+                        <CheckBox IsThreeState="True" IsChecked="{Binding Analysis.Symptomatic}"
+                                  Margin="0,8,0,0"
+                                  Content="Patient symptomatique (AIT/AVC)"
+                                  ToolTip.Tip="Coché = symptomatique, décoché = asymptomatique, tiret = inconnu. N'agit que sur le seuil de la recommandation clinique, pas sur les mesures ni sur l'image."/>
+                    </StackPanel>
+                </shad:Card>
+
+                <DockPanel DataContext="{Binding Analysis}" x:DataType="vm:StenosisAnalysisViewModel">
+
+                    <!-- The disclaimer is a therapeutic recommendation: outside the scroll, a
+                         long result cannot push it off screen. -->
+                    <shad:Card DockPanel.Dock="Bottom" Margin="0,10,0,0"
+                               IsVisible="{Binding Disclaimer, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                        <TextBlock Text="{Binding Disclaimer}" Classes="Small" FontStyle="Italic"
+                                   TextWrapping="Wrap"/>
+                    </shad:Card>
+
+                    <ScrollViewer>
+                        <StackPanel Spacing="8">
+                            <TextBlock Classes="Caption" Text="ÉTAT DES CAROTIDES"/>
+
+                            <TextBlock Text="{Binding Status}" TextWrapping="Wrap"
+                                       IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+
+                            <!-- The only analysis button, and it exists only when there is
+                                 something to decide: a failure to retry, or a range the user has
+                                 moved since the result came back. -->
+                            <Button Classes="Primary" Content="{Binding AnalyzeLabel}"
+                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                    IsVisible="{Binding CanAnalyze}"
+                                    IsEnabled="{Binding !IsBusy}"
+                                    Command="{Binding $parent[UserControl].((vm:DicomViewerViewModel)DataContext).AnalyzeNowCommand}"/>
+
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="8" IsVisible="{Binding IsBusy}">
+                                <shad:Skeleton Height="200"/>
+                                <shad:Skeleton Grid.Column="1" Height="200"/>
+                            </Grid>
+
+                            <!-- One template for both sides: the symmetry is structural. -->
+                            <ItemsControl ItemsSource="{Binding Sides}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Columns="2"/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:CarotidSideViewModel">
+                                        <shad:Card Margin="0,0,6,0">
+                                            <StackPanel Spacing="4">
+                                                <TextBlock Classes="Caption" Text="{Binding Label}"
+                                                           TextWrapping="Wrap"/>
+
+                                                <StackPanel Spacing="4" IsVisible="{Binding !IsMeasured}">
+                                                    <TextBlock Text="Non mesurable" Classes="h4"
+                                                               Foreground="{DynamicResource DestructiveColor}"
+                                                               TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{Binding UnmeasurableReason}" Classes="Small"
+                                                               TextWrapping="Wrap"/>
+                                                </StackPanel>
+
+                                                <StackPanel Spacing="4" IsVisible="{Binding IsMeasured}">
+                                                    <TextBlock Text="{Binding Recommendation}" Classes="h4"
+                                                               TextWrapping="Wrap"
+                                                               IsVisible="{Binding HasRecommendation}"/>
+                                                    <TextBlock Text="Aucune conduite à tenir renvoyée pour ce côté."
+                                                               Classes="Small" FontStyle="Italic" TextWrapping="Wrap"
+                                                               IsVisible="{Binding !HasRecommendation}"/>
+
+                                                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto"
+                                                          Margin="0,4,0,0" ColumnSpacing="8">
+                                                        <TextBlock Classes="Small Muted" Text="NASCET"/>
+                                                        <TextBlock Grid.Column="1" Text="{Binding Nascet}"
+                                                                   Classes="Large" FontFeatures="+tnum"/>
+                                                        <TextBlock Grid.Row="1" Classes="Small Muted" Text="ECST"/>
+                                                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Ecst}"
+                                                                   Classes="Large" FontFeatures="+tnum"/>
+                                                    </Grid>
+
+                                                    <!-- Small is the floor from here down: this is
+                                                         what a measurement gets contested with. -->
+                                                    <TextBlock Classes="Small Muted" Text="calculés à partir de"
+                                                               Margin="0,6,0,0"/>
+                                                    <TextBlock Text="{Binding Diameters}" Classes="Small"
+                                                               TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{Binding Evidence}" Classes="Small"
+                                                               TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                                    <TextBlock Text="{Binding Confidence}" Classes="Small"
+                                                               TextWrapping="Wrap"/>
+
+                                                    <TextBlock Text="{Binding Rationale}" Classes="Small"
+                                                               TextWrapping="Wrap" Margin="0,4,0,0"
+                                                               IsVisible="{Binding HasRecommendation}"/>
+                                                    <TextBlock Text="{Binding Rule}" Classes="Small Muted"
+                                                               IsVisible="{Binding HasRecommendation}"/>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </shad:Card>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <!-- A percentage is never shown without naming its method (contract 2.1.0). -->
+                            <TextBlock Text="{Binding Method, StringFormat='Méthode : {0}'}" Classes="Small Muted"
+                                       IsVisible="{Binding Method, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                            <TextBlock Text="{Binding Warnings}" Classes="Small"
+                                       Foreground="{DynamicResource WarningColor}" TextWrapping="Wrap"
+                                       IsVisible="{Binding Warnings, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </DockPanel>
+        </Grid>
+
+        <!-- Shown while the series is read: the shape of what is coming, not a frozen window. -->
+        <DockPanel IsVisible="{Binding IsLoading}">
+            <TextBlock DockPanel.Dock="Bottom" Text="{Binding LoadingStatus}" Classes="Small Muted"
+                       Margin="5,10,5,0" HorizontalAlignment="Center"/>
+            <Grid ColumnDefinitions="300,*,380" ColumnSpacing="14">
+                <StackPanel Grid.Column="0" Spacing="10" VerticalAlignment="Top">
+                    <shad:Skeleton Height="14" Width="90" HorizontalAlignment="Left"/>
+                    <shad:Skeleton Height="10"/>
+                    <shad:Skeleton Height="24"/>
+                    <shad:Skeleton Height="10" Width="120" HorizontalAlignment="Left"/>
+                    <shad:Skeleton Height="24"/>
+                    <shad:Skeleton Height="32" Margin="0,10,0,0"/>
+                </StackPanel>
+
+                <Grid Grid.Column="1" RowDefinitions="*,Auto">
+                    <shad:Skeleton Margin="0,0,0,10"/>
+                    <StackPanel Grid.Row="1" Spacing="8">
+                        <shad:Skeleton Height="12" Width="160" HorizontalAlignment="Center"/>
+                        <shad:Skeleton Height="20"/>
+                    </StackPanel>
+                </Grid>
+
+                <StackPanel Grid.Column="2" Spacing="10" VerticalAlignment="Top">
+                    <shad:Skeleton Height="120"/>
+                    <shad:Skeleton Height="12" Width="140" HorizontalAlignment="Left"/>
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                        <shad:Skeleton Height="180"/>
+                        <shad:Skeleton Grid.Column="1" Height="180"/>
+                    </Grid>
+                </StackPanel>
+            </Grid>
+        </DockPanel>
+    </Panel>
+</UserControl>
