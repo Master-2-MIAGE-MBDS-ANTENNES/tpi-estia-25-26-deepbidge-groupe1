@@ -1,4 +1,4 @@
-"""Screens propagated annotations on four measurable properties, before any human review.
+"""Screens propagated annotations on five measurable properties, before any human review.
 
 review.py asks a human to look at every mask. That does not scale past a handful of studies,
 and the eye is unreliable at contact-sheet resolution: two studies were judged unusable on a
@@ -12,6 +12,8 @@ Each criterion was added because a concrete study slipped past the previous ones
   laterality  a propagation that slid onto a vertebral artery, hard against the spine
   density     a non-opacified structure beside the vessel. The arterial phase is what
               separates artery from vein, so this is the criterion the labelling rests on
+  neighbour   a jugular vein opacified just enough to pass density on its own. What it
+              cannot pass is the comparison with the denser artery sitting next to it
 
 It decides nothing on its own: it prints what to approve and what to drop, with the number
 that decided. review.py --approve remains the only thing that opens the gate.
@@ -28,11 +30,13 @@ import statistics
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import cv2
 import numpy as np
 import pydicom
 from dicom_series import find_tsa_series, hounsfield, sorted_slices
+from numpy.typing import NDArray
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DATASET = ROOT / "data" / "dataset_chu_nice_2020_2021" / "scan"
@@ -56,6 +60,20 @@ on the vessel for half its slices and beside it for the other half."""
 MIN_BILATERAL_SLICES = 30
 """Only slices labelled on both sides train, so fewer than this is not worth its risk."""
 
+MAX_NEIGHBOUR_GAIN_HU = 80.0
+"""How much denser a vessel may be than the mask beside it. Past this the mask is on the
+jugular and the carotid is the blob next door."""
+
+NEIGHBOUR_SEARCH_MM = 20.0
+"""The carotid and its jugular are adjacent; anything further is a different vessel."""
+
+ARTERIAL_HU = (200.0, 460.0)
+"""Range a neighbour must read to count as a candidate artery. The upper bound matters:
+calcified plaque runs past 500 HU and would flag every mask sitting next to a plaque."""
+
+CAROTID_AREA_MM2 = (8.0, 110.0)
+"""Calibre a neighbour must have to be a plausible carotid rather than a speck of bone."""
+
 DENSITY_SAMPLE = 12
 """Slices read per study for the density measurement. Reading them all buys nothing."""
 
@@ -72,6 +90,7 @@ class Screen:
     lateral_px: float
     median_hu: float
     p25_hu: float
+    neighbour_gain: float
     reasons: list[str]
 
     @property
@@ -94,8 +113,9 @@ def judge(
     areas: dict[str, list[float]],
     lateral_px: float,
     densities: list[float],
+    neighbour_gain: float = 0.0,
 ) -> Screen:
-    """The four criteria, applied to already measured quantities."""
+    """The five criteria, applied to already measured quantities."""
     left = statistics.median(areas["left"]) if areas["left"] else 0.0
     right = statistics.median(areas["right"]) if areas["right"] else 0.0
     ratio = max(left, right) / min(left, right) if min(left, right) > 0 else float("inf")
@@ -113,8 +133,10 @@ def judge(
         reasons.append(f"{median_hu:.0f}/{p25_hu:.0f} HU")
     if bilateral < MIN_BILATERAL_SLICES:
         reasons.append(f"{bilateral} coupes")
+    if neighbour_gain > MAX_NEIGHBOUR_GAIN_HU:
+        reasons.append(f"voisin +{neighbour_gain:.0f} HU")
 
-    return Screen(name, bilateral, left, right, ratio, lateral_px, median_hu, p25_hu, reasons)
+    return Screen(name, bilateral, left, right, ratio, lateral_px, median_hu, p25_hu, neighbour_gain, reasons)
 
 
 def screen_study(study: Path, annotation_dir: Path) -> Screen | None:
@@ -123,7 +145,7 @@ def screen_study(study: Path, annotation_dir: Path) -> Screen | None:
     usable = usable_slices(manifest)
     if not usable:
         empty = ["aucune coupe bilaterale"]
-        return Screen(annotation_dir.name, 0, 0.0, 0.0, float("inf"), 0.0, 0.0, 0.0, empty)
+        return Screen(annotation_dir.name, 0, 0.0, 0.0, float("inf"), 0.0, 0.0, 0.0, 0.0, empty)
 
     areas: dict[str, list[float]] = {"left": [], "right": []}
     centres: dict[int, dict[str, float]] = {}
@@ -140,14 +162,51 @@ def screen_study(study: Path, annotation_dir: Path) -> Screen | None:
 
     slices = sorted_slices(find_tsa_series(study))
     step = max(1, len(usable) // DENSITY_SAMPLE)
-    densities = []
+    densities, gains = [], []
     for slice_index in usable[::step][:DENSITY_SAMPLE]:
         mask = cv2.imread(str(annotation_dir / "masks" / f"{slice_index:04d}.png"), cv2.IMREAD_GRAYSCALE)
-        inside = hounsfield(pydicom.dcmread(slices[slice_index], force=True))[mask > 127]
+        ds = pydicom.dcmread(slices[slice_index], force=True)
+        hu = hounsfield(ds)
+        inside = hu[mask > 127]
         if inside.size:
             densities.append(float(np.median(inside)))
+        gains.extend(neighbour_gains(hu, mask > 127, float(ds.PixelSpacing[0])))
 
-    return judge(annotation_dir.name, len(usable), areas, lateral_px, densities)
+    gain = statistics.median(gains) if gains else 0.0
+    return judge(annotation_dir.name, len(usable), areas, lateral_px, densities, gain)
+
+
+def neighbour_gains(hu: NDArray[Any], mask: NDArray[Any], spacing: float) -> list[float]:
+    """How much denser than each mask the best nearby candidate artery reads, in HU.
+
+    Negative or near zero when the mask holds the densest vessel around, which is what a
+    carotid does. Strongly positive when the artery is beside the mask rather than in it.
+    """
+    binary = mask.astype(np.uint8)
+    candidate = ((hu >= ARTERIAL_HU[0]) & (hu <= ARTERIAL_HU[1])).astype(np.uint8)
+    candidate[binary > 0] = 0
+    count, labels, stats, centroids = cv2.connectedComponentsWithStats(candidate, 8)
+    total, mask_labels, _, mask_centroids = cv2.connectedComponentsWithStats(binary, 8)
+
+    px_mm2 = spacing * spacing
+    radius = NEIGHBOUR_SEARCH_MM / spacing
+    gains = []
+    for blob in range(1, total):
+        inside = hu[mask_labels == blob]
+        if not inside.size:
+            continue
+        centre_x, centre_y = mask_centroids[blob]
+
+        best = 0.0
+        for other in range(1, count):
+            area = stats[other, cv2.CC_STAT_AREA] * px_mm2
+            other_x, other_y = centroids[other]
+            near = (other_x - centre_x) ** 2 + (other_y - centre_y) ** 2 <= radius**2
+            if near and CAROTID_AREA_MM2[0] <= area <= CAROTID_AREA_MM2[1]:
+                best = max(best, float(np.median(hu[labels == other])))
+        if best:
+            gains.append(best - float(np.median(inside)))
+    return gains
 
 
 def self_check() -> None:
@@ -168,6 +227,20 @@ def self_check() -> None:
 
     # Too few slices to be worth the risk they carry.
     assert not judge("x", 12, healthy, 55.0, [300.0] * 12).kept
+
+    # Opacified enough to pass density, but the artery is the blob next door: a jugular.
+    assert not judge("x", 200, healthy, 55.0, [250.0] * 12, neighbour_gain=100.0).kept
+    assert judge("x", 200, healthy, 55.0, [250.0] * 12, neighbour_gain=40.0).kept
+
+    # A mask holding the densest vessel around: nothing beside it to prefer.
+    hu = np.full((60, 60), -100.0)
+    hu[20:26, 20:26] = 300.0  # the mask, opacified
+    hu[20:26, 34:40] = 320.0  # a neighbour barely denser
+    mask = np.zeros((60, 60), dtype=bool)
+    mask[20:26, 20:26] = True
+    assert neighbour_gains(hu, mask, 1.0) == [20.0]
+    # Same neighbour pushed out of reach: no candidate, so nothing to compare against.
+    assert neighbour_gains(hu[:, :30], mask[:, :30], 1.0) == []
 
     manifest = {
         "masks": [
@@ -198,7 +271,7 @@ def main() -> None:
     studies = sorted(p for p in args.dataset.iterdir() if p.is_dir())
     print(
         f"{'etude':10} {'bilat':>6} {'gauche':>7} {'droite':>7} "
-        f"{'ratio':>6} {'ecart':>6} {'HU':>5} {'p25':>5}  verdict"
+        f"{'ratio':>6} {'ecart':>6} {'HU':>5} {'p25':>5} {'voisin':>7}  verdict"
     )
 
     kept, dropped = [], []
@@ -214,7 +287,7 @@ def main() -> None:
         print(
             f"{result.name:10} {result.bilateral:6d} {result.area_left:7.1f} {result.area_right:7.1f} "
             f"{result.ratio:6.1f} {result.lateral_px:6.0f} {result.median_hu:5.0f} "
-            f"{result.p25_hu:5.0f}  {verdict}",
+            f"{result.p25_hu:5.0f} {result.neighbour_gain:+7.0f}  {verdict}",
             flush=True,
         )
 

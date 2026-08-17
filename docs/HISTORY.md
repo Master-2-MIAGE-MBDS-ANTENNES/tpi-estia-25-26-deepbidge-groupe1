@@ -43,12 +43,25 @@ concret est passé au travers du précédent :
 | Écart à la médiane ≥ 35 px | propagation glissée sur une artère vertébrale |
 | Densité ≥ 230 HU, p25 ≥ 220 | structure non opacifiée à côté du vaisseau |
 | ≥ 30 coupes bilatérales | études trop maigres pour valoir leur risque |
+| Voisin ≤ +80 HU | masque sur la jugulaire, l'artère étant le lobe d'à côté |
+
+Le dernier critère est celui qui sert directement l'objectif « uniquement les carotides » :
+une jugulaire assez opacifiée passe le seuil de densité pour elle-même, mais pas la
+comparaison avec l'artère voisine. Sa borne haute compte autant que le seuil : cherchée
+jusqu'à 600 HU, elle prenait les **plaques calcifiées** pour des artères et condamnait deux
+études saines ; ramenée à 460 HU — la densité qu'un lumen opacifié ne dépasse pas — elle ne
+retient que de vrais vaisseaux.
 
 **Ce que ça change au protocole, et qu'il faut dire :** `review.py` demandait un humain sur
 chaque masque. À cette échelle ce n'est pas tenable, et l'œil est peu fiable en planche de
 contact — **deux études jugées inutilisables à l'écran ont été innocentées par la mesure**
 (calibre 21 mm² / 353 HU pour l'une, 304 HU pour l'autre). La relecture visuelle sert
 désormais à trancher ce que les mesures ne tranchent pas, à un zoom qui le permet.
+
+Encore fallait-il que le zoom montre quelque chose : les planches étaient recadrées sur le
+centre de l'**image**, si bien qu'un patient décentré voyait ses carotides coupées au bord
+du champ de 90 mm. Recadrées sur le centroïde des masques, elles ont rendu visible en une
+planche ce que le critère du voisin venait de signaler.
 
 ### Le découpage n'était pas étanche
 
