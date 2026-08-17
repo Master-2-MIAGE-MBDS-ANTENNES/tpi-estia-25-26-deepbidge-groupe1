@@ -55,15 +55,20 @@ L'URL du service se règle par `DEEPBRIDGE_API_URL` (défaut `http://localhost:8
 **Le déclenchement automatique est conditionné à une URL en loopback** : hors de la machine,
 l'envoi redevient une action explicite (cf. [`docs/COMPLIANCE.md`](docs/COMPLIANCE.md) §4).
 
-**Ce qui n'est pas encore fait :** les mesures NASCET/ECST n'ont pas été confrontées aux
-comptes rendus du dataset CHU Nice.
+**Ce qui a été fait depuis :** une campagne d'annotation a produit la vérité terrain qui
+manquait, le U-Net a été ré-entraîné (**v3**, celui que le service charge), et les degrés
+produits ont été confrontés au registre opératoire du dataset CHU Nice.
 
-> **⚠️ Les pourcentages de sténose affichés ne sont pas exploitables en l'état.** La fiabilité
-> du U-Net hérité a été mesurée sur 19 études et 380 coupes : sur le fenêtrage dédié aux
-> carotides, 29,7 % des coupes seulement rendent une paire correctement latéralisée, contre
-> 43,7 % où les deux contours sont du même côté du patient — NASCET est alors calculé sur le
-> mauvais vaisseau, sans avertissement. Un ré-entraînement est nécessaire. Les chiffres, les
-> modes d'échec et la méthode sont dans [`docs/MODEL.md`](docs/MODEL.md).
+> **⚠️ Les pourcentages de sténose affichés ne sont toujours pas exploitables en l'état, mais
+> plus pour la même raison.** La segmentation, elle, tient : le modèle hérité obtenait
+> **Dice 0,027** contre la vérité terrain, v3 obtient **0,741**, et les coupes où NASCET
+> portait sur le mauvais vaisseau sont passées de 37,1 % à **4,3 %**.
+>
+> Ce qui reste faux, c'est la **sévérité** : confronté au registre opératoire — où tous les
+> patients ont été opérés, donc avaient au moins une carotide serrée — le produit ne place que
+> **2 études sur 7** au seuil chirurgical de 70 %. La cause est en amont du modèle : les
+> annotations dont il apprend ne peuvent pas exprimer plus de 50 % de sténose. Les chiffres,
+> les modes d'échec et les pistes écartées sont dans [`docs/MODEL.md`](docs/MODEL.md).
 
 **Ce qui a été écarté, mesures à l'appui :** la recommandation *apprise* sur les issues
 opératoires du dataset (la cible du brief pour O3). Le tableur clinique a bien été apparié
@@ -86,8 +91,8 @@ deepbridge/
 │   │   └── infrastructure/
 │   │       ├── http/              # Adaptateur entrant : FastAPI (app, routes, schémas)
 │   │       └── ml/                # Adaptateur sortant : TensorFlow, pixels, masques
-│   ├── models/                    # Poids du U-Net (Git LFS) — lus par ce service seul
-│   ├── training/                  # Hors service : étiquetage, relecture, évaluation du modèle
+│   ├── models/                    # Poids du U-Net (Git LFS) — v3 en service, v2 comme témoin
+│   ├── training/                  # Hors service : étiquetage, relecture, entraînement, mesure
 │   ├── tools/                     # Hors service : mesure du dataset et du registre clinique
 │   └── tests/
 ├── desktop/                       # Client lourd .NET

@@ -9,7 +9,7 @@ from domain.stenosis import METHOD, SideMeasurement
 class HealthResponse(BaseModel):
     status: str
     model_loaded: bool
-    version: str = "2.1.0"
+    version: str = "2.2.0"
 
 
 class DetectStenosisRequest(BaseModel):

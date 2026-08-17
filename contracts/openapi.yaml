@@ -2,7 +2,7 @@ openapi: 3.0.3
 
 info:
   title: DeepBridge AI API
-  version: 2.1.0
+  version: 2.2.0
   description: |
     Contrat de `backend` (segmentation U-Net des carotides). Source de vérité
     unique du transport HTTP entre `desktop/src/DeepBridge.Desktop` et `backend` — voir
@@ -109,7 +109,7 @@ components:
           type: boolean
         version:
           type: string
-          example: "2.1.0"
+          example: "2.2.0"
 
     DetectStenosisRequest:
       type: object

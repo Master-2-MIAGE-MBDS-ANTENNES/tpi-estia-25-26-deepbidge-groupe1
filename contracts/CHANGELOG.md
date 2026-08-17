@@ -3,6 +3,34 @@
 Toute rupture de compatibilité de `openapi.yaml` est listée ici (règles de contrat dans
 `README.md` : « toute rupture ⇒ nouvelle version d'URL + entrée dans ce fichier »).
 
+## 2.2.0 — 2026-08-17 : le modèle change, et avec lui toutes les valeurs rendues
+
+**Aucun changement de schéma.** Ce qui change sont les valeurs, et suffisamment pour qu'un
+client ne puisse pas comparer un compte rendu d'avant à un compte rendu d'après.
+
+- **Le service charge `carotide_detector_v3.h5`** à la place de v2. Mesuré sur 984 coupes de
+  test jamais vues : Dice **0,027 → 0,741**. Le modèle hérité ne segmentait pas les carotides.
+- **La paire de contours vient des deux côtés de la ligne médiane**, plus des deux plus
+  grosses taches du masque. Une carotide et la jugulaire qui la flanque sont toutes deux plus
+  grosses que la carotide d'en face, qui était donc écartée alors qu'elle était segmentée.
+  Conséquence : **moins de côtés `null`**, et des `masks` qui montrent les deux vaisseaux.
+  Le mode d'échec de 2.1.0 passe de 37,1 % à **4,3 %** des coupes.
+- **Deux règles de plausibilité s'appliquent avant la mesure** : un contour de plus de 14 mm
+  de diamètre équivalent n'est pas une carotide, et une lumière qu'aucune coupe voisine ne
+  confirme est écartée. Toutes deux peuvent rendre un côté `null` là où un chiffre sortait
+  auparavant — c'était un chiffre tiré d'autre chose qu'une carotide.
+- **Le plancher de bruit est compté en mm², plus en pixels.** En pixels il valait 0,49 mm²
+  sur un cadrage cervical et 9,7 mm² sur une coupe entière ramenée à la même grille, où il
+  effaçait toute lésion au-delà de ~60 % de sténose. Effet : **des degrés plus élevés**, et
+  plus honnêtes, sur les séries envoyées en pleine résolution.
+
+Un client n'a rien à changer. Un compte rendu produit avant cette date porte des degrés
+calculés sur une segmentation qui ne tenait pas.
+
+**Ce qui reste faux, et qu'un client ne doit pas ignorer :** le produit sous-estime toujours
+la sévérité. Confronté au registre opératoire, il ne place que 2 études sur 7 au seuil
+chirurgical alors que les 7 patients ont été opérés. Voir `docs/MODEL.md`.
+
 ## 2.1.0 — 2026-08-16 : `left` et `right` désignent enfin les bons côtés
 
 **Aucun changement de schéma** : ni champ, ni type, ni obligation ne bougent. Ce qui change
