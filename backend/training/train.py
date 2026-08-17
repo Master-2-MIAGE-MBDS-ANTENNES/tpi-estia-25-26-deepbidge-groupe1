@@ -162,6 +162,7 @@ def main() -> None:
         metrics=["accuracy", dice_coefficient],
     )
     print(f"train {len(data['train_x'])} coupes, validation {len(data['validation_x'])}")
+    args.model.parent.mkdir(parents=True, exist_ok=True)
 
     model.fit(
         data["train_x"],
@@ -170,12 +171,21 @@ def main() -> None:
         epochs=args.epochs,
         batch_size=args.batch_size,
         callbacks=[
-            tf.keras.callbacks.EarlyStopping(monitor="val_loss", patience=8, restore_best_weights=True)
+            # On the Dice, not the loss: a 70x-weighted crossentropy on a class covering
+            # 0.1% of pixels rises as the model sharpens, while the overlap keeps improving.
+            # Selecting on val_loss restored the weights of the worst epoch by Dice.
+            tf.keras.callbacks.EarlyStopping(
+                monitor="val_dice_coefficient", mode="max", patience=8, restore_best_weights=True
+            ),
+            # The best epoch on disk as soon as it happens: a night of CPU is too long to
+            # stake on the process surviving to the final save.
+            tf.keras.callbacks.ModelCheckpoint(
+                args.model, monitor="val_dice_coefficient", mode="max", save_best_only=True
+            ),
         ],
         verbose=2,
     )
 
-    args.model.parent.mkdir(parents=True, exist_ok=True)
     model.save(args.model)
 
     report: dict[str, Any] = {"train": len(data["train_x"]), "validation": len(data["validation_x"])}
