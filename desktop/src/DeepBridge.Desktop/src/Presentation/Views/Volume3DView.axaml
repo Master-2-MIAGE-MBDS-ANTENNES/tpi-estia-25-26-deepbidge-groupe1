@@ -1,0 +1,28 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:rendering="using:DeepBridge.Desktop.Infrastructure.Rendering"
+             xmlns:vm="using:DeepBridge.Desktop.Presentation.ViewModels"
+             x:Class="DeepBridge.Desktop.Presentation.Views.Volume3DView"
+             x:DataType="vm:Volume3DViewModel">
+    <UserControl.Resources>
+        <!-- Same reason as StudyView: the volume is greyscale data, not themed chrome. -->
+        <SolidColorBrush x:Key="ImageSurround" Color="#0B0B0D"/>
+        <SolidColorBrush x:Key="OnImage" Color="#E6E6E6"/>
+    </UserControl.Resources>
+
+    <Border Background="{StaticResource ImageSurround}" CornerRadius="4">
+        <Grid RowDefinitions="Auto,*">
+            <TextBlock Grid.Row="0" Text="{Binding StatusText}" Margin="10"
+                       Foreground="{StaticResource OnImage}" HorizontalAlignment="Center"
+                       TextWrapping="Wrap"/>
+            <Grid Grid.Row="1">
+                <!-- Bound, not pushed from code-behind once the build finishes. -->
+                <rendering:Volume3DControl PointCloud="{Binding PointCloud}"/>
+                <!-- Otherwise the caption swallows drags that start on it. -->
+                <TextBlock VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="10"
+                           IsHitTestVisible="False" Foreground="{StaticResource OnImage}"
+                           Text="Glisser : rotation — Molette : zoom"/>
+            </Grid>
+        </Grid>
+    </Border>
+</UserControl>

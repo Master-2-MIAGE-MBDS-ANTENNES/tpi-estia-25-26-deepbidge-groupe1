@@ -1773,3 +1773,17 @@ supprimé plutôt que corrigé.
 et les contours. Une seule implémentation, testée en pytest, sans build .NET dans la boucle.
 
 **D3 — Le client C# est généré depuis `openapi.yaml`.** Pas de client HTTP écrit à la main.
+
+**D4 — ShadUI est le design system, on n'en écrit pas un.** Le client avait ses propres
+jetons de couleur, ses rôles typographiques et un `SectionCard` maison ; tout cela existait
+déjà dans la bibliothèque, en mieux tenu. Les vues consomment les composants et les classes
+de ShadUI directement. *Conséquence :* la migration vers Avalonia 12, exigée par ShadUI ≥
+0.2.0. Seul reste local ce que ShadUI ne peut pas connaître — les couleurs de l'entourage
+d'une coupe en niveaux de gris, qui doivent rester neutres dans les deux variantes de thème
+sous peine de biaiser la lecture des gris.
+
+**D5 — Une seule fenêtre, la navigation se fait par échange de view model.** `MainWindow`
+expose un `ContentControl` lié à `ShellViewModel.CurrentPage` ; `App.axaml` associe chaque
+view model à sa vue par `DataTemplate`, résolu à la compilation. *Conséquence :* les vues
+n'ont plus de code-arrière — tout ce qui était piloté à la main (image de la coupe, masque,
+libellés, géométrie du repère de position) est devenu une propriété liée.
