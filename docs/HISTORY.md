@@ -38,8 +38,35 @@ se retrouve là où il compte — le côté sur lequel le NASCET est calculé :
 | deux contours du même côté — **NASCET faux** | 37,1 % | **17,1 %** |
 | diamètre équivalent plausible | 41,7 % | **71,9 %** |
 
+Les deux dernières lignes tiennent autant à la sélection des contours qu'au modèle : voir la
+section suivante, qui ramène le même côté à 4,3 % et les bilatérales à 80,7 %.
+
 **v3 devient le modèle par défaut.** Le fichier v2 reste au dépôt : il documente d'où l'on
 part, et il n'y a pas de raison de détruire le témoin.
+
+### La paire retenue vient des deux côtés, plus des deux plus grosses taches
+
+Un modèle correct rendait encore 17,1 % de coupes avec les deux contours du même côté du
+patient. La cause n'était pas le modèle : `select_carotid_contours` gardait **les deux plus
+grosses taches du masque**. Or une carotide et la jugulaire qui la flanque sont toutes deux
+plus grosses que la carotide d'en face — le vaisseau opposé était donc écarté alors qu'il
+était bien segmenté, et son côté ressortait « non mesurable ».
+
+Sélection passée à **la plus grosse tache de chaque côté de la ligne médiane, au plus une
+par côté**. Deux règles s'ajoutent explicitement :
+
+- **rien n'est inventé** pour un côté sans tache : il reste absent, et le domaine le déclare
+  non mesurable. Fabriquer une mesure serait pire que ne pas en rendre.
+- **aucun rapport de taille** entre les deux : une sténose serrée est précisément le cas où
+  une lumière est plusieurs fois plus petite que l'autre. Un filtre de symétrie aurait écarté
+  les lésions cherchées. Le plancher de bruit reste celui du domaine (`MIN_LUMEN_AREA_PX2`).
+
+Sur les mêmes études, preset angio-carotides : contours du même côté **17,1 % → 4,3 %**,
+paires bilatérales **70,7 % → 80,7 %**.
+
+Le résidu de 4,3 % n'est pas le même défaut : ce sont des paires dont un contour tombe à
+moins de 10 px de la médiane. La ligne médiane est prise au **centre de l'image**, pas au
+centre du patient ; un patient décentré la fait mentir. C'est la limite suivante.
 
 ### L'époque se choisit sur le Dice, pas sur la perte
 
@@ -79,8 +106,8 @@ Un gain plat qui coûte des détections ne justifie pas de changer la configurat
 
 ### Les limites, à dire telles quelles dans le rapport
 
-- **17,1 % des coupes placent encore les deux contours du même côté.** C'est deux fois mieux
-  que v2, ce n'est pas résolu, et rien dans la sortie ne le signale au lecteur.
+- **4,3 % des coupes ne présentent toujours pas une paire franche**, faute d'une ligne
+  médiane tirée du patient plutôt que du centre de l'image.
 - `evaluate_model.py` échantillonne tout le dataset, dont des études vues à l'entraînement :
   ses pourcentages structurels sont optimistes. Seuls les Dice/IoU du tableau de test portent
   sur des patients jamais vus.
