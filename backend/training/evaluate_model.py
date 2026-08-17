@@ -53,13 +53,13 @@ from infrastructure.ml.preprocess import preprocess_image  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DATASET = ROOT / "data" / "dataset_chu_nice_2020_2021" / "scan"
-DEFAULT_MODEL = ROOT / "backend" / "models" / "carotide_detector_v2.h5"
 
 # Read from the service settings rather than copied: a tool measuring the model with
-# a threshold the service does not use would measure a different model.
+# a threshold or a model file the service does not use would measure something else.
 SETTINGS = load_settings()
 IMG_SIZE = SETTINGS.img_width  # the model's input grid, square, and what the client encodes
 THRESHOLD = SETTINGS.threshold
+DEFAULT_MODEL = ROOT / "backend" / SETTINGS.model_path
 
 # WindowingPresetService.Presets, the three a reader would try on a neck angio-CT.
 PRESETS = {"angio-carotides": (300, 120), "tissus-mous-cou": (350, 70), "contraste-standard": (400, 50)}

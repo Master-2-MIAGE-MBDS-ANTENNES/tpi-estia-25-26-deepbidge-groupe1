@@ -11,6 +11,83 @@ L'état d'origine du dépôt, avant la refonte, reste accessible via le tag Git
 
 ---
 
+## 2026-08-17 — v3 remplace v2, chiffres à l'appui
+
+### Le modèle hérité n'était pas médiocre, il était faux
+
+#11 demandait un Dice et ne pouvait pas le calculer : aucune vérité terrain n'existait. La
+campagne d'annotation en a produit une, et la première mesure de v2 sur des coupes annotées
+donne **Dice 0,027**. Ce n'est pas un modèle imparfait, c'est un modèle qui ne segmente pas
+les carotides. Les figures affichées jusqu'ici en dérivaient toutes.
+
+`compare_models.py` mesure les deux modèles sur les mêmes coupes, jamais vues à
+l'entraînement. Sur le jeu de test — 7 patients, 984 coupes :
+
+| | v2 | v3 |
+|---|---|---|
+| Dice | 0,027 | **0,741** |
+| IoU | 0,017 | **0,664** |
+| lumières manquées | 512 / 984 | **29 / 984** |
+
+Passé dans le pipeline de production (`evaluate_model.py`, preset angio-carotides), le gain
+se retrouve là où il compte — le côté sur lequel le NASCET est calculé :
+
+| | v2 | v3 |
+|---|---|---|
+| deux contours bilatéraux | 25,0 % | **70,7 %** |
+| deux contours du même côté — **NASCET faux** | 37,1 % | **17,1 %** |
+| diamètre équivalent plausible | 41,7 % | **71,9 %** |
+
+**v3 devient le modèle par défaut.** Le fichier v2 reste au dépôt : il documente d'où l'on
+part, et il n'y a pas de raison de détruire le témoin.
+
+### L'époque se choisit sur le Dice, pas sur la perte
+
+L'entraînement sélectionnait l'époque au `val_loss`. Sur une classe qui occupe **0,105 % des
+pixels** — une lumière pour 947 pixels — avec une perte pondérée 70×, les deux quantités ne
+vont pas dans le même sens : à l'époque 2 le Dice de validation doublait (0,25 → 0,52)
+pendant que la perte montait (0,032 → 0,046). `restore_best_weights` aurait donc restitué les
+poids de la **pire** époque. Sélection passée sur `val_dice_coefficient`, et un
+`ModelCheckpoint` écrit la meilleure époque au fil de l'eau : une nuit de CPU est trop longue
+pour être suspendue à la survie du processus. Arrêt effectif à l'époque 38 sur 40, meilleure
+époque **30** (`val_dice` 0,765).
+
+### La pondération de la perte n'était pas le problème
+
+`class_weight = 70` était soupçonné de provoquer la sur-segmentation. Mesure faite,
+l'équilibrage exact vaudrait ~946 : 70 en représente **7 %**, la pondération penche encore
+largement du côté de la précision. Rien à corriger là.
+
+### Le seuil de décision reste à 0,5
+
+Balayé **sur la validation seule** — l'ajuster sur le test transformerait la dernière mesure
+honnête en mesure flatteuse. La courbe est plate : Dice 0,774 à 0,50 contre 0,791 à 0,95, et
+le test suit (0,714 → 0,741). Ces 0,027 se paient 13 lumières manquées de plus. Vérification
+faite, ce ne sont pas les lumières serrées qui tombent — l'aire médiane des manquées (96 px)
+dépasse celle des lumières annotées (69 px) — donc le NASCET n'est pas biaisé par le choix.
+Un gain plat qui coûte des détections ne justifie pas de changer la configuration du service.
+
+### Vérifié
+
+- Jeu constitué par patient et non par étude : **48 patients distincts pour 50 études**, deux
+  paires détectées et regroupées avant découpe.
+- 47 études relues et approuvées sur 78 filtrées ; 33 études d'entraînement, 7 de validation,
+  7 de test, aucun patient à cheval.
+- Jeu contrôlé avant d'engager la nuit de calcul : x dans [0,1], y dans {0,1}, fraction de
+  lumière 0,137 / 0,147 / 0,112 % — cohérente d'une partition à l'autre — et un montage visuel
+  confirmant que masques et images se correspondent.
+
+### Les limites, à dire telles quelles dans le rapport
+
+- **17,1 % des coupes placent encore les deux contours du même côté.** C'est deux fois mieux
+  que v2, ce n'est pas résolu, et rien dans la sortie ne le signale au lecteur.
+- `evaluate_model.py` échantillonne tout le dataset, dont des études vues à l'entraînement :
+  ses pourcentages structurels sont optimistes. Seuls les Dice/IoU du tableau de test portent
+  sur des patients jamais vus.
+- 7 patients de test, c'est peu : l'intervalle de confiance sur 0,741 est large.
+
+---
+
 ## 2026-08-16 — La campagne d'annotation, débloquée par l'étage d'amorçage
 
 ### Ce qui bloquait n'était pas l'anatomie

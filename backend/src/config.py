@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     class_weight: float = 70.0
     threshold: float = 0.5
     # Relative to the process working directory (backend/ locally).
-    model_path: str = "models/carotide_detector_v2.h5"
+    model_path: str = "models/carotide_detector_v3.h5"
     # NoDecode disables pydantic-settings JSON decoding so the validator below
     # receives the raw "a, b" string.
     allowed_origins: Annotated[list[str], NoDecode] = []
