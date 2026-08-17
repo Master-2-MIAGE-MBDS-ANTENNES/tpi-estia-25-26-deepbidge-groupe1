@@ -39,7 +39,10 @@ def tile(ds: pydicom.Dataset, mask: np.ndarray, index: int) -> np.ndarray:
     image = window_to_uint8(ds, *DISPLAY_PRESET)
     spacing = float(ds.PixelSpacing[0])
     half = int(CROP_MM / spacing / 2)
-    cy, cx = image.shape[0] // 2, image.shape[1] // 2
+    # Centred on the masks, not on the image: an off-centre patient had its carotids cut
+    # off at the edge of the crop, which is exactly what the reviewer needs to see.
+    points = np.argwhere(mask)
+    cy, cx = points.mean(axis=0).astype(int) if points.size else np.array(image.shape[:2]) // 2
     y0, y1 = max(0, cy - half), min(image.shape[0], cy + half)
     x0, x1 = max(0, cx - half), min(image.shape[1], cx + half)
 
