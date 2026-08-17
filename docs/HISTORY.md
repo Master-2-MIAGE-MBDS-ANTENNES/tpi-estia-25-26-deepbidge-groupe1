@@ -11,6 +11,67 @@ L'état d'origine du dépôt, avant la refonte, reste accessible via le tag Git
 
 ---
 
+## 2026-08-17 — La campagne ne pouvait pas annoter une sténose opérable
+
+### Le chiffre qui ferme le débat
+
+Le pipeline sous-estimait la sévérité, et trois causes étaient en lice : la bande analysée
+qui monte dans le crâne, la qualité des contours sur les coupes serrées, la recherche de la
+lésion sur le minimum d'une série. **Aucune des trois.**
+
+Le NASCET a été recalculé sur la **vérité terrain** — les masques annotés à la main, modèle
+hors circuit. Sur 44 études relues : **médiane 17,1 %, et 0/44 au seuil chirurgical.** Pire
+que v3. Puis, carotide par carotide :
+
+| Sur 67 carotides annotées | |
+|---|---|
+| NASCET maximum observé | **49,0 %** |
+| carotides au-delà de 50 % | **0** |
+| plafond prédit par `MAX_AREA_RATIO_TO_SEED = 4.0` | **50 %** |
+
+La donnée bute exactement sur la constante. Un quart de l'aire, c'est la moitié du diamètre,
+c'est NASCET 50 %.
+
+### Le mécanisme
+
+`annotate.py` propage la lumière depuis une amorce et s'arrête si l'aire s'écarte trop de
+celle-ci — **dans les deux sens**. Or grossir loin de l'amorce est une fuite dans les tissus,
+tandis que **rétrécir est la lésion elle-même**. Le traqueur s'arrêtait donc net sur chaque
+sténose opérable, et les raisons d'arrêt le disaient déjà sans qu'on les lise : sur 188
+arrêts, 118 « aucune lumière plausible » et 29 sur effondrement de l'aire (x0,1 à x0,3).
+
+Le module avait pourtant identifié le risque un cran plus bas — `LUMEN_AREA_MM2` porte
+« the floor is low on purpose: a severely stenosed lumen is small, and that is precisely what
+the product measures ». Le plancher **relatif** défaisait le plancher **absolu**.
+
+La chaîne complète : les annotations excluent les lésions → v3 apprend une carotide saine →
+le NASCET est calculé sur des segments sains → 17 %. **Aucun réentraînement sur ces
+annotations ne peut y changer quoi que ce soit**, et c'est la vraie réponse à « faut-il un
+v4 ». Le garde-fou est désormais unidirectionnel.
+
+### Ce qui plafonne encore, et qu'il faut mesurer avant de toucher
+
+Le plancher absolu de 2,0 mm² impose à son tour un plafond, selon le calibre de l'amorce :
+
+| amorce | plafond NASCET |
+|---|---|
+| 5 mm | 68 % |
+| 6 mm | 73 % |
+| 7 mm | 77 % |
+
+C'est au ras du seuil chirurgical. Descendre `LUMEN_AREA_MM2[0]` vers 1,0 mm² le repousserait
+vers 80 %, au prix d'un bruit accru. **Non fait** : changer deux seuils calibrés d'un coup
+sans campagne pour les départager serait deviner, et c'est précisément ce qui a produit le
+bug d'origine.
+
+### Ce que ça coûte
+
+Le correctif ne vaut que si **la campagne est relancée** : les annotations existantes
+s'arrêtent toujours là où elles se sont arrêtées. Elles restent valides pour ce qu'elles
+couvrent — un v4 n'a d'intérêt qu'après ré-annotation, pas avant.
+
+---
+
 ## 2026-08-17 — Ce que le calcul refuse de mesurer
 
 Constat en usage : sur certaines coupes les contours tombent sur la base du crâne ou sur un
