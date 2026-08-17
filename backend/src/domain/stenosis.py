@@ -24,6 +24,16 @@ METHOD: Final = "nascet_ecst_lumen_equivalent_diameter_v2"
 MIN_LUMEN_AREA_PX2 = 4.0
 """Below this a contour is segmentation noise, not a carotid lumen (2x2 px)."""
 
+MAX_LUMEN_DIAMETER_MM = 14.0
+"""Above this the contour is not a carotid: jugular vein, trachea or muscle.
+
+Deliberately far above the 4-7 mm of an internal carotid, because the measurement needs the
+**bulb** -- the widest part of the vessel, 10-12 mm -- as its reference calibre. A tighter
+bound would delete that reference and with it the ECST. There is no lower bound for the
+symmetric reason: a tight stenosis is precisely a very small lumen, and rejecting small
+contours would delete the lesions being looked for.
+"""
+
 MIN_REFERENCE_SLICES = 3
 """Slices needed in a reference segment (distal, bulb) for full confidence."""
 
@@ -54,6 +64,9 @@ class SideMeasurement:
 def lumen_diameters_mm(areas_px2: Sequence[float], pixel_spacing_mm: tuple[float, float]) -> list[float]:
     """Per-slice lumen diameter in mm, 0.0 where nothing measurable was segmented.
 
+    A contour wider than MAX_LUMEN_DIAMETER_MM reads 0.0 as well: it is another structure,
+    and measuring it would be worse than not measuring that slice.
+
     Raises:
         StenosisMeasurementError: PixelSpacing missing or non-positive. There is no
             fallback on pixels: a length without a scale is not a measurement.
@@ -66,16 +79,46 @@ def lumen_diameters_mm(areas_px2: Sequence[float], pixel_spacing_mm: tuple[float
         )
 
     pixel_area_mm2 = row_mm * column_mm
-    # ponytail: equivalent-circle diameter from the lumen area, both spacings applied.
-    # Upgrade path: minimal luminal diameter (cv2.minAreaRect / distance transform).
-    return [
-        2.0 * math.sqrt(area * pixel_area_mm2 / math.pi) if area >= MIN_LUMEN_AREA_PX2 else 0.0
-        for area in areas_px2
-    ]
+
+    def diameter(area: float) -> float:
+        # ponytail: equivalent-circle diameter from the lumen area, both spacings applied.
+        # Upgrade path: minimal luminal diameter (cv2.minAreaRect / distance transform).
+        if area < MIN_LUMEN_AREA_PX2:
+            return 0.0
+        millimetres = 2.0 * math.sqrt(area * pixel_area_mm2 / math.pi)
+        return millimetres if millimetres <= MAX_LUMEN_DIAMETER_MM else 0.0
+
+    return [diameter(area) for area in areas_px2]
+
+
+def corroborated(diameters: Sequence[float]) -> list[float]:
+    """Measurements with no measurable neighbour dropped: a carotid is a tube.
+
+    A lumen present on one slice and absent from both sides is not a vessel, it is a blob
+    the segmentation put somewhere. It matters more than it looks: the lesion is the
+    *smallest* measurable lumen of the series, so a single stray contour anywhere becomes
+    the reported stenosis.
+
+    Values are never rewritten, only dropped -- smoothing the profile would blunt a short
+    lesion, which is the one thing this must not do. A slice with no neighbour at all (a
+    one-slice series) is kept: there is nothing to corroborate against.
+    """
+    kept = list(diameters)
+    for index, value in enumerate(diameters):
+        if value <= 0.0:
+            continue
+        neighbours = [diameters[i] for i in (index - 1, index + 1) if 0 <= i < len(diameters)]
+        if neighbours and not any(neighbour > 0.0 for neighbour in neighbours):
+            kept[index] = 0.0
+    return kept
 
 
 def measure_stenosis(areas_px2: Sequence[float], pixel_spacing_mm: tuple[float, float]) -> SideMeasurement:
     """NASCET and ECST for one carotid, from its lumen area on each slice.
+
+    Contours too wide to be a carotid, and lumens no neighbouring slice corroborates, are
+    dropped before anything is measured -- both would otherwise land straight in the
+    reported degree.
 
     Slices are in acquisition order; the lesion is the smallest measurable lumen and
     the two reference calibres are read on either side of it. Which side is the bulb
@@ -90,7 +133,7 @@ def measure_stenosis(areas_px2: Sequence[float], pixel_spacing_mm: tuple[float, 
         StenosisMeasurementError: PixelSpacing unusable, nothing segmented, or a
             reference calibre missing on one side of the lesion.
     """
-    diameters = lumen_diameters_mm(areas_px2, pixel_spacing_mm)
+    diameters = corroborated(lumen_diameters_mm(areas_px2, pixel_spacing_mm))
     measured = [d for d in diameters if d > 0.0]
     if not measured:
         raise StenosisMeasurementError(

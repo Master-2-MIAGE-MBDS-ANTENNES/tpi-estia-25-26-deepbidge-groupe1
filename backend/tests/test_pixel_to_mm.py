@@ -23,8 +23,10 @@ SLICE_SIZE = 512
 """Resolution of the slices sent, the one the request's `pixel_spacing_mm` describes."""
 
 PIXEL_SPACING_MM = 0.45
-LESION_SIDE_PX = 21
-REFERENCE_SIDE_PX = 30
+# Sized so the equivalent diameters land in carotid territory: at this grid a side of 30 px
+# described a 29 mm lumen, which stenosis.py now rejects as not being a vessel.
+LESION_SIDE_PX = 6
+REFERENCE_SIDE_PX = 13
 
 
 def _slice_b64() -> str:

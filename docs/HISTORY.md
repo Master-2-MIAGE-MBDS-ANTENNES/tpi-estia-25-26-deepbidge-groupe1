@@ -11,6 +11,57 @@ L'état d'origine du dépôt, avant la refonte, reste accessible via le tag Git
 
 ---
 
+## 2026-08-17 — Ce que le calcul refuse de mesurer
+
+Constat en usage : sur certaines coupes les contours tombent sur la base du crâne ou sur un
+vaisseau qui n'est pas la carotide. Audit d'une étude, bande de 221 coupes : diamètre médian
+des contours retenus **8,4 mm** — une carotide interne fait 4 à 7 — **43 %** hors de
+[3, 9] mm, et des pics à **13,2 mm**. Les dernières coupes de la bande sont au niveau des
+sinus et du rocher, où plus aucune carotide cervicale n'existe.
+
+**Les masquer à l'affichage aurait été la pire réponse.** Ces contours ne sont pas seulement
+dessinés : leur aire alimente le NASCET, et la lésion est la **plus petite lumière mesurable
+de la série**. Une tache parasite n'importe où dans les 221 coupes devient donc le degré
+affiché. Cacher le contour aurait laissé le mauvais chiffre à l'écran, sans plus rien pour le
+contester. Les deux règles ajoutées écartent donc le contour **avant la mesure** : le dessin
+et le chiffre tombent ensemble.
+
+| Règle | Ce qu'elle écarte | Ce qu'elle ne peut pas casser |
+|---|---|---|
+| Diamètre ≤ 14 mm | jugulaire, trachée, muscle | le **bulbe** (10-12 mm), référence de l'ECST |
+| Lumière corroborée par une coupe voisine | tache isolée, sans continuité | une lésion courte : les valeurs sont **écartées, jamais lissées** |
+
+Les deux bornes absentes comptent autant que celles qui sont là. **Pas de plancher de
+diamètre** : une sténose serrée *est* une petite lumière, à 70 % de NASCET sur une distale de
+6 mm elle fait 1,8 mm — un plancher effacerait les lésions opérables. **Pas de lissage** du
+profil : une médiane glissante ramènerait la lumière sténosée vers ses voisines saines.
+
+### Ce que la mesure a montré, y compris sur nos propres fixtures
+
+Confronté au registre opératoire (7 études, tous ces patients ont été opérés), à règles
+retirées puis remises : **les deux côtés mesurables passent de 42,9 % à 57,1 %**, et les
+degrés produits ne bougent pas (NASCET max médian 45,7 %). Écarter un faux contour rend donc
+des côtés mesurables au lieu d'en perdre.
+
+Au passage, la borne haute a révélé que **cinq tests décrivaient des lumières de 15 à 30 mm**.
+Personne ne l'avait vu faute de borne : les fixtures donnaient un champ de 40 cm là où le
+client envoie un cadrage cervical. Corrigé, sans toucher aux rapports que ces tests vérifient.
+
+### La limite qui reste, et qu'il faut dire
+
+**Aucune des 7 études n'atteint 70 % de NASCET, alors que toutes ont été opérées.** Le
+pipeline sous-estime la sévérité, et ce n'est pas causé par ces règles — la mesure à règles
+retirées donne le même chiffre. C'est le prochain vrai sujet, devant tout le reste.
+
+La bande analysée reste le second : elle monte jusqu'au crâne parce que `MarginSlices = 60`
+s'applique **symétriquement**, alors que sa justification documentée (ne pas rogner la
+bifurcation) ne concerne qu'un bord. La rendre asymétrique demande de savoir de quel côté est
+la tête — `DicomViewerViewModel` le sait (`_indexIncreasesTowardHead`), `SelectNeckRange` non.
+Le correctif passe donc par la couche qui connaît l'orientation, pas par l'heuristique
+calibrée. Non fait : ce composant est calibré sur 66 séries et se mesure avant de se changer.
+
+---
+
 ## 2026-08-17 — Cliquer un dossier récent fermait l'application
 
 Le raccourci « dossiers récents » plantait à tous les coups, et la trace désignait Avalonia

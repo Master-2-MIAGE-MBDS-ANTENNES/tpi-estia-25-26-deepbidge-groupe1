@@ -5,6 +5,7 @@ import pytest
 from domain.stenosis import (
     MIN_LUMEN_AREA_PX2,
     StenosisMeasurementError,
+    corroborated,
     lumen_diameters_mm,
     measure_stenosis,
 )
@@ -40,6 +41,32 @@ class TestLumenDiametersMm:
 
     def test_empty_series_yields_no_diameter(self) -> None:
         assert lumen_diameters_mm([], SPACING) == []
+
+    def test_contour_too_wide_for_a_carotid_is_not_a_lumen(self) -> None:
+        # The jugular sits against the carotid and is the larger of the two; measuring it
+        # as a lumen inflates the reference calibre and with it the reported degree.
+        assert lumen_diameters_mm([_area_px2(16.0)], SPACING) == [0.0]
+
+    def test_the_bulb_calibre_survives_the_upper_bound(self) -> None:
+        # The bulb is the widest part of the vessel and the reference ECST divides by:
+        # a bound tight enough to catch a jugular would delete it.
+        assert lumen_diameters_mm([_area_px2(11.0)], SPACING)[0] == pytest.approx(11.0, abs=0.01)
+
+
+class TestCorroborated:
+    def test_a_lumen_no_neighbouring_slice_confirms_is_dropped(self) -> None:
+        assert corroborated([0.0, 0.0, 4.0, 0.0, 0.0]) == [0.0, 0.0, 0.0, 0.0, 0.0]
+
+    def test_a_lumen_a_neighbour_confirms_is_kept(self) -> None:
+        assert corroborated([0.0, 5.0, 4.0, 0.0]) == [0.0, 5.0, 4.0, 0.0]
+
+    def test_values_are_never_rewritten_so_a_short_lesion_survives(self) -> None:
+        # Smoothing the profile would raise the 2.0 back towards its neighbours and erase
+        # exactly the lesion being looked for.
+        assert corroborated([6.0, 2.0, 6.0]) == [6.0, 2.0, 6.0]
+
+    def test_a_single_slice_has_nothing_to_corroborate_against(self) -> None:
+        assert corroborated([4.0]) == [4.0]
 
 
 class TestMeasureStenosis:
