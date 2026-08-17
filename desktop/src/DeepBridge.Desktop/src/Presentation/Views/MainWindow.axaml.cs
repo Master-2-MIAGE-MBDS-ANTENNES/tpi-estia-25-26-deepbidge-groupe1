@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using DeepBridge.Dicom.Models;
 using DeepBridge.Desktop.Infrastructure.Preferences;
 using DeepBridge.Desktop.Presentation.ViewModels;
@@ -42,7 +43,9 @@ public partial class MainWindow : Window
 
         if (listBox.SelectedItem is string path && DataContext is MainWindowViewModel ctx)
         {
-            ctx.OpenRootFolder(path);
+            // Posted, not called: OpenRootFolder reorders RecentFolders, which is this
+            // ListBox's own ItemsSource, and Avalonia throws if it moves mid-selection.
+            Dispatcher.UIThread.Post(() => ctx.OpenRootFolder(path));
         }
 
         listBox.SelectedItem = null;
