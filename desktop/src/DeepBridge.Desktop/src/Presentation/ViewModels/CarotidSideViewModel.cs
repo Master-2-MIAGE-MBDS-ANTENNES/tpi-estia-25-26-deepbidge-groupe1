@@ -44,8 +44,16 @@ public sealed class CarotidSideViewModel
 
     /// <param name="firstSliceIndex">The API's indices are relative to the batch, the screen
     /// only knows the slider's numbering.</param>
+    /// <param name="stride">
+    /// Sampling step of the batch. Without it a sampled range reports a lesion on a slice that
+    /// is not the one measured, while the mask lands on the right one.
+    /// </param>
     public static CarotidSideViewModel Measured(
-        string label, SideMeasurement side, ApiRecommendation? recommendation, int firstSliceIndex)
+        string label,
+        SideMeasurement side,
+        ApiRecommendation? recommendation,
+        int firstSliceIndex,
+        int stride)
     {
         var culture = CultureInfo.CurrentCulture;
         return new CarotidSideViewModel(label)
@@ -61,7 +69,7 @@ public sealed class CarotidSideViewModel
             Evidence = string.Format(
                 culture,
                 "{0} coupes mesurées · lésion sur la coupe {1}",
-                side.Slices_measured, side.Stenosis_slice_index + firstSliceIndex),
+                side.Slices_measured, (side.Stenosis_slice_index * stride) + firstSliceIndex),
             Recommendation = recommendation?.Text ?? string.Empty,
             Rationale = recommendation?.Rationale ?? string.Empty,
             Rule = recommendation is null

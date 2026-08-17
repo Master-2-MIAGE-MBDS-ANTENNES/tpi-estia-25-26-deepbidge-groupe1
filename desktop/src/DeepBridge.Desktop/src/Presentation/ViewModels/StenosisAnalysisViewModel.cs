@@ -68,10 +68,30 @@ public partial class StenosisAnalysisViewModel : ObservableObject
 
     public bool HasResult => Masks.Count > 0;
 
+    /// <summary>Set after a failure, or when a non-local service is awaiting consent.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanAnalyze), nameof(AnalyzeLabel))]
     private bool _canRetry;
 
+    /// <summary>Set when the selected range no longer matches the one that was analysed.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanAnalyze), nameof(AnalyzeLabel))]
+    private bool _rangeChanged;
+
+    /// <summary>One button, two reasons to offer it: a failure to retry, or a new range to send.</summary>
+    public bool CanAnalyze => CanRetry || RangeChanged;
+
+    public string AnalyzeLabel => RangeChanged ? "Analyser cette plage" : "Réessayer l'analyse";
+
     private string _samplingWarning = string.Empty;
+
+    private int _analysedMinSlice;
+
+    private int _analysedMaxSlice;
+
+    /// <summary>True once a result exists for a range the user has since moved away from.</summary>
+    public bool RangeDiffersFrom(int minSlice, int maxSlice) =>
+        HasResult && (minSlice != _analysedMinSlice || maxSlice != _analysedMaxSlice);
 
     /// <summary>The mask for a slice of the series, or null if it was not analysed.</summary>
     public byte[]? MaskForSlice(int sliceIndex)
@@ -84,6 +104,26 @@ public partial class StenosisAnalysisViewModel : ObservableObject
 
         int index = offset / Stride;
         return index < Masks.Count ? Masks[index] : null;
+    }
+
+    /// <summary>
+    /// Why no mask is drawn on this slice, or null when one is. A slice skipped by sampling is
+    /// not a slice outside the range, and saying so is what keeps the message believable.
+    /// </summary>
+    public string? MissingMaskHint(int sliceIndex)
+    {
+        if (!HasResult || MaskForSlice(sliceIndex) is not null)
+        {
+            return null;
+        }
+
+        int offset = sliceIndex - FirstSliceIndex;
+        if (offset < 0 || offset / Stride >= Masks.Count)
+        {
+            return "Coupe hors de la plage analysée";
+        }
+
+        return $"Coupe non envoyée à l'analyse — 1 coupe sur {Stride} l'a été";
     }
 
     /// <summary>
@@ -168,6 +208,8 @@ public partial class StenosisAnalysisViewModel : ObservableObject
             };
 
             Status = $"Analyse de {request.Images.Count} coupes en cours…";
+            _analysedMinSlice = minSlice;
+            _analysedMaxSlice = maxSlice;
             Present(await SendWithRetriesAsync(request, cancellationToken), first);
         }
         catch (StenosisApiException<ErrorResponse> exception)
@@ -234,8 +276,8 @@ public partial class StenosisAnalysisViewModel : ObservableObject
         var warnings = response.Warnings;
         Sides =
         [
-            Side(LeftLabel, response.Left, response.Recommendation_left, warnings, firstSliceIndex),
-            Side(RightLabel, response.Right, response.Recommendation_right, warnings, firstSliceIndex),
+            Side(LeftLabel, response.Left, response.Recommendation_left, warnings, firstSliceIndex, Stride),
+            Side(RightLabel, response.Right, response.Recommendation_right, warnings, firstSliceIndex, Stride),
         ];
         Warnings = string.Join(
             Environment.NewLine,
@@ -253,6 +295,7 @@ public partial class StenosisAnalysisViewModel : ObservableObject
         Sides = [];
         Stride = 1;
         CanRetry = false;
+        RangeChanged = false;
         _samplingWarning = string.Empty;
         Method = Warnings = Disclaimer = string.Empty;
         OnPropertyChanged(nameof(HasResult));
@@ -263,10 +306,11 @@ public partial class StenosisAnalysisViewModel : ObservableObject
         SideMeasurement? measurement,
         Recommendation? recommendation,
         ICollection<string> warnings,
-        int firstSliceIndex) =>
+        int firstSliceIndex,
+        int stride) =>
         measurement is null
             ? CarotidSideViewModel.Unmeasurable(label, Reason(label, warnings))
-            : CarotidSideViewModel.Measured(label, measurement, recommendation, firstSliceIndex);
+            : CarotidSideViewModel.Measured(label, measurement, recommendation, firstSliceIndex, stride);
 
     private static string Reason(string label, IEnumerable<string> warnings) =>
         warnings.FirstOrDefault(warning => Mentions(warning, label))

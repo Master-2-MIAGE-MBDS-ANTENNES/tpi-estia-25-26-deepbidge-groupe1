@@ -15,6 +15,36 @@ public class DicomViewerViewModelTests
         return vm;
     }
 
+    // Every windowing property redraws when it changes, so a slice with no pixel grid used to
+    // throw out of the setter that reached it, mid-Initialize.
+    [Fact]
+    public void SlicesWithoutAPixelGrid_LeaveNoImageInsteadOfThrowing()
+    {
+        var vm = CreateInitialized(sliceCount: 3);
+
+        Assert.Null(vm.SliceImage);
+
+        vm.WindowCenter = 900;
+        vm.CurrentSlice = 2;
+
+        Assert.Null(vm.SliceImage);
+        Assert.Equal(2, vm.CurrentSlice);
+    }
+
+    [Fact]
+    public void Title_TracksLoadingThenThePatient()
+    {
+        var vm = new DicomViewerViewModel { IsLoading = true };
+
+        Assert.Equal("Lecture de la série…", vm.Title);
+
+        vm.IsLoading = false;
+        vm.PatientId = "CT_42";
+        vm.StudyDate = "01/02/2026";
+
+        Assert.Equal("CT_42 · 01/02/2026", vm.Title);
+    }
+
     [Fact]
     public void Initialize_SeedsRangeAndWindowingFromFirstSlice()
     {
@@ -120,7 +150,7 @@ public class DicomViewerViewModelTests
         vm.WindowWidth = 1;
         vm.WindowCenter = 1;
 
-        vm.ResetSelection();
+        vm.ResetSelectionCommand.Execute(null);
 
         Assert.Equal(1, vm.MinSlice);
         Assert.Equal(10, vm.MaxSlice);

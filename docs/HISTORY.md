@@ -225,12 +225,20 @@ liste par `Remove` puis `Insert` — légitime depuis le sélecteur de fichiers 
 Mais appelé depuis `SelectionChanged`, il modifie l'`ItemsSource` de la ListBox **pendant la
 mise à jour de sélection de cette même ListBox**, ce qu'Avalonia interdit.
 
-L'ouverture est donc **postée** sur le dispatcher plutôt qu'appelée : la sélection se termine,
-puis la liste se réordonne. Le ViewModel n'a pas bougé — il n'a aucun moyen de savoir d'où on
-l'appelle, et il est correct pour les deux autres points d'entrée.
+L'ouverture avait donc été **postée** sur le dispatcher plutôt qu'appelée, pour que la
+sélection se termine avant que la liste se réordonne.
 
-Non couvert par un test : la suite desktop s'arrête au ViewModel, et monter un harnais
-Avalonia headless coûterait plus que le correctif. C'est une dette assumée, pas un oubli.
+**Ce correctif n'a pas survécu, et c'est tant mieux.** Le passage des vues en MVVM (#55) a
+remplacé la `ListBox` par un `ItemsControl` dont chaque ligne est un bouton lié à une
+commande. Un `ItemsControl` n'a pas de modèle de sélection : la mise à jour pendant laquelle
+la collection était mutée n'existe plus, et le contournement avec elle. La correction retenue
+à la fusion est celle de #55.
+
+Ce qui reste à en tirer : le défaut n'était pas dans le ViewModel — `RememberRootFolder` est
+correct depuis ses trois points d'entrée — mais dans le fait de le déclencher depuis un
+événement de sélection. Une liste d'actions se lie à des commandes, pas à une sélection.
+Aucun test ne couvrait ce chemin, et aucun ne le couvre : la suite desktop s'arrête au
+ViewModel, et monter un harnais Avalonia headless coûterait plus que ce qu'il protège.
 
 ---
 
@@ -2160,3 +2168,17 @@ supprimé plutôt que corrigé.
 et les contours. Une seule implémentation, testée en pytest, sans build .NET dans la boucle.
 
 **D3 — Le client C# est généré depuis `openapi.yaml`.** Pas de client HTTP écrit à la main.
+
+**D4 — ShadUI est le design system, on n'en écrit pas un.** Le client avait ses propres
+jetons de couleur, ses rôles typographiques et un `SectionCard` maison ; tout cela existait
+déjà dans la bibliothèque, en mieux tenu. Les vues consomment les composants et les classes
+de ShadUI directement. *Conséquence :* la migration vers Avalonia 12, exigée par ShadUI ≥
+0.2.0. Seul reste local ce que ShadUI ne peut pas connaître — les couleurs de l'entourage
+d'une coupe en niveaux de gris, qui doivent rester neutres dans les deux variantes de thème
+sous peine de biaiser la lecture des gris.
+
+**D5 — Une seule fenêtre, la navigation se fait par échange de view model.** `MainWindow`
+expose un `ContentControl` lié à `ShellViewModel.CurrentPage` ; `App.axaml` associe chaque
+view model à sa vue par `DataTemplate`, résolu à la compilation. *Conséquence :* les vues
+n'ont plus de code-arrière — tout ce qui était piloté à la main (image de la coupe, masque,
+libellés, géométrie du repère de position) est devenu une propriété liée.

@@ -1,137 +1,51 @@
-<Window xmlns="https://github.com/avaloniaui"
+<shad:Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+        mc:Ignorable="d" d:DesignWidth="1400" d:DesignHeight="900"
+        xmlns:shad="clr-namespace:ShadUI;assembly=ShadUI"
         xmlns:vm="using:DeepBridge.Desktop.Presentation.ViewModels"
-        xmlns:dicom="using:DeepBridge.Dicom.Models"
-        xmlns:prefs="using:DeepBridge.Desktop.Infrastructure.Preferences"
         x:Class="DeepBridge.Desktop.Presentation.Views.MainWindow"
-        x:DataType="vm:MainWindowViewModel"
-        Width="1000" Height="800"
-        MinWidth="800" MinHeight="600"
-        Title="DICOM Viewer - Main">
-    <DockPanel Margin="10">
-        <!-- Top bar -->
-        <StackPanel DockPanel.Dock="Top" Spacing="4">
-            <TextBlock Text="Sélectionnez le dossier PARENT des séries : celui qui contient un sous-dossier par série."
-                       FontSize="12" Foreground="Gray"/>
-            <StackPanel Orientation="Horizontal" Height="40" Spacing="10">
-                <TextBox x:Name="DirectoryTextBox"
-                         Text="{Binding DefaultDirectory}"
-                         VerticalAlignment="Center"
-                         HorizontalAlignment="Stretch"
-                         Width="800"/>
-                <Button x:Name="BrowseButton"
-                        Content="Browse"
-                        Width="100"
-                        Click="BrowseButton_Click"/>
-            </StackPanel>
-            <TextBlock Text="{Binding FolderHint}"
-                       IsVisible="{Binding FolderHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                       Foreground="OrangeRed" TextWrapping="Wrap"/>
+        x:DataType="vm:ShellViewModel"
+        Width="1400" Height="900"
+        MinWidth="1100" MinHeight="700"
+        WindowStartupLocation="CenterScreen"
+        Title="DeepBridge">
 
-            <!-- The last folder is already reopened at startup: this is for going back to an
-                 earlier one. -->
-            <StackPanel Orientation="Horizontal" Spacing="10">
-                <TextBlock Text="Dossiers récents :" VerticalAlignment="Center" FontSize="12" Foreground="Gray"/>
-                <ListBox x:Name="RecentFoldersList"
-                         ItemsSource="{Binding RecentFolders}"
-                         SelectionChanged="RecentFoldersList_SelectionChanged"
-                         MaxHeight="28" Width="790">
-                    <ListBox.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <StackPanel Orientation="Horizontal"/>
-                        </ItemsPanelTemplate>
-                    </ListBox.ItemsPanel>
-                </ListBox>
-            </StackPanel>
+    <!-- Navigation lives in the title bar ShadUI already draws, rather than in a second bar of
+         our own below it. Same reason the study is a page and not a modal window. -->
+    <shad:Window.LogoContent>
+        <TextBlock Text="DeepBridge" Classes="Large" VerticalAlignment="Center" Margin="12,0,0,0"/>
+    </shad:Window.LogoContent>
 
-            <!-- Reopens the study directly, without going through its parent folder. -->
-            <StackPanel Orientation="Horizontal" Spacing="10">
-                <TextBlock Text="Études récentes :" VerticalAlignment="Center" FontSize="12" Foreground="Gray"/>
-                <ListBox x:Name="RecentStudiesList"
-                         ItemsSource="{Binding RecentStudies}"
-                         SelectionChanged="RecentStudiesList_SelectionChanged"
-                         MaxHeight="28" Width="790">
-                    <ListBox.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <StackPanel Orientation="Horizontal"/>
-                        </ItemsPanelTemplate>
-                    </ListBox.ItemsPanel>
-                    <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="prefs:RecentStudy">
-                            <TextBlock Text="{Binding PatientPseudonym, StringFormat='{}{0} · '}"
-                                       ToolTip.Tip="{Binding Path}"/>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-            </StackPanel>
-        </StackPanel>
+    <shad:Window.MenuBarContent>
+        <Button Classes="Ghost"
+                Content="← Séries"
+                IsVisible="{Binding CanGoBack}"
+                Command="{Binding GoBackCommand}"
+                ToolTip.Tip="Revenir à la liste des séries. L'analyse en cours est annulée."/>
+    </shad:Window.MenuBarContent>
 
-        <!-- Main content -->
-        <Grid ColumnDefinitions="2*,*" Margin="0,10,0,0">
+    <shad:Window.RightWindowTitleBarContent>
+        <TextBlock Text="{Binding ((vm:DicomViewerViewModel)CurrentPage).Title}"
+                   IsVisible="{Binding CanGoBack}"
+                   Classes="Small Muted"
+                   VerticalAlignment="Center" Margin="0,0,12,0"
+                   TextTrimming="CharacterEllipsis"/>
+    </shad:Window.RightWindowTitleBarContent>
 
-            <!-- Left list view -->
-            <DockPanel Margin="10">
-                <!-- Table -->
-                <DataGrid x:Name="ContentDataGrid"
-                          AutoGenerateColumns="False"
-                          ItemsSource="{Binding Folders}"
-                          SelectionMode="Single"
-                          GridLinesVisibility="All"
-                          IsReadOnly="True"
-                          DockPanel.Dock="Top"
-                          Height="400"
-                          SelectionChanged="DataGrid_SelectionChanged"
-                          >
-                    <DataGrid.Columns>
-                        <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*"/>
-                        <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="*"/>
-                        <DataGridTextColumn Header="DICOM Files" Binding="{Binding FileCount}" Width="*"/>
-                    </DataGrid.Columns>
-                </DataGrid>
-            </DockPanel>
+    <DockPanel>
+        <!-- Independent of the API's disclaimer, which can come back empty. It sits on the shell
+             so no page can be reached without it (COMPLIANCE.md 4.1). -->
+        <Border DockPanel.Dock="Bottom"
+                Background="{DynamicResource CardBackgroundColor}"
+                BorderBrush="{DynamicResource BorderColor}" BorderThickness="0,1,0,0"
+                Padding="16,8">
+            <TextBlock Classes="Small Muted"
+                       Text="Prototype académique — aucune sortie de cet outil n'est un diagnostic. Toute mesure est une proposition soumise au praticien."/>
+        </Border>
 
-            <!-- Right panel -->
-            <Border Grid.Column="1" Margin="10,0,0,0" BorderThickness="1" BorderBrush="Gray" Padding="10">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="*"/> <!-- Text fills available space -->
-                        <RowDefinition Height="Auto"/> <!-- Button pinned to bottom -->
-                    </Grid.RowDefinitions>
-
-                    <!-- DICOM information -->
-                    <StackPanel Grid.Row="0" Spacing="5">
-                        <TextBlock Text="No Item Selected"
-                                   IsVisible="{Binding SelectedFolderSummary, Converter={x:Static ObjectConverters.IsNull}}"/>
-                        <!-- DataContext on the panel: no null hop in the binding paths, no startup binding errors. -->
-                        <StackPanel Spacing="5"
-                                    DataContext="{Binding SelectedFolderSummary}"
-                                    x:DataType="dicom:DicomFolderSummary">
-                            <TextBlock Text="{Binding Path}" TextWrapping="Wrap"/>
-                            <TextBlock Text="{Binding DicomFilesCount, StringFormat='{}{0} coupes'}" TextWrapping="Wrap"/>
-                            <TextBlock Text="{Binding FolderSizeMB, StringFormat='{}{0:F1} MB'}" TextWrapping="Wrap"/>
-                            <TextBlock Text="{Binding PatientID, StringFormat='Patient Id : {0}'}" TextWrapping="Wrap"/>
-                            <TextBlock Text="{Binding PatientName, StringFormat='Patient Name : {0}'}" TextWrapping="Wrap"/>
-                            <TextBlock Text="{Binding PatientSex, StringFormat='Patient Sexe : {0}'}" TextWrapping="Wrap"/>
-                            <TextBlock Text="{Binding Modality}" TextWrapping="Wrap"/>
-                            <TextBlock Text="{Binding Resolution}" TextWrapping="Wrap"/>
-                        </StackPanel>
-                        <Image Source="{Binding PreviewImage}" Stretch="Uniform" Width="256" Height="256"/>
-
-                    </StackPanel>
-
-                    <Button x:Name="ViewDicomButton"
-                            Grid.Row="1"
-                            Content="View DICOM Images"
-                            IsEnabled="{Binding HasSelection}"
-                            Height="30"
-                            Margin="0,10,0,0"
-                            Click="ViewDicomButton_Click"/>
-                </Grid>
-            </Border>
-
-        </Grid>
+        <!-- The shell swaps a view model; App.axaml's DataTemplates pick the view. -->
+        <ContentControl Content="{Binding CurrentPage}" Margin="16"/>
     </DockPanel>
-</Window>
+</shad:Window>

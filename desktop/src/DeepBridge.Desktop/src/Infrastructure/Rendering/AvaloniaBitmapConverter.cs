@@ -60,7 +60,7 @@ public class AvaloniaBitmapConverter
 
         using var stream = new MemoryStream();
         using var bitmap = ToBitmap(scaled, ApiInputWidth, ApiInputHeight);
-        bitmap.Save(stream);
+        bitmap.Save(stream, new PngBitmapEncoderOptions());
         return stream.ToArray();
     }
 
