@@ -47,12 +47,18 @@ montre non pas une bifurcation mais des **artefacts métalliques dentaires**. Qu
 14 études, ce lien est faible : 8/14 coupes d'arrêt plus sales que l'amorce, à peine mieux que
 le hasard. **Ce qu'il y a à cet étage reste non établi**, et c'est la question ouverte.
 
-### Ce qui est retenu
+### Ce qui est retenu : rien
 
-`LUMEN_AREA_MM2` passe de 2,0 à 1,0 mm² : c'est le seul réglage qui gagne quelque chose sans
-rien coûter — la densité traversée ne bouge pas (299 HU). Le reste est laissé en place : la
-forme relâchée perd une étude, le centroïde relâché divise la couverture par deux, et changer
-l'étage d'amorçage réduit de moitié les études amorçables.
+Aucun réglage n'est modifié, et c'est le résultat. Le plancher d'aire a d'abord été descendu
+de 2,0 à 1,0 mm² avant d'être remis : le balayage montre que les degrés ne bougent pas d'un
+dixième (19,2 % dans les deux cas), et le self-check a montré que ce plancher **porte** —
+la fenêtre de recherche ne faisant que 10 px de rayon, un fragment de paroi pharyngée y est
+assez compact pour passer le garde-fou de forme, et c'est l'aire qui le rejette. Le témoin de
+densité du balayage ne pouvait pas le voir : une paroi a la densité qu'il faut.
+
+Le reste est laissé en place pour des raisons mesurées : la forme relâchée perd une étude, le
+centroïde relâché divise la couverture par deux, et changer l'étage d'amorçage réduit de
+moitié les études amorçables.
 
 ### Ce que ça dit du v4
 
