@@ -47,12 +47,16 @@ Measured on the dataset rather than assumed, and exposed as --lumen-hu: contrast
 and injection protocol shift these bounds from one centre to the next.
 """
 
-LUMEN_AREA_MM2 = (2.0, 80.0)
+LUMEN_AREA_MM2 = (1.0, 80.0)
 """Plausible lumen cross-section, from a tight stenosis to a wide bulb.
 
 The floor is low on purpose: a severely stenosed lumen is small, and that is precisely
 what the product measures. A 5 mm2 floor drops a 2.5 mm lumen -- an 80 % stenosis --
 and the tracker then snaps onto a neighbouring vessel instead of stopping.
+
+Swept from 2.0 to 0.5 over 14 studies: 1.0 gains what there is to gain, and the density the
+tracks walk through does not move (299 HU, an opacified artery), so nothing is being bought
+with noise. It does not make the tracker find lesions -- see HISTORY.md, 2026-08-17.
 """
 
 MAX_AREA_RATIO = 3.0

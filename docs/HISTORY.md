@@ -11,6 +11,63 @@ L'état d'origine du dépôt, avant la refonte, reste accessible via le tag Git
 
 ---
 
+## 2026-08-17 — Vingt réglages balayés : ce n'est pas une question de réglage
+
+Le garde-fou rendu unidirectionnel levait un plafond démontré, mais **ne changeait rien en
+pratique** : rejoué sur les trois premières études avec les amorces d'origine, exactement les
+mêmes coupes, au masque près. Il fallait donc chercher ailleurs, et le chercher par la mesure.
+
+Quatre axes ont été balayés sur 14 études, en rejouant **les amorces de la campagne**, de
+sorte que seuls les garde-fous varient. Le témoin de dérive est la densité traversée : une
+piste qui quitte l'artère opacifiée le montre en HU.
+
+| Axe balayé | Meilleur NASCET médian | ≥ 50 % | Ce que ça coûte |
+|---|---|---|---|
+| Plancher d'aire, forme (2,0 → 0,5 mm² ; remplissage 0,40 → 0,30) | 21,8 % | 0 / 11 | une étude perdue, densité stable |
+| Croissance depuis l'amorce (x4 → x15), pas, centroïde | 19,2 % | 0 / 12 | **strictement plat**, centroïde relâché dégrade |
+| Bande HU du lumen (600 → 350) | 19,7 % | 0 / 11 | sous 400, la couverture s'effondre (218 → 34 coupes) |
+| Étage d'amorçage (⅓, ½, 60 %, ⅔) | 22,7 % | 0 / 8 | l'amorçage automatique ne réussit que sur 8 études /14 |
+
+**Aucune configuration n'atteint 50 %, et le seuil chirurgical est à 70 %.** Le départ était
+16,4 % ; le mieux obtenu est 22,7 %. Ce n'est pas un réglage mal choisi, c'est un plafond de
+méthode.
+
+### Deux hypothèses séduisantes, mesurées et abandonnées
+
+**La plaque comptée comme lumière.** `annotate.py` accepte 150-600 HU alors que
+`screen_annotations.py`, écrit plus tard, borne les artères à 460 en notant que la plaque
+calcifiée dépasse 500. À une sténose, la plaque *est* ce qui bouche : l'inclure devait effacer
+la lésion. Resserrer la bande n'a rien révélé et a détruit la couverture.
+
+**L'arrêt à la bifurcation.** Les arrêts vers le haut se groupent à **52 % de la plage
+cervicale**, et les motifs y ressemblent (centroïde qui saute, aire qui s'effondre). Mais
+« 52 % = bifurcation » restait une lecture de manuel : le pic d'aire mesuré sur les
+annotations tombe à **10 %** de la plage, pas à 52. Une étude rendue autour de son arrêt
+montre non pas une bifurcation mais des **artefacts métalliques dentaires**. Quantifié sur les
+14 études, ce lien est faible : 8/14 coupes d'arrêt plus sales que l'amorce, à peine mieux que
+le hasard. **Ce qu'il y a à cet étage reste non établi**, et c'est la question ouverte.
+
+### Ce qui est retenu
+
+`LUMEN_AREA_MM2` passe de 2,0 à 1,0 mm² : c'est le seul réglage qui gagne quelque chose sans
+rien coûter — la densité traversée ne bouge pas (299 HU). Le reste est laissé en place : la
+forme relâchée perd une étude, le centroïde relâché divise la couverture par deux, et changer
+l'étage d'amorçage réduit de moitié les études amorçables.
+
+### Ce que ça dit du v4
+
+Le segment que la campagne annote est la **carotide commune**, et chez ces patients elle est
+saine : une variation de 17 % y est le résultat attendu, pas une anomalie. L'endartériectomie
+porte sur la bifurcation et l'origine de l'interne, que le traqueur n'atteint pas.
+
+**Un v4 entraîné sous n'importe lequel de ces réglages apprendrait la même chose que v3.**
+Le verrou est la méthode d'annotation, pas ses paramètres — suivi d'une composante connexe
+coupe à coupe depuis une amorce unique. En sortir demande soit une annotation manuelle des
+coupes lésionnelles sur un sous-ensemble, soit une propagation d'une autre nature. Les deux
+sont des décisions de projet, pas des correctifs.
+
+---
+
 ## 2026-08-17 — La campagne ne pouvait pas annoter une sténose opérable
 
 ### Le chiffre qui ferme le débat
