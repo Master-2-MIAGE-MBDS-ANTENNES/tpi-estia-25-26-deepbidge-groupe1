@@ -65,10 +65,10 @@ class TestCarotidAreas:
         assert area_left == 0.0
         assert area_right > 0
 
-    def test_two_contours_on_the_same_side_leave_the_other_side_empty(self) -> None:
-        # The failure #11 measured: both contours on one side of the patient. Reporting the
-        # other side as zero makes it unmeasurable, instead of a NASCET on two vessels of
-        # the same side that nothing signals.
+    def test_a_side_holding_no_contour_stays_empty(self) -> None:
+        # The failure #11 measured. Reporting the other side as zero makes it unmeasurable,
+        # instead of a NASCET on two vessels of the same side that nothing signals. Nothing
+        # is invented for a side the model left blank.
         mask = np.zeros((SIZE, SIZE), dtype=np.uint8)
         mask[8:16, 24:32] = 1
         mask[20:28, 30:38] = 1
@@ -77,6 +77,19 @@ class TestCarotidAreas:
 
         assert area_left > 0
         assert area_right == 0.0
+
+    def test_a_vessel_is_not_crowded_out_by_two_blobs_of_the_other_side(self) -> None:
+        # Keeping the two largest overall measured the carotid and the jugular beside it,
+        # and left the opposite carotid unmeasurable though it was plainly segmented.
+        # 17.1% of test slices did this.
+        mask = np.zeros((SIZE, SIZE), dtype=np.uint8)
+        mask[6:18, 22:34] = 1  # patient's left, largest
+        mask[20:31, 25:36] = 1  # patient's left again, second largest
+        mask[18:24, 8:14] = 1  # patient's right, smaller but real
+
+        area_left, area_right = _areas(mask)
+
+        assert area_left > area_right > 0
 
     @staticmethod
     def _noisy_mask() -> np.ndarray:
@@ -96,7 +109,7 @@ class TestCarotidAreas:
         assert area_left == pytest.approx(area_right)
         assert area_left > 25  # the vessels (7x7 contour), not the noise (1x1)
 
-    def test_keeps_the_two_largest_even_when_a_third_blob_is_bigger_than_noise(self) -> None:
+    def test_keeps_the_largest_of_a_side_when_a_third_blob_is_bigger_than_noise(self) -> None:
         mask = np.zeros((SIZE, SIZE), dtype=np.uint8)
         mask[2:8, 2:8] = 1  # medium, discarded
         mask[18:30, 6:18] = 1  # largest, patient's right

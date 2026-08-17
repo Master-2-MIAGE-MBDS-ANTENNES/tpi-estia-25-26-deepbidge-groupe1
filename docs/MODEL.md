@@ -1,18 +1,84 @@
-# Le U-Net hérité — ce qu'il est, d'où il vient, ce qu'il vaut
+# Le modèle de segmentation — ce qu'il est, d'où il vient, ce qu'il vaut
 
 > Pendant de [`DATASET.md`](DATASET.md) : celui-ci décrit les données, celui-là le modèle qui
 > les consomme. Aucune donnée patient ici non plus — des effectifs et des taux, jamais une
 > image ni un identifiant.
 
-`backend/models/carotide_detector_v2.h5` produit le masque de segmentation dont **tout**
-l'affichage dérive : les aires de lumière par coupe donnent NASCET et ECST, qui donnent la
-conduite à tenir. Un masque faux produit trois résultats faux sans le moindre signal
-d'erreur — les formules, elles, sont testées et justes.
+Le modèle produit le masque de segmentation dont **tout** l'affichage dérive : les aires de
+lumière par coupe donnent NASCET et ECST, qui donnent la conduite à tenir. Un masque faux
+produit trois résultats faux sans le moindre signal d'erreur — les formules, elles, sont
+testées et justes.
 
-Ce document répond à l'issue #11. Les chiffres viennent de
-`backend/training/evaluate_model.py`, rejouable sur la copie locale du dataset.
+Ce document répond à l'issue #11. Il couvre deux modèles : **v3**, celui que le service
+charge, et **v2**, celui dont on part et qui reste au dépôt comme témoin. Les chiffres
+viennent de `backend/training/compare_models.py` et `backend/training/evaluate_model.py`,
+tous deux rejouables sur la copie locale du dataset.
 
-## Ce que le fichier de poids déclare
+## Le modèle en service : `carotide_detector_v3.h5`
+
+C'est celui que `backend/src/config.py` désigne par défaut (`AI_API_MODEL_PATH`). Il partage
+l'architecture de v2 — encodeur 32/64/128/256, décodeur symétrique — parce que rien de mesuré
+ne l'accusait : le modèle hérité a échoué faute de vérité terrain, pas faute de capacité.
+Changer les deux à la fois n'aurait expliqué ni l'un ni l'autre.
+
+| | |
+|---|---|
+| Entraîné sur | 47 études relues, **6 147 coupes** (validation 1 069, test 984) |
+| Découpage | par `PatientID`, jamais par étude — 48 patients pour 50 études |
+| Époques | arrêt à la 38e sur 40, meilleure époque **30** (`val_dice` 0,765) |
+| Sélection | `val_dice_coefficient`, **pas** la perte — voir plus bas |
+| Seuil de décision | 0,5 |
+
+Mesuré sur les 984 coupes de test, issues de 7 patients que le modèle n'a jamais vus :
+
+| | v2 | v3 |
+|---|---|---|
+| Dice | 0,027 | **0,741** |
+| IoU | 0,017 | **0,664** |
+| Lumières manquées | 512 / 984 | **29 / 984** |
+
+Dans le pipeline de production, preset angio-carotides :
+
+| | v2 | v3 |
+|---|---|---|
+| Deux contours bilatéraux | 25,0 % | **80,7 %** |
+| Deux contours du même côté — **NASCET faux** | 37,1 % | **4,3 %** |
+| Diamètre équivalent plausible | 41,7 % | **71,9 %** |
+
+### Deux réglages qui ne sont pas des détails
+
+**L'époque se choisit sur le Dice.** La lumière occupe **0,105 % des pixels** (une pour 947).
+Avec une perte pondérée 70×, Dice et perte ne vont pas dans le même sens : à l'époque 2 le
+Dice de validation doublait pendant que la perte montait. Sélectionner sur `val_loss` aurait
+restitué les poids de la **pire** époque.
+
+**`class_weight = 70` n'est pas un réglage extrême.** L'équilibrage exact vaudrait ~946 ; 70
+en représente 7 %. Poids et seuil sont le même bouton — régler le seuil d'abord, c'est
+gratuit, un réentraînement non.
+
+### Ce que v3 ne sait pas faire
+
+**Il ne mesure pas correctement une sténose serrée.** Confronté au registre opératoire, où
+tous les patients ont été opérés donc avaient au moins une carotide serrée, seules **2 études
+sur 7** atteignent le seuil chirurgical de 70 %. La cause est en amont du modèle : les
+annotations dont il a appris **ne peuvent pas exprimer plus de 50 % de NASCET** — le
+garde-fou de propagation s'arrêtait à un quart de l'aire d'amorce, soit la moitié du
+diamètre. Mesuré : 49,0 % maximum sur 67 carotides annotées.
+
+**Un v4 entraîné sur les annotations actuelles apprendrait exactement la même chose.** Vingt
+réglages de la propagation ont été balayés sans qu'aucun n'atteigne 50 % ; le détail des
+pistes essayées et écartées est dans [`HISTORY.md`](HISTORY.md) (2026-08-17).
+
+Enfin, **7 patients de test**, c'est peu : l'intervalle de confiance sur 0,741 est large.
+
+---
+
+## Le modèle hérité : `carotide_detector_v2.h5`
+
+Tout ce qui suit décrit d'où l'on part. Ce fichier reste versionné : c'est le témoin qui rend
+la comparaison ci-dessus reproductible.
+
+### Ce que le fichier de poids déclare
 
 Lu directement dans les attributs HDF5 du `.h5`, seule source de vérité disponible :
 
@@ -42,7 +108,7 @@ dépôt ne dit nulle part, en revanche : **quelles** annotations, sur **quelles*
 **quel** découpage train/val/test. Ces trois inconnues restent entières, et aucune trace
 n'en subsiste — voir la section suivante.
 
-## `training/train_unet.ipynb` : le notebook ne contenait aucun entraînement
+### `training/train_unet.ipynb` : le notebook ne contenait aucun entraînement
 
 Le seul artefact censé documenter l'entraînement était ce notebook. Ses 9 cellules ont été
 relues une à une. Il **ne contient ni chargement de données, ni annotation, ni découpage,
@@ -75,9 +141,14 @@ registre clinique.
 La règle reste celle de `dataset-linkage.py` : des scripts hors service, rejouables, qui ne
 sortent que des agrégats et alimentent un document.
 
-## Fiabilité mesurée
+### Fiabilité mesurée
 
-### Pourquoi ni Dice ni IoU
+#### Pourquoi ni Dice ni IoU
+
+> **Cette impasse a depuis été levée.** La campagne d'annotation a produit la vérité terrain
+> qui manquait, et v2 a fini par être mesuré dessus : **Dice 0,027**. Ce qui suit décrit ce
+> qu'on pouvait mesurer avant, et pourquoi ces propriétés structurelles restent utiles —
+> elles portent sur le pipeline entier, pas sur le seul masque.
 
 Les deux métriques demandent une vérité terrain. **Le dataset CHU Nice n'en contient
 aucune** : ni masque de segmentation, ni contour tracé, ni degré de sténose (cf. `DATASET.md`,
@@ -96,7 +167,7 @@ respecter, et dont la violation casse le NASCET en aval :
   4 à 7 mm ; la fourchette retenue, 3 à 9 mm, est délibérément large.
 - **Détection** — combien de coupes rendent deux contours, un seul, ou aucun.
 
-### L'échantillon
+#### L'échantillon
 
 **19 études, 380 coupes, 3 fenêtrages — soit 1 140 inférences.** Mesures du 2026-08-12.
 
@@ -134,7 +205,7 @@ Trois lectures, dans l'ordre de gravité :
    l'anatomie : un modèle qui dépend à ce point du contraste d'entrée segmente des niveaux
    de gris, pas des vaisseaux.
 
-### Ce que montrent les masques
+#### Ce que montrent les masques
 
 Revue visuelle d'un échantillon **pré-spécifié** — une coupe à mi-plage cervicale par étude,
 la même position relative pour toutes, pour ne pas choisir les images après coup. **n = 18**,
@@ -166,7 +237,7 @@ réel ne porte pas deux taches mais des dizaines », et #46 a dû remplacer le t
 par un tri par aire pour écarter le bruit. Ce document ne fait qu'en donner l'ampleur : le
 tri par aire écarte le bruit, il ne le remplace pas par les bonnes structures.
 
-## Conséquence
+### Conséquence
 
 **Les pourcentages NASCET et ECST affichés ne sont pas exploitables en l'état.** Ce n'est pas
 une réserve de principe sur un prototype académique, c'est la conclusion d'une mesure : sur
@@ -285,35 +356,48 @@ dernière mesure honnête en une mesure flatteuse de plus.
 
 ### Ce qui reste à faire
 
-- **La campagne d'annotation.** Trois études servent aujourd'hui de démonstration. La chaîne
-  tourne de bout en bout, et le modèle qui en sort obtient **Dice 0,000** sur le jeu de test.
-  C'est le résultat attendu de 30 coupes d'entraînement issues d'un seul patient — et
-  surtout la preuve que la métrique ne ment pas : elle rapporte 66 lumières manquées sur 66,
-  là où l'exactitude affiche 99,9 % en prédisant du fond partout. Le modèle d'essai n'a pas
-  été conservé.
-- **Deux études sur cinq n'ont pas pu être annotées** faute de pouvoir désigner les
-  carotides avec certitude (patient tourné, amas artère / veine / branche externe). Les
-  écarter plutôt que deviner est cohérent avec le reste de la chaîne, mais cela biaise le
-  jeu vers les anatomies faciles — à corriger par un annotateur compétent, pas par un seuil.
-- **Faire valider un échantillon de masques par un référent médical, avant tout
-  entraînement.** Ce point n'est pas une précaution de forme : les deux tentatives
-  d'amorçage automatique ont montré que la distinction carotide / artère vertébrale ne se
-  déduit pas de la géométrie. Un jeu d'entraînement amorcé sur les vertébrales apprendrait
-  au modèle à se tromper avec constance — le défaut exact qu'on répare. Personne dans
-  l'équipe n'est radiologue ; cette validation ne peut pas être faite en interne.
+La campagne a été menée : 47 études relues, 8 200 coupes bilatérales, et v3 en est sorti. Ce
+qui reste tient en trois points, du plus bloquant au moins.
+
+- **Refaire la campagne avant d'envisager un v4.** Les annotations produites plafonnent à
+  50 % de NASCET par construction, donc aucun modèle qui en apprend ne peut rapporter une
+  sténose opérable. Le garde-fou fautif est corrigé, mais tant que la propagation n'a pas été
+  rejouée, le plafond tient. Et le correctif seul ne suffira pas : vingt réglages balayés
+  n'ont jamais dépassé 22,7 % — le verrou est la **méthode** d'annotation, suivi d'une
+  composante connexe coupe à coupe depuis une amorce unique.
+- **Faire valider un échantillon de masques par un référent médical.** Ce point n'est pas une
+  précaution de forme : les deux tentatives d'amorçage automatique ont montré que la
+  distinction carotide / artère vertébrale ne se déduit pas de la géométrie. Un jeu
+  d'entraînement amorcé sur les vertébrales apprendrait au modèle à se tromper avec
+  constance — le défaut exact qu'on répare. Personne dans l'équipe n'est radiologue ; cette
+  validation ne peut pas être faite en interne.
+- **Le jeu reste biaisé vers les anatomies faciles.** Les études qu'on n'a pas su annoter
+  avec certitude (patient tourné, amas artère / veine / branche externe) ont été écartées.
+  Les écarter plutôt que deviner est cohérent avec le reste de la chaîne, mais cela se dit :
+  à corriger par un annotateur compétent, pas par un seuil.
 
 ## Rejouer la mesure
 
 ```
 backend/.venv/Scripts/pip install pydicom
 
-backend/.venv/Scripts/python backend/training/evaluate_model.py --studies 24 --slices 20
 backend/.venv/Scripts/python backend/training/annotate.py --study 0 --seed-slice 265
+backend/.venv/Scripts/python backend/training/screen_annotations.py
 backend/.venv/Scripts/python backend/training/review.py --study 0
 backend/.venv/Scripts/python backend/training/review.py --study 0 --reject 245,246 --approve
 backend/.venv/Scripts/python backend/training/dataset.py
 backend/.venv/Scripts/python backend/training/train.py --epochs 40
+
+backend/.venv/Scripts/python backend/training/compare_models.py
+backend/.venv/Scripts/python backend/training/evaluate_model.py --studies 24 --slices 20
+backend/.venv/Scripts/python backend/training/evaluate_model.py --nascet --studies 10
 ```
+
+Les deux derniers sont les mesures : `compare_models.py` donne Dice et IoU de chaque modèle
+sur le même jeu de test, seuil balayé **sur la validation** ; `evaluate_model.py` mesure les
+propriétés structurelles à travers le pipeline de production, et avec `--nascet` confronte les
+degrés produits au registre opératoire. `evaluate_model.py` prend par défaut le modèle que le
+service charge, pour qu'il ne mesure jamais autre chose que ce qui tourne.
 
 Sans interface graphique, `annotate.py --study N --candidates` numérote les lumières de la
 coupe d'amorce et rend leur aire **et leur densité** ; `--pick i,j` en désigne deux. La

@@ -11,6 +11,401 @@ L'état d'origine du dépôt, avant la refonte, reste accessible via le tag Git
 
 ---
 
+## 2026-08-17 — Vingt réglages balayés : ce n'est pas une question de réglage
+
+Le garde-fou rendu unidirectionnel levait un plafond démontré, mais **ne changeait rien en
+pratique** : rejoué sur les trois premières études avec les amorces d'origine, exactement les
+mêmes coupes, au masque près. Il fallait donc chercher ailleurs, et le chercher par la mesure.
+
+Quatre axes ont été balayés sur 14 études, en rejouant **les amorces de la campagne**, de
+sorte que seuls les garde-fous varient. Le témoin de dérive est la densité traversée : une
+piste qui quitte l'artère opacifiée le montre en HU.
+
+| Axe balayé | Meilleur NASCET médian | ≥ 50 % | Ce que ça coûte |
+|---|---|---|---|
+| Plancher d'aire, forme (2,0 → 0,5 mm² ; remplissage 0,40 → 0,30) | 21,8 % | 0 / 11 | une étude perdue, densité stable |
+| Croissance depuis l'amorce (x4 → x15), pas, centroïde | 19,2 % | 0 / 12 | **strictement plat**, centroïde relâché dégrade |
+| Bande HU du lumen (600 → 350) | 19,7 % | 0 / 11 | sous 400, la couverture s'effondre (218 → 34 coupes) |
+| Étage d'amorçage (⅓, ½, 60 %, ⅔) | 22,7 % | 0 / 8 | l'amorçage automatique ne réussit que sur 8 études /14 |
+
+**Aucune configuration n'atteint 50 %, et le seuil chirurgical est à 70 %.** Le départ était
+16,4 % ; le mieux obtenu est 22,7 %. Ce n'est pas un réglage mal choisi, c'est un plafond de
+méthode.
+
+### Deux hypothèses séduisantes, mesurées et abandonnées
+
+**La plaque comptée comme lumière.** `annotate.py` accepte 150-600 HU alors que
+`screen_annotations.py`, écrit plus tard, borne les artères à 460 en notant que la plaque
+calcifiée dépasse 500. À une sténose, la plaque *est* ce qui bouche : l'inclure devait effacer
+la lésion. Resserrer la bande n'a rien révélé et a détruit la couverture.
+
+**L'arrêt à la bifurcation.** Les arrêts vers le haut se groupent à **52 % de la plage
+cervicale**, et les motifs y ressemblent (centroïde qui saute, aire qui s'effondre). Mais
+« 52 % = bifurcation » restait une lecture de manuel : le pic d'aire mesuré sur les
+annotations tombe à **10 %** de la plage, pas à 52. Une étude rendue autour de son arrêt
+montre non pas une bifurcation mais des **artefacts métalliques dentaires**. Quantifié sur les
+14 études, ce lien est faible : 8/14 coupes d'arrêt plus sales que l'amorce, à peine mieux que
+le hasard. **Ce qu'il y a à cet étage reste non établi**, et c'est la question ouverte.
+
+### Ce qui est retenu : rien
+
+Aucun réglage n'est modifié, et c'est le résultat. Le plancher d'aire a d'abord été descendu
+de 2,0 à 1,0 mm² avant d'être remis : le balayage montre que les degrés ne bougent pas d'un
+dixième (19,2 % dans les deux cas), et le self-check a montré que ce plancher **porte** —
+la fenêtre de recherche ne faisant que 10 px de rayon, un fragment de paroi pharyngée y est
+assez compact pour passer le garde-fou de forme, et c'est l'aire qui le rejette. Le témoin de
+densité du balayage ne pouvait pas le voir : une paroi a la densité qu'il faut.
+
+Le reste est laissé en place pour des raisons mesurées : la forme relâchée perd une étude, le
+centroïde relâché divise la couverture par deux, et changer l'étage d'amorçage réduit de
+moitié les études amorçables.
+
+### Ce que ça dit du v4
+
+Le segment que la campagne annote est la **carotide commune**, et chez ces patients elle est
+saine : une variation de 17 % y est le résultat attendu, pas une anomalie. L'endartériectomie
+porte sur la bifurcation et l'origine de l'interne, que le traqueur n'atteint pas.
+
+**Un v4 entraîné sous n'importe lequel de ces réglages apprendrait la même chose que v3.**
+Le verrou est la méthode d'annotation, pas ses paramètres — suivi d'une composante connexe
+coupe à coupe depuis une amorce unique. En sortir demande soit une annotation manuelle des
+coupes lésionnelles sur un sous-ensemble, soit une propagation d'une autre nature. Les deux
+sont des décisions de projet, pas des correctifs.
+
+---
+
+## 2026-08-17 — La campagne ne pouvait pas annoter une sténose opérable
+
+### Le chiffre qui ferme le débat
+
+Le pipeline sous-estimait la sévérité, et trois causes étaient en lice : la bande analysée
+qui monte dans le crâne, la qualité des contours sur les coupes serrées, la recherche de la
+lésion sur le minimum d'une série. **Aucune des trois.**
+
+Le NASCET a été recalculé sur la **vérité terrain** — les masques annotés à la main, modèle
+hors circuit. Sur 44 études relues : **médiane 17,1 %, et 0/44 au seuil chirurgical.** Pire
+que v3. Puis, carotide par carotide :
+
+| Sur 67 carotides annotées | |
+|---|---|
+| NASCET maximum observé | **49,0 %** |
+| carotides au-delà de 50 % | **0** |
+| plafond prédit par `MAX_AREA_RATIO_TO_SEED = 4.0` | **50 %** |
+
+La donnée bute exactement sur la constante. Un quart de l'aire, c'est la moitié du diamètre,
+c'est NASCET 50 %.
+
+### Le mécanisme
+
+`annotate.py` propage la lumière depuis une amorce et s'arrête si l'aire s'écarte trop de
+celle-ci — **dans les deux sens**. Or grossir loin de l'amorce est une fuite dans les tissus,
+tandis que **rétrécir est la lésion elle-même**. Le traqueur s'arrêtait donc net sur chaque
+sténose opérable, et les raisons d'arrêt le disaient déjà sans qu'on les lise : sur 188
+arrêts, 118 « aucune lumière plausible » et 29 sur effondrement de l'aire (x0,1 à x0,3).
+
+Le module avait pourtant identifié le risque un cran plus bas — `LUMEN_AREA_MM2` porte
+« the floor is low on purpose: a severely stenosed lumen is small, and that is precisely what
+the product measures ». Le plancher **relatif** défaisait le plancher **absolu**.
+
+La chaîne complète : les annotations excluent les lésions → v3 apprend une carotide saine →
+le NASCET est calculé sur des segments sains → 17 %. **Aucun réentraînement sur ces
+annotations ne peut y changer quoi que ce soit**, et c'est la vraie réponse à « faut-il un
+v4 ». Le garde-fou est désormais unidirectionnel.
+
+### Ce qui plafonne encore, et qu'il faut mesurer avant de toucher
+
+Le plancher absolu de 2,0 mm² impose à son tour un plafond, selon le calibre de l'amorce :
+
+| amorce | plafond NASCET |
+|---|---|
+| 5 mm | 68 % |
+| 6 mm | 73 % |
+| 7 mm | 77 % |
+
+C'est au ras du seuil chirurgical. Descendre `LUMEN_AREA_MM2[0]` vers 1,0 mm² le repousserait
+vers 80 %, au prix d'un bruit accru. **Non fait** : changer deux seuils calibrés d'un coup
+sans campagne pour les départager serait deviner, et c'est précisément ce qui a produit le
+bug d'origine.
+
+### Ce que ça coûte
+
+Le correctif ne vaut que si **la campagne est relancée** : les annotations existantes
+s'arrêtent toujours là où elles se sont arrêtées. Elles restent valides pour ce qu'elles
+couvrent — un v4 n'a d'intérêt qu'après ré-annotation, pas avant.
+
+---
+
+## 2026-08-17 — Ce que le calcul refuse de mesurer
+
+Constat en usage : sur certaines coupes les contours tombent sur la base du crâne ou sur un
+vaisseau qui n'est pas la carotide. Audit d'une étude, bande de 221 coupes : diamètre médian
+des contours retenus **8,4 mm** — une carotide interne fait 4 à 7 — **43 %** hors de
+[3, 9] mm, et des pics à **13,2 mm**. Les dernières coupes de la bande sont au niveau des
+sinus et du rocher, où plus aucune carotide cervicale n'existe.
+
+**Les masquer à l'affichage aurait été la pire réponse.** Ces contours ne sont pas seulement
+dessinés : leur aire alimente le NASCET, et la lésion est la **plus petite lumière mesurable
+de la série**. Une tache parasite n'importe où dans les 221 coupes devient donc le degré
+affiché. Cacher le contour aurait laissé le mauvais chiffre à l'écran, sans plus rien pour le
+contester. Les deux règles ajoutées écartent donc le contour **avant la mesure** : le dessin
+et le chiffre tombent ensemble.
+
+| Règle | Ce qu'elle écarte | Ce qu'elle ne peut pas casser |
+|---|---|---|
+| Diamètre ≤ 14 mm | jugulaire, trachée, muscle | le **bulbe** (10-12 mm), référence de l'ECST |
+| Lumière corroborée par une coupe voisine | tache isolée, sans continuité | une lésion courte : les valeurs sont **écartées, jamais lissées** |
+
+Les deux bornes absentes comptent autant que celles qui sont là. **Pas de plancher de
+diamètre** : une sténose serrée *est* une petite lumière, à 70 % de NASCET sur une distale de
+6 mm elle fait 1,8 mm — un plancher effacerait les lésions opérables. **Pas de lissage** du
+profil : une médiane glissante ramènerait la lumière sténosée vers ses voisines saines.
+
+### Ce que la mesure a montré, y compris sur nos propres fixtures
+
+Confronté au registre opératoire (7 études, tous ces patients ont été opérés), à règles
+retirées puis remises : **les deux côtés mesurables passent de 42,9 % à 57,1 %**, et les
+degrés produits ne bougent pas (NASCET max médian 45,7 %). Écarter un faux contour rend donc
+des côtés mesurables au lieu d'en perdre.
+
+Au passage, la borne haute a révélé que **cinq tests décrivaient des lumières de 15 à 30 mm**.
+Personne ne l'avait vu faute de borne : les fixtures donnaient un champ de 40 cm là où le
+client envoie un cadrage cervical. Corrigé, sans toucher aux rapports que ces tests vérifient.
+
+### Le plancher de bruit effaçait les sténoses serrées
+
+**Aucune des 7 études n'atteignait 70 % de NASCET, alors que toutes ont été opérées.** La
+cause n'était ni le modèle ni les règles ci-dessus : c'était `MIN_LUMEN_AREA_PX2`, le plancher
+de bruit, **compté en pixels**.
+
+Un plancher en px² ne veut rien dire de constant. 2×2 px valent 0,49 mm² sur le cadrage
+cervical que le client envoie, mais **9,7 mm² — une lumière de 3,5 mm** — dès qu'une coupe
+entière est ramenée sur la même grille de 256. Or une lésion à 70 % de NASCET sur une distale
+de 6 mm mesure **1,8 mm**. Le plancher supprimait donc exactement les lésions cherchées, et
+d'autant plus qu'elles étaient serrées.
+
+Passé en **mm²** (`MIN_LUMEN_AREA_MM2 = 0.5`, soit 0,8 mm de diamètre), il garde son intention
+d'origine à l'échelle de production et cesse de dépendre de la grille. Contre le registre
+opératoire : **les études atteignant le seuil chirurgical passent de 0/7 à 2/7.**
+
+### Une piste séduisante, mesurée puis abandonnée
+
+Le coupable désigné était le **diamètre du disque équivalent** : une sténose est un croissant
+excentré, dont l'aire flatte la lumière résiduelle. Le remplacer par le **diamètre luminal
+minimal** (transformée de distance, plus grand disque inscrit) semblait évident — le
+`ponytail:` du module le proposait déjà comme voie de sortie.
+
+Mesuré sur les mêmes coupes, à plancher neutralisé : médiane 48,9 % contre 46,2 %, et **1/7
+études au seuil chirurgical contre 2/7**. Aucun gain, et une perte sur ce qui compte. La
+raison est mécanique : NASCET est un **rapport**, et le disque inscrit rétrécit les calibres
+de référence autant que la lésion. Le `ponytail:` a été corrigé pour dire que la piste est
+fermée, sinon quelqu'un la rouvrira.
+
+### La limite qui reste
+
+**2/7 seulement**, là où les 7 patients ont été opérés. Le pipeline sous-estime encore la
+sévérité. Ce n'est plus le plancher, ce n'est pas la métrique de diamètre — reste la bande
+analysée, la qualité des contours sur les coupes serrées, et le fait que la lésion soit
+cherchée sur le minimum d'une série entière. Prochain sujet, avec 7 études pour tout intervalle
+de confiance.
+
+La bande analysée reste le second : elle monte jusqu'au crâne parce que `MarginSlices = 60`
+s'applique **symétriquement**, alors que sa justification documentée (ne pas rogner la
+bifurcation) ne concerne qu'un bord. La rendre asymétrique demande de savoir de quel côté est
+la tête — `DicomViewerViewModel` le sait (`_indexIncreasesTowardHead`), `SelectNeckRange` non.
+Le correctif passe donc par la couche qui connaît l'orientation, pas par l'heuristique
+calibrée. Non fait : ce composant est calibré sur 66 séries et se mesure avant de se changer.
+
+---
+
+## 2026-08-17 — Cliquer un dossier récent fermait l'application
+
+Le raccourci « dossiers récents » plantait à tous les coups, et la trace désignait Avalonia
+alors que la faute était à nous. `RememberRootFolder` remonte le dossier ouvert en tête de
+liste par `Remove` puis `Insert` — légitime depuis le sélecteur de fichiers ou au démarrage.
+Mais appelé depuis `SelectionChanged`, il modifie l'`ItemsSource` de la ListBox **pendant la
+mise à jour de sélection de cette même ListBox**, ce qu'Avalonia interdit.
+
+L'ouverture avait donc été **postée** sur le dispatcher plutôt qu'appelée, pour que la
+sélection se termine avant que la liste se réordonne.
+
+**Ce correctif n'a pas survécu, et c'est tant mieux.** Le passage des vues en MVVM (#55) a
+remplacé la `ListBox` par un `ItemsControl` dont chaque ligne est un bouton lié à une
+commande. Un `ItemsControl` n'a pas de modèle de sélection : la mise à jour pendant laquelle
+la collection était mutée n'existe plus, et le contournement avec elle. La correction retenue
+à la fusion est celle de #55.
+
+Ce qui reste à en tirer : le défaut n'était pas dans le ViewModel — `RememberRootFolder` est
+correct depuis ses trois points d'entrée — mais dans le fait de le déclencher depuis un
+événement de sélection. Une liste d'actions se lie à des commandes, pas à une sélection.
+Aucun test ne couvrait ce chemin, et aucun ne le couvre : la suite desktop s'arrête au
+ViewModel, et monter un harnais Avalonia headless coûterait plus que ce qu'il protège.
+
+---
+
+## 2026-08-17 — v3 remplace v2, chiffres à l'appui
+
+### Le modèle hérité n'était pas médiocre, il était faux
+
+#11 demandait un Dice et ne pouvait pas le calculer : aucune vérité terrain n'existait. La
+campagne d'annotation en a produit une, et la première mesure de v2 sur des coupes annotées
+donne **Dice 0,027**. Ce n'est pas un modèle imparfait, c'est un modèle qui ne segmente pas
+les carotides. Les figures affichées jusqu'ici en dérivaient toutes.
+
+`compare_models.py` mesure les deux modèles sur les mêmes coupes, jamais vues à
+l'entraînement. Sur le jeu de test — 7 patients, 984 coupes :
+
+| | v2 | v3 |
+|---|---|---|
+| Dice | 0,027 | **0,741** |
+| IoU | 0,017 | **0,664** |
+| lumières manquées | 512 / 984 | **29 / 984** |
+
+Passé dans le pipeline de production (`evaluate_model.py`, preset angio-carotides), le gain
+se retrouve là où il compte — le côté sur lequel le NASCET est calculé :
+
+| | v2 | v3 |
+|---|---|---|
+| deux contours bilatéraux | 25,0 % | **70,7 %** |
+| deux contours du même côté — **NASCET faux** | 37,1 % | **17,1 %** |
+| diamètre équivalent plausible | 41,7 % | **71,9 %** |
+
+Les deux dernières lignes tiennent autant à la sélection des contours qu'au modèle : voir la
+section suivante, qui ramène le même côté à 4,3 % et les bilatérales à 80,7 %.
+
+**v3 devient le modèle par défaut.** Le fichier v2 reste au dépôt : il documente d'où l'on
+part, et il n'y a pas de raison de détruire le témoin.
+
+### La paire retenue vient des deux côtés, plus des deux plus grosses taches
+
+Un modèle correct rendait encore 17,1 % de coupes avec les deux contours du même côté du
+patient. La cause n'était pas le modèle : `select_carotid_contours` gardait **les deux plus
+grosses taches du masque**. Or une carotide et la jugulaire qui la flanque sont toutes deux
+plus grosses que la carotide d'en face — le vaisseau opposé était donc écarté alors qu'il
+était bien segmenté, et son côté ressortait « non mesurable ».
+
+Sélection passée à **la plus grosse tache de chaque côté de la ligne médiane, au plus une
+par côté**. Deux règles s'ajoutent explicitement :
+
+- **rien n'est inventé** pour un côté sans tache : il reste absent, et le domaine le déclare
+  non mesurable. Fabriquer une mesure serait pire que ne pas en rendre.
+- **aucun rapport de taille** entre les deux : une sténose serrée est précisément le cas où
+  une lumière est plusieurs fois plus petite que l'autre. Un filtre de symétrie aurait écarté
+  les lésions cherchées. Le plancher de bruit reste celui du domaine (`MIN_LUMEN_AREA_PX2`).
+
+Sur les mêmes études, preset angio-carotides : contours du même côté **17,1 % → 4,3 %**,
+paires bilatérales **70,7 % → 80,7 %**.
+
+Le résidu de 4,3 % n'est pas le même défaut : ce sont des paires dont un contour tombe à
+moins de 10 px de la médiane. La ligne médiane est prise au **centre de l'image**, pas au
+centre du patient ; un patient décentré la fait mentir. C'est la limite suivante.
+
+### L'époque se choisit sur le Dice, pas sur la perte
+
+L'entraînement sélectionnait l'époque au `val_loss`. Sur une classe qui occupe **0,105 % des
+pixels** — une lumière pour 947 pixels — avec une perte pondérée 70×, les deux quantités ne
+vont pas dans le même sens : à l'époque 2 le Dice de validation doublait (0,25 → 0,52)
+pendant que la perte montait (0,032 → 0,046). `restore_best_weights` aurait donc restitué les
+poids de la **pire** époque. Sélection passée sur `val_dice_coefficient`, et un
+`ModelCheckpoint` écrit la meilleure époque au fil de l'eau : une nuit de CPU est trop longue
+pour être suspendue à la survie du processus. Arrêt effectif à l'époque 38 sur 40, meilleure
+époque **30** (`val_dice` 0,765).
+
+### La pondération de la perte n'était pas le problème
+
+`class_weight = 70` était soupçonné de provoquer la sur-segmentation. Mesure faite,
+l'équilibrage exact vaudrait ~946 : 70 en représente **7 %**, la pondération penche encore
+largement du côté de la précision. Rien à corriger là.
+
+### Le seuil de décision reste à 0,5
+
+Balayé **sur la validation seule** — l'ajuster sur le test transformerait la dernière mesure
+honnête en mesure flatteuse. La courbe est plate : Dice 0,774 à 0,50 contre 0,791 à 0,95, et
+le test suit (0,714 → 0,741). Ces 0,027 se paient 13 lumières manquées de plus. Vérification
+faite, ce ne sont pas les lumières serrées qui tombent — l'aire médiane des manquées (96 px)
+dépasse celle des lumières annotées (69 px) — donc le NASCET n'est pas biaisé par le choix.
+Un gain plat qui coûte des détections ne justifie pas de changer la configuration du service.
+
+### Vérifié
+
+- Jeu constitué par patient et non par étude : **48 patients distincts pour 50 études**, deux
+  paires détectées et regroupées avant découpe.
+- 47 études relues et approuvées sur 78 filtrées ; 33 études d'entraînement, 7 de validation,
+  7 de test, aucun patient à cheval.
+- Jeu contrôlé avant d'engager la nuit de calcul : x dans [0,1], y dans {0,1}, fraction de
+  lumière 0,137 / 0,147 / 0,112 % — cohérente d'une partition à l'autre — et un montage visuel
+  confirmant que masques et images se correspondent.
+
+### Les limites, à dire telles quelles dans le rapport
+
+- **4,3 % des coupes ne présentent toujours pas une paire franche**, faute d'une ligne
+  médiane tirée du patient plutôt que du centre de l'image.
+- `evaluate_model.py` échantillonne tout le dataset, dont des études vues à l'entraînement :
+  ses pourcentages structurels sont optimistes. Seuls les Dice/IoU du tableau de test portent
+  sur des patients jamais vus.
+- 7 patients de test, c'est peu : l'intervalle de confiance sur 0,741 est large.
+
+---
+
+## 2026-08-16 — La campagne d'annotation, débloquée par l'étage d'amorçage
+
+### Ce qui bloquait n'était pas l'anatomie
+
+#51 concluait que 2 études sur 5 ne pouvaient pas être annotées, faute de pouvoir désigner
+les carotides avec certitude. La cause était ailleurs : `annotate.py` amorçait au **tiers
+supérieur** de la plage cervicale — la base du crâne, où carotide interne, branches externes
+et vertébrales se serrent les unes contre les autres.
+
+Au **tiers inférieur**, on est sur la carotide commune, sous la bifurcation, flanquée d'une
+jugulaire que la phase artérielle laisse à ~170 HU contre ~300 HU. `study006`, déclarée
+inannotable, s'amorce alors sans hésitation : 281 coupes. **Défaut changé.**
+
+### Désigner par la symétrie, pas par le calibre
+
+La première règle automatique — « la plus grosse lumière de chaque côté » — désignait une
+calcification médiane à 445 HU. Ce qu'aucune autre structure du cou n'imite, c'est **la
+paire** : deux lumières de même calibre, même densité, même hauteur, en miroir autour de la
+ligne médiane. Sur 150 études : **108 amorçables, dont 74 sans réserve.**
+
+### Le filtre de qualité, construit par échecs successifs
+
+`screen_annotations.py` mesure avant de faire regarder. Chaque critère existe parce qu'un cas
+concret est passé au travers du précédent :
+
+| Critère | Ce qu'il attrape |
+|---|---|
+| Calibre ≥ 10 mm² | propagation sur une structure trop petite pour être une carotide |
+| Ratio gauche/droite ≤ 2,5 | un côté sur la carotide, l'autre à côté |
+| Écart à la médiane ≥ 35 px | propagation glissée sur une artère vertébrale |
+| Densité ≥ 230 HU, p25 ≥ 220 | structure non opacifiée à côté du vaisseau |
+| ≥ 30 coupes bilatérales | études trop maigres pour valoir leur risque |
+| Voisin ≤ +80 HU | masque sur la jugulaire, l'artère étant le lobe d'à côté |
+
+Le dernier critère est celui qui sert directement l'objectif « uniquement les carotides » :
+une jugulaire assez opacifiée passe le seuil de densité pour elle-même, mais pas la
+comparaison avec l'artère voisine. Sa borne haute compte autant que le seuil : cherchée
+jusqu'à 600 HU, elle prenait les **plaques calcifiées** pour des artères et condamnait deux
+études saines ; ramenée à 460 HU — la densité qu'un lumen opacifié ne dépasse pas — elle ne
+retient que de vrais vaisseaux.
+
+**Ce que ça change au protocole, et qu'il faut dire :** `review.py` demandait un humain sur
+chaque masque. À cette échelle ce n'est pas tenable, et l'œil est peu fiable en planche de
+contact — **deux études jugées inutilisables à l'écran ont été innocentées par la mesure**
+(calibre 21 mm² / 353 HU pour l'une, 304 HU pour l'autre). La relecture visuelle sert
+désormais à trancher ce que les mesures ne tranchent pas, à un zoom qui le permet.
+
+Encore fallait-il que le zoom montre quelque chose : les planches étaient recadrées sur le
+centre de l'**image**, si bien qu'un patient décentré voyait ses carotides coupées au bord
+du champ de 90 mm. Recadrées sur le centroïde des masques, elles ont rendu visible en une
+planche ce que le critère du voisin venait de signaler.
+
+### Le découpage n'était pas étanche
+
+`dataset.py` répartissait **par étude**, alors que le jeu compte 147 patients pour 149 études.
+Les deux études d'un même patient pouvaient tomber de part et d'autre et flatter le Dice —
+exactement ce que la docstring du module prétendait interdire. Regroupement **par `PatientID`**.
+
+---
+
 ## 2026-08-16 — « Gauche » désignait la carotide droite du patient
 
 ### Le problème

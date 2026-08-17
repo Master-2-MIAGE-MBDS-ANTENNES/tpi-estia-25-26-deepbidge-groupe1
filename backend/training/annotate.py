@@ -53,17 +53,32 @@ LUMEN_AREA_MM2 = (2.0, 80.0)
 The floor is low on purpose: a severely stenosed lumen is small, and that is precisely
 what the product measures. A 5 mm2 floor drops a 2.5 mm lumen -- an 80 % stenosis --
 and the tracker then snaps onto a neighbouring vessel instead of stopping.
+
+Swept to 1.0 and 0.5 over 14 studies and **left where it is**: the degrees do not move at all
+(19.2 % median either way), and the floor turns out to be load-bearing. The search window is
+only 10 px in radius, so a fragment of the pharyngeal wall inside it is compact enough to pass
+the shape guard; 2.0 mm2 is what rejects it. The self-check catches this.
 """
 
 MAX_AREA_RATIO = 3.0
 """Area may not triple or drop to a third between adjacent slices: that is a jump to another structure."""
 
-MAX_AREA_RATIO_TO_SEED = 4.0
-"""And it may not drift that far from the seed either, however gradually.
+MAX_AREA_GROWTH_TO_SEED = 4.0
+"""And it may not grow that far beyond the seed either, however gradually.
 
 A per-step bound alone is not enough: growing 10 % per slice breaks no single step and
 still swallows the pharyngeal wall twenty slices later. The bulb is wider than the
 internal carotid, so this is loose -- it catches runaway, not anatomy.
+
+**One-directional on purpose.** This guard used to be symmetric, refusing any area under a
+quarter of the seed. A quarter of the area is half the diameter, which is NASCET 50 % -- so
+the tracker stopped dead at every stenosis worth operating on, and the campaign could not
+label one. It showed: over 67 annotated carotids the highest degree reachable was 49.0 %,
+against a guard predicting exactly 50, and no study reached the surgical threshold.
+
+Shrinking is not runaway, it is the lesion. What keeps a shrinking track honest is the rest
+of the guards -- LUMEN_AREA_MM2's floor, MAX_CENTROID_SHIFT_MM, the aspect and fill ratios --
+which a jump onto another structure breaks and a narrowing carotid does not.
 """
 
 MIN_ASPECT_RATIO = 0.35
@@ -335,15 +350,22 @@ def propagate(
             ratio = area_mm2 / previous_area
             if not 1 / MAX_AREA_RATIO <= ratio <= MAX_AREA_RATIO:
                 return results, StopReason(side, _name(direction), index, f"aire x{ratio:.1f}")
-        if seed_area is not None:
-            drift = area_mm2 / seed_area
-            if not 1 / MAX_AREA_RATIO_TO_SEED <= drift <= MAX_AREA_RATIO_TO_SEED:
-                reason = f"aire x{drift:.1f} par rapport a l'amorce"
-                return results, StopReason(side, _name(direction), index, reason)
+        if seed_area is not None and seed_drift_breaks(area_mm2, seed_area):
+            reason = f"aire x{area_mm2 / seed_area:.1f} par rapport a l'amorce"
+            return results, StopReason(side, _name(direction), index, reason)
 
         results.append((index, mask, SliceMask(index, side, centroid[0], centroid[1], area_mm2)))
         centre, previous_area = centroid, area_mm2
         seed_area = seed_area if seed_area is not None else area_mm2
+
+
+def seed_drift_breaks(area_mm2: float, seed_area_mm2: float) -> bool:
+    """Whether the area has drifted far enough from the seed to abandon the track.
+
+    Growth only. Shrinking is what a stenosis does, and stopping there is how the campaign
+    ended up unable to label a single lesion above NASCET 50 %.
+    """
+    return area_mm2 / seed_area_mm2 > MAX_AREA_GROWTH_TO_SEED
 
 
 def _name(direction: int) -> str:
@@ -401,9 +423,11 @@ def annotate_study(
 
     slices = sorted_slices(series)
     top, bottom = detect_neck_range(slices, *DISPLAY_PRESET)
-    # The middle of the cervical range often lands at thyroid level, where the lumen
-    # touches the gland; the upper third is clear of it and of the clavicles.
-    start = seed_slice if seed_slice is not None else top + 2 * (bottom - top) // 3
+    # Lower third: the common carotid, below the bifurcation, paired with a jugular the
+    # arterial phase leaves far less dense. The upper third lands at the skull base, where
+    # internal carotid, external branches and vertebrals crowd together -- a study given up
+    # as "not designable" there was seeded without hesitation down here.
+    start = seed_slice if seed_slice is not None else top + (bottom - top) // 3
 
     seed_ds = pydicom.dcmread(slices[start], force=True)
     seed_spacing = (float(seed_ds.PixelSpacing[0]), float(seed_ds.PixelSpacing[1]))
@@ -526,6 +550,15 @@ def self_check() -> None:
     cv2.circle(behind, (84, 80), 4, 300.0, -1)
     assert auto_seeds(behind, spacing, LUMEN_HU) is None
 
+    # The seed-drift guard stops runaway, never a narrowing. A seed of 30 mm2 is a 6.2 mm
+    # common carotid; a tenth of that area is a 68 % stenosis, which is the lesion the
+    # product exists to find. The symmetric version of this guard stopped there, and capped
+    # every annotation of the campaign at NASCET 50 %.
+    assert not seed_drift_breaks(3.0, 30.0)  # 68 % stenosis, tracked
+    assert not seed_drift_breaks(2.0, 30.0)  # 74 %, at LUMEN_AREA_MM2's own floor
+    assert not seed_drift_breaks(100.0, 30.0)  # a bulb is legitimately wider
+    assert seed_drift_breaks(150.0, 30.0)  # five times the seed: gone into soft tissue
+
     print("self-check ok")
 
 
@@ -539,7 +572,7 @@ def show_candidates(
 
     slices = sorted_slices(series)
     top, bottom = detect_neck_range(slices, *DISPLAY_PRESET)
-    start = seed_slice if seed_slice is not None else top + 2 * (bottom - top) // 3
+    start = seed_slice if seed_slice is not None else top + (bottom - top) // 3
 
     ds = pydicom.dcmread(slices[start], force=True)
     spacing = (float(ds.PixelSpacing[0]), float(ds.PixelSpacing[1]))
@@ -567,7 +600,7 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--study", type=int, help="rang de l'etude dans le dataset trie")
     parser.add_argument("--seeds", help="x1,y1,x2,y2 pour amorcer sans cliquer")
-    parser.add_argument("--seed-slice", type=int, help="coupe d'amorce (defaut : tiers superieur cervical)")
+    parser.add_argument("--seed-slice", type=int, help="coupe d'amorce (defaut : tiers inferieur cervical)")
     parser.add_argument("--lumen-hu", default=",".join(str(v) for v in LUMEN_HU))
     parser.add_argument("--candidates", action="store_true", help="numeroter les lumieres et sortir")
     parser.add_argument("--pick", help="i,j : deux candidats numerotes par --candidates")

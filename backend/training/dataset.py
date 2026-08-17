@@ -53,20 +53,40 @@ def resize_mask(mask: NDArray[Any]) -> NDArray[Any]:
     return (small >= 0.5).astype(np.uint8)
 
 
-def split_studies(names: list[str], split: tuple[float, float, float]) -> dict[str, list[str]]:
-    """Studies dealt into three groups, deterministically and without overlap."""
+def split_studies(
+    names: list[str], split: tuple[float, float, float], patients: dict[str, str] | None = None
+) -> dict[str, list[str]]:
+    """Studies dealt into three groups, deterministically and without overlap.
+
+    Grouped by patient when `patients` maps a study to its PatientID: two studies of the
+    same patient must never straddle the split. The dataset holds 147 distinct patients for
+    149 studies (docs/DATASET.md), so this is two patients -- and two patients are enough
+    to flatter a Dice measured on a handful of studies.
+    """
+    patients = patients or {}
     ordered = sorted(names)
-    total = len(ordered)
+
+    # Deal patients, not studies: a patient carries all of its studies into one group.
+    units: dict[str, list[str]] = {}
+    for name in ordered:
+        units.setdefault(patients.get(name, name), []).append(name)
+    keys = sorted(units)
+
+    total = len(keys)
     train_end = int(round(total * split[0]))
     validation_end = train_end + int(round(total * split[1]))
-    # With few studies the tail groups would round to empty; borrow from train instead.
+    # With few patients the tail groups would round to empty; borrow from train instead.
     if total >= 3:
         train_end = min(train_end, total - 2)
         validation_end = min(max(validation_end, train_end + 1), total - 1)
+
+    def studies_of(selected: list[str]) -> list[str]:
+        return sorted(name for key in selected for name in units[key])
+
     return {
-        "train": ordered[:train_end],
-        "validation": ordered[train_end:validation_end],
-        "test": ordered[validation_end:],
+        "train": studies_of(keys[:train_end]),
+        "validation": studies_of(keys[train_end:validation_end]),
+        "test": studies_of(keys[validation_end:]),
     }
 
 
@@ -109,6 +129,20 @@ def load_study(study_dir: Path, annotation_dir: Path) -> tuple[list[NDArray[Any]
     return images, masks
 
 
+def patients_of(studies: list[Path], names: list[str]) -> dict[str, str]:
+    """PatientID of each study, read from its first slice. Falls back to the study name so
+    an unreadable header isolates that study rather than merging it with another."""
+    mapping = {}
+    for name in names:
+        series = find_tsa_series(studies[int(name.removeprefix("study"))])
+        patient = None
+        if series is not None:
+            first = sorted_slices(series)[0]
+            patient = str(getattr(pydicom.dcmread(first, force=True), "PatientID", "") or "")
+        mapping[name] = patient or name
+    return mapping
+
+
 def build(dataset: Path, annotations: Path, output: Path) -> dict[str, Any]:
     """Assemble every reviewed study into one npz, split by study."""
     reviewed = []
@@ -124,7 +158,7 @@ def build(dataset: Path, annotations: Path, output: Path) -> dict[str, Any]:
         raise SystemExit("aucune etude relue : passer review.py --approve avant d'assembler")
 
     studies = sorted(p for p in dataset.iterdir() if p.is_dir())
-    groups = split_studies(reviewed, SPLIT)
+    groups = split_studies(reviewed, SPLIT, patients_of(studies, reviewed))
     arrays: dict[str, NDArray[Any]] = {}
     counts = {}
 
@@ -165,6 +199,13 @@ def self_check() -> None:
     # Even three studies must leave something to validate and test on.
     tiny = split_studies(names[:3], SPLIT)
     assert all(tiny[g] for g in ("train", "validation", "test")), tiny
+
+    # Two studies of one patient land in the same group, whatever the split would have done.
+    twice = {name: ("patientA" if name in ("study000", "study009") else name) for name in names}
+    grouped = split_studies(names, SPLIT, twice)
+    together = [g for g, members in grouped.items() if "study000" in members]
+    assert "study009" in grouped[together[0]], grouped
+    assert sum(len(v) for v in grouped.values()) == len(names)
 
     # A 6 mm lumen at 512 must still be a lumen at 256, not rounded away.
     mask = np.zeros((512, 512), dtype=bool)

@@ -13,8 +13,8 @@ the last honest measurement into another flattering one.
     backend/.venv/Scripts/python backend/training/train.py --epochs 40
     backend/.venv/Scripts/python backend/training/train.py --self-check
 
-Writes backend/models/carotide_detector_v3.h5. The v2 file is left untouched: it stays
-the reference the new model has to beat, on the metrics of evaluate_model.py.
+Writes backend/models/carotide_detector_v3.h5. The v2 file is left untouched: it is the
+reference this model had to beat, and compare_models.py is what settles it.
 """
 
 import argparse
@@ -89,14 +89,14 @@ def build_unet(size: int = IMG_SIZE) -> Any:
     return models.Model(inputs, layers.Conv2D(1, 1, activation="sigmoid")(u1))
 
 
-def scores(y_true: NDArray[Any], y_pred: NDArray[Any]) -> dict[str, float]:
+def scores_at(y_true: NDArray[Any], y_pred: NDArray[Any], threshold: float) -> dict[str, float]:
     """Dice and IoU against the ground truth, per slice then averaged.
 
     Averaging per slice rather than over pooled pixels: a global ratio is dominated by
     the largest lumens, and every slice counts once in a stenosis measurement.
     """
     truth = y_true.reshape(len(y_true), -1) > 0.5
-    predicted = y_pred.reshape(len(y_pred), -1) > THRESHOLD
+    predicted = y_pred.reshape(len(y_pred), -1) > threshold
     intersection = np.logical_and(truth, predicted).sum(axis=1).astype(np.float64)
     union = np.logical_or(truth, predicted).sum(axis=1).astype(np.float64)
     sizes = truth.sum(axis=1) + predicted.sum(axis=1)
@@ -110,6 +110,11 @@ def scores(y_true: NDArray[Any], y_pred: NDArray[Any]) -> dict[str, float]:
         "coupes": int(len(truth)),
         "lumieres_manquees": empty_predictions,
     }
+
+
+def scores(y_true: NDArray[Any], y_pred: NDArray[Any]) -> dict[str, float]:
+    """The scores at the threshold the service actually runs."""
+    return scores_at(y_true, y_pred, THRESHOLD)
 
 
 def self_check() -> None:
@@ -162,6 +167,7 @@ def main() -> None:
         metrics=["accuracy", dice_coefficient],
     )
     print(f"train {len(data['train_x'])} coupes, validation {len(data['validation_x'])}")
+    args.model.parent.mkdir(parents=True, exist_ok=True)
 
     model.fit(
         data["train_x"],
@@ -170,12 +176,21 @@ def main() -> None:
         epochs=args.epochs,
         batch_size=args.batch_size,
         callbacks=[
-            tf.keras.callbacks.EarlyStopping(monitor="val_loss", patience=8, restore_best_weights=True)
+            # On the Dice, not the loss: a 70x-weighted crossentropy on a class covering
+            # 0.1% of pixels rises as the model sharpens, while the overlap keeps improving.
+            # Selecting on val_loss restored the weights of the worst epoch by Dice.
+            tf.keras.callbacks.EarlyStopping(
+                monitor="val_dice_coefficient", mode="max", patience=8, restore_best_weights=True
+            ),
+            # The best epoch on disk as soon as it happens: a night of CPU is too long to
+            # stake on the process surviving to the final save.
+            tf.keras.callbacks.ModelCheckpoint(
+                args.model, monitor="val_dice_coefficient", mode="max", save_best_only=True
+            ),
         ],
         verbose=2,
     )
 
-    args.model.parent.mkdir(parents=True, exist_ok=True)
     model.save(args.model)
 
     report: dict[str, Any] = {"train": len(data["train_x"]), "validation": len(data["validation_x"])}

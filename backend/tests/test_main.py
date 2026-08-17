@@ -8,7 +8,13 @@ from fastapi.testclient import TestClient
 from config import Settings
 
 SAMPLE_IMAGE = Path(__file__).parent / "fixtures" / "sample_slice.png"
-PIXEL_SPACING_MM = [0.45, 0.45]
+PIXEL_SPACING_MM = [0.1, 0.1]
+"""Spacing of a cropped cervical field, which is what the client sends.
+
+At the 0.45 this used to carry, the fixture's 885 px described a 40 cm field and the
+synthetic areas below came out as 15-30 mm lumens -- anatomically impossible, and only
+visible once stenosis.py grew an upper bound.
+"""
 
 
 def _sample_image_b64() -> str:

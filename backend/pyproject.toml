@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "deepbridge-backend"
-version = "2.1.0"
+version = "2.2.0"
 description = "Service de segmentation carotidienne et calcul NASCET/ECST (prototype academique, non valide cliniquement)"
 authors = ["DeepBridge"]
 license = "MIT"
