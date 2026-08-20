@@ -34,6 +34,8 @@ htmlcov/
 # Dataset
 data/*
 
+!/data/1.2.840.113619.2.55.3.2148147470.261.1340622729.50.3
+
 # Claude Code (local, machine-specific)
 .claude/settings.local.json
 .vscode/settings.json
