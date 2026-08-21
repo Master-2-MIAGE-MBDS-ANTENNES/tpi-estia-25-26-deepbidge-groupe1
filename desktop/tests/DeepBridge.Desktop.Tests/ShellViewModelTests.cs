@@ -3,8 +3,7 @@ using DeepBridge.Desktop.Presentation.ViewModels;
 
 namespace DeepBridge.Desktop.Tests;
 
-// Navigation used to live in MainWindow.axaml.cs, where nothing could reach it. These are the
-// three transitions the shell is responsible for.
+// The picker is always mounted; these are the two transitions CurrentStudy goes through.
 public class ShellViewModelTests
 {
     private sealed class FakePreferencesStore : IPreferencesStore
@@ -20,38 +19,35 @@ public class ShellViewModelTests
         new(new FakePreferencesStore(), pickFolder: null);
 
     [Fact]
-    public void StartsOnThePicker_WithNoWayBack()
+    public void StartsWithNoStudyOpen()
     {
         var shell = CreateShell();
 
-        Assert.Same(shell.Picker, shell.CurrentPage);
-        Assert.False(shell.CanGoBack);
+        Assert.NotNull(shell.Picker);
+        Assert.Null(shell.CurrentStudy);
     }
 
     [Fact]
-    public async Task OpeningAStudy_SwapsThePageAndOffersTheWayBack()
+    public async Task OpeningAStudy_FillsCurrentStudy()
     {
         var shell = CreateShell();
 
-        // An unreadable path: the page still has to come up, carrying the failure.
+        // An unreadable path: the study still has to come up, carrying the failure.
         await shell.Picker.OpenStudyCommand.ExecuteAsync(@"C:\does-not-exist-" + Guid.NewGuid());
 
-        var study = Assert.IsType<DicomViewerViewModel>(shell.CurrentPage);
-        Assert.True(shell.CanGoBack);
+        var study = Assert.IsType<DicomViewerViewModel>(shell.CurrentStudy);
         Assert.True(study.IsLoading);
         Assert.Contains("illisible", study.LoadingStatus);
     }
 
     [Fact]
-    public async Task GoingBack_ReturnsToThePicker_AndRecordsNothingForAStudyThatNeverRead()
+    public async Task OpeningAnotherStudy_RecordsNothingForAStudyThatNeverRead()
     {
         var shell = CreateShell();
         await shell.Picker.OpenStudyCommand.ExecuteAsync(@"C:\does-not-exist-" + Guid.NewGuid());
 
-        shell.GoBackCommand.Execute(null);
+        await shell.Picker.OpenStudyCommand.ExecuteAsync(@"C:\does-not-exist-" + Guid.NewGuid());
 
-        Assert.Same(shell.Picker, shell.CurrentPage);
-        Assert.False(shell.CanGoBack);
         Assert.Empty(shell.Picker.RecentStudies);
     }
 }

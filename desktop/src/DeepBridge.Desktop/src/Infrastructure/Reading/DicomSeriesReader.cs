@@ -77,7 +77,23 @@ public class DicomSeriesReader
                 continue;
             }
 
-            items.Add(new DicomItem(dir, new DirectoryInfo(dir).Name, "Folder", dicomFiles.Length));
+            // A patient ID and modality read from one file beat a raw series UID as the label a
+            // human picks a series by; the UID itself stays available in the folder name.
+            string? patientId = null;
+            string? modality = null;
+            try
+            {
+                var metadata = DicomMetadataMapper.FromDicomObject(DICOMObject.Read(dicomFiles[0]));
+                patientId = metadata.PatientID;
+                modality = metadata.Modality;
+            }
+            catch (Exception)
+            {
+                // A malformed first file leaves the row unlabelled, not the whole list broken.
+            }
+
+            var name = new DirectoryInfo(dir).Name;
+            items.Add(new DicomItem(dir, name, modality ?? "Folder", dicomFiles.Length, patientId, modality));
         }
 
         return items.ToArray();

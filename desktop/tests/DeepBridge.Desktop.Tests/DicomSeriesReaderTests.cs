@@ -72,6 +72,27 @@ public class DicomSeriesReaderTests
             }
         }
 
+        // The fixture's .dcm files are empty text, not real DICOM: reading their header for the
+        // patient label must fail quietly, not take the whole folder listing down with it.
+        [Fact]
+        public void UnreadableHeader_LeavesThePatientIdNull_AndFallsBackToTheFolderName()
+        {
+            var root = Directory.CreateTempSubdirectory("dicom-series-reader-tests-");
+            try
+            {
+                CreateFolderWithDicomFiles(root.FullName, "series-large", fileCount: 15);
+
+                var item = Assert.Single(DicomSeriesReader.ListDicomFolders(root.FullName, minDicomFileCount: 10));
+
+                Assert.Null(item.PatientId);
+                Assert.Equal("series-large", item.DisplayLabel);
+            }
+            finally
+            {
+                root.Delete(recursive: true);
+            }
+        }
+
         private static void CreateFolderWithDicomFiles(string root, string name, int fileCount)
         {
             var dir = Path.Combine(root, name);

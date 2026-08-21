@@ -4,6 +4,10 @@ namespace DeepBridge.Dicom.Imaging;
 
 public class WindowingPresetService
 {
+    /// <summary>The preset the study view selects automatically on a cervical series: named so
+    /// the auto-select code and this table can't drift apart into two different strings.</summary>
+    public const string CarotidPresetLabel = "Angiographie (Carotides)";
+
     public static WindowingPreset[] Presets
     {
         get
@@ -11,7 +15,7 @@ public class WindowingPresetService
             return new WindowingPreset[]
             {
                 // Carotid-specific preset
-                new WindowingPreset("Angiographie (Carotides)", 300, 120),
+                new WindowingPreset(CarotidPresetLabel, 300, 120),
 
                 // Per-tissue presets
                 new WindowingPreset("Tissus mous du cou", 350, 70),
