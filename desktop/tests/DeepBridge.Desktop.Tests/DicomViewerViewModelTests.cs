@@ -46,15 +46,27 @@ public class DicomViewerViewModelTests
     }
 
     [Fact]
-    public void Initialize_SeedsRangeAndWindowingFromFirstSlice()
+    public void Initialize_SeedsRangeFromFirstSlice()
     {
         var vm = CreateInitialized(sliceCount: 5);
 
         Assert.Equal(5, vm.SlicesCount);
         Assert.Equal(1, vm.MinSlice);
         Assert.Equal(5, vm.MaxSlice);
-        Assert.Equal(100, vm.WindowWidth);
-        Assert.Equal(50, vm.WindowCenter);
+    }
+
+    // Every series opened here is cervical: defaulting to the file's own (usually soft-tissue)
+    // windowing made the user hunt for this same preset in a dropdown on every single study.
+    [Fact]
+    public void Initialize_AutoSelectsTheCarotidPreset()
+    {
+        var vm = CreateInitialized();
+        var carotidPreset = DeepBridge.Dicom.Imaging.WindowingPresetService.Presets
+            .Single(p => p.Label == DeepBridge.Dicom.Imaging.WindowingPresetService.CarotidPresetLabel);
+
+        Assert.Equal(carotidPreset.Label, vm.SelectedWindowingOption?.Label);
+        Assert.Equal(carotidPreset.Width, vm.WindowWidth);
+        Assert.Equal(carotidPreset.Center, vm.WindowCenter);
     }
 
     [Fact]

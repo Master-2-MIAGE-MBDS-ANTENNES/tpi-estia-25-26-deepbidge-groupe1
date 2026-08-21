@@ -5,6 +5,7 @@
         mc:Ignorable="d" d:DesignWidth="1400" d:DesignHeight="900"
         xmlns:shad="clr-namespace:ShadUI;assembly=ShadUI"
         xmlns:vm="using:DeepBridge.Desktop.Presentation.ViewModels"
+        xmlns:views="using:DeepBridge.Desktop.Presentation.Views"
         x:Class="DeepBridge.Desktop.Presentation.Views.MainWindow"
         x:DataType="vm:ShellViewModel"
         Width="1400" Height="900"
@@ -12,23 +13,14 @@
         WindowStartupLocation="CenterScreen"
         Title="DeepBridge">
 
-    <!-- Navigation lives in the title bar ShadUI already draws, rather than in a second bar of
-         our own below it. Same reason the study is a page and not a modal window. -->
-    <shad:Window.LogoContent>
-        <TextBlock Text="DeepBridge" Classes="Large" VerticalAlignment="Center" Margin="12,0,0,0"/>
-    </shad:Window.LogoContent>
+    <!-- No LogoContent: ShadUI's title bar already renders Title above, and a second
+         "DeepBridge" label next to it just duplicated the name. -->
 
-    <shad:Window.MenuBarContent>
-        <Button Classes="Ghost"
-                Content="← Séries"
-                IsVisible="{Binding CanGoBack}"
-                Command="{Binding GoBackCommand}"
-                ToolTip.Tip="Revenir à la liste des séries. L'analyse en cours est annulée."/>
-    </shad:Window.MenuBarContent>
-
+    <!-- No back button: the series list is always visible in the sidebar, so there is nothing to
+         navigate back to. -->
     <shad:Window.RightWindowTitleBarContent>
-        <TextBlock Text="{Binding ((vm:DicomViewerViewModel)CurrentPage).Title}"
-                   IsVisible="{Binding CanGoBack}"
+        <TextBlock Text="{Binding CurrentStudy.Title}"
+                   IsVisible="{Binding CurrentStudy, Converter={x:Static ObjectConverters.IsNotNull}}"
                    Classes="Small Muted"
                    VerticalAlignment="Center" Margin="0,0,12,0"
                    TextTrimming="CharacterEllipsis"/>
@@ -45,7 +37,55 @@
                        Text="Prototype académique — aucune sortie de cet outil n'est un diagnostic. Toute mesure est une proposition soumise au praticien."/>
         </Border>
 
-        <!-- The shell swaps a view model; App.axaml's DataTemplates pick the view. -->
-        <ContentControl Content="{Binding CurrentPage}" Margin="16"/>
+        <!-- Sidebar: always the same series list, whether or not a study is open. A hairline,
+             not a card: SeriesPickerView already places its own cards inside, and wrapping
+             those in another card is exactly the nesting to avoid. Collapsible by the chevron
+             button only, no hover: hovering the rail to auto-expand made the pointer end up
+             outside the growing panel mid-reflow, which snapped it shut again and looped. -->
+        <Border DockPanel.Dock="Left" Width="340" Margin="16,16,0,16"
+                BorderBrush="{DynamicResource BorderColor}" BorderThickness="0,0,1,0"
+                Padding="0,0,14,0"
+                IsVisible="{Binding IsSidebarExpanded}">
+            <DockPanel>
+                <Button DockPanel.Dock="Top" Classes="Ghost"
+                        HorizontalAlignment="Right" Padding="6,4" Margin="0,0,0,8"
+                        Command="{Binding ToggleSidebarCommand}"
+                        ToolTip.Tip="Masquer le panneau des séries">
+                    <PathIcon Data="{x:Static shad:Icons.ChevronLeft}" Width="14" Height="14"/>
+                </Button>
+                <views:SeriesPickerView DataContext="{Binding Picker}"/>
+            </DockPanel>
+        </Border>
+
+        <Border DockPanel.Dock="Left" Width="44" Margin="16,16,0,16"
+                BorderBrush="{DynamicResource BorderColor}" BorderThickness="0,0,1,0"
+                IsVisible="{Binding !IsSidebarExpanded}">
+            <Button Classes="Ghost" VerticalAlignment="Top" HorizontalAlignment="Center"
+                    Command="{Binding ToggleSidebarCommand}"
+                    ToolTip.Tip="Afficher le panneau des séries">
+                <PathIcon Data="{x:Static shad:Icons.ChevronRight}" Width="14" Height="14"/>
+            </Button>
+        </Border>
+
+        <!-- Workspace: the study once one is open, an empty state otherwise. Never a page swap. -->
+        <Grid Margin="16">
+            <!-- Not a small card adrift on a black canvas, which read as a crash screen rather
+                 than a waiting one. A real first action (browse) instead of a passive sentence:
+                 this is where a session starts, not an error to report. -->
+            <StackPanel Spacing="14" MaxWidth="360"
+                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                        IsVisible="{Binding CurrentStudy, Converter={x:Static ObjectConverters.IsNull}}">
+                <TextBlock Text="Aucune série ouverte" Classes="h2" HorizontalAlignment="Center"/>
+                <TextBlock Classes="Small Muted" TextAlignment="Center" TextWrapping="Wrap"
+                           Text="Choisissez une série dans le panneau de gauche, ou commencez directement ici."/>
+                <Button Classes="Primary" Content="Parcourir un dossier…"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                        Margin="0,8,0,0"
+                        Command="{Binding Picker.BrowseCommand}"/>
+            </StackPanel>
+
+            <ContentControl Content="{Binding CurrentStudy}"
+                            IsVisible="{Binding CurrentStudy, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+        </Grid>
     </DockPanel>
 </shad:Window>

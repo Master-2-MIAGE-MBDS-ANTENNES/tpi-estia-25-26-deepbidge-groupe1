@@ -8,7 +8,6 @@ using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DeepBridge.Dicom.Imaging;
-using DeepBridge.Dicom.Layout;
 using DeepBridge.Dicom.Models;
 using DeepBridge.Dicom.Neck;
 using DeepBridge.Desktop.Infrastructure.Api;
@@ -24,10 +23,6 @@ namespace DeepBridge.Desktop.Presentation.ViewModels;
 /// </summary>
 public partial class DicomViewerViewModel : ObservableObject
 {
-    /// <summary>Height of the locator track in StudyView.axaml. The gauge is positioned in
-    /// fractions of it, and Bounds.Height is 0 before the first layout pass.</summary>
-    public const double LocatorHeight = 140;
-
     /// <summary>True until the series is read: nothing else is displayable before that.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Title))]
@@ -79,10 +74,6 @@ public partial class DicomViewerViewModel : ObservableObject
     [ObservableProperty]
     private string _modality = string.Empty;
 
-    /// <summary>What the slice shows, for the position gauge. Empty when the geometry is missing.</summary>
-    [ObservableProperty]
-    private string _orientationLabel = string.Empty;
-
     /// <summary>The windowed slice, ready to draw.</summary>
     [ObservableProperty]
     private Bitmap? _sliceImage;
@@ -101,20 +92,7 @@ public partial class DicomViewerViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowSlice))]
-    [NotifyPropertyChangedFor(nameof(VolumeLabel))]
     private bool _showVolume;
-
-    [ObservableProperty]
-    private bool _locatorVisible;
-
-    [ObservableProperty]
-    private double _locatorBandTop;
-
-    [ObservableProperty]
-    private double _locatorBandHeight;
-
-    [ObservableProperty]
-    private double _locatorMarkerTop;
 
     /// <summary>Null means the user has not picked a preset, which is not the same as "Default".</summary>
     [ObservableProperty]
@@ -122,13 +100,13 @@ public partial class DicomViewerViewModel : ObservableObject
 
     public bool ShowSlice => !ShowVolume;
 
-    public string VolumeLabel => ShowVolume ? "Vue 2D" : "Vue 3D";
-
     public int SliceMaximum => Math.Max(1, SlicesCount - 1);
 
-    // ponytail: still the 0-based index the slider uses, while the range boxes are 1-based.
-    // Unifying the two numberings is its own change.
-    public string SliceLabel => $"Coupe {CurrentSlice} sur {Math.Max(0, SlicesCount - 1)}";
+    // CurrentSlice stays the 0-based index Render() uses to address Dicoms[]; only the label
+    // shown to the user is 1-based, to match SlicesCount everywhere else on screen (patient
+    // card, range hint). Showing the raw 0-based index here used to make the same series report
+    // two different totals depending which panel you read.
+    public string SliceLabel => $"Coupe {CurrentSlice + 1} sur {SlicesCount}";
 
     public string RangeHint => $"{MaxSlice - MinSlice + 1} coupes sur {SlicesCount}";
 
@@ -142,7 +120,11 @@ public partial class DicomViewerViewModel : ObservableObject
 
     public DicomMetadata[] Dicoms { get; private set; } = [];
 
-    public IReadOnlyList<WindowingOption> WindowingOptions { get; private set; } = [];
+    // A plain auto-property here never told the ComboBox anything changed: Initialize() filled
+    // it well after the view had already bound to the empty list from the field initializer, and
+    // nothing raised PropertyChanged to make it look again. The dropdown looked permanently empty.
+    [ObservableProperty]
+    private IReadOnlyList<WindowingOption> _windowingOptions = [];
 
     public DicomViewerViewModel() : this(null)
     {
@@ -247,23 +229,21 @@ public partial class DicomViewerViewModel : ObservableObject
         StudyDate = first?.StudyDate?.ToString("d", CultureInfo.CurrentCulture) ?? "date inconnue";
         Modality = Or(first?.Modality, "modalité inconnue");
 
-        _indexIncreasesTowardHead = Dicoms.Length > 1
-            ? SliceLocator.IndexIncreasesTowardHead(Dicoms[0], Dicoms[^1])
-            : null;
-        OrientationLabel = first is null ? string.Empty : DescribePlane(SliceLocator.DeterminePlane(first));
-
         var options = new List<WindowingOption> { new("Par défaut (valeurs du fichier)", WindowingOptionKind.Default) };
         options.AddRange(WindowingPresetService.Presets.Select(p => new WindowingOption(p.Label, WindowingOptionKind.Preset, p)));
         options.Add(new WindowingOption("Automatique", WindowingOptionKind.Automatic));
         WindowingOptions = options;
 
+        // The series opened here is always cervical (that is what this app reads): defaulting to
+        // a soft-tissue window and making the user hunt for the carotid preset in a dropdown
+        // served nobody. Still overridable from the same dropdown afterwards.
+        SelectedWindowingOption = options.FirstOrDefault(option =>
+            option.Kind == WindowingOptionKind.Preset
+            && option.Preset?.Label == WindowingPresetService.CarotidPresetLabel);
+
         _initializing = false;
         Render();
     }
-
-    // Whether an increasing index moves towards the head, so the gauge stays head-up whatever
-    // the acquisition direction. Null when the geometry is missing on an end slice.
-    private bool? _indexIncreasesTowardHead;
 
     /// <summary>Set while Initialize seeds a dozen properties: each one would otherwise redraw
     /// against a half-built state. Initialize renders once, at the end.</summary>
@@ -288,14 +268,12 @@ public partial class DicomViewerViewModel : ObservableObject
         {
             SliceImage = null;
             MaskImage = null;
-            LocatorVisible = false;
             return;
         }
 
         SliceImage = AvaloniaBitmapConverter.ConvertToAvaloniaBitmap(slice, WindowWidth, WindowCenter);
 
         RenderMask();
-        RenderLocator();
     }
 
     // A slice outside the analysed range is not a slice without a carotid, and neither is a slice
@@ -332,28 +310,6 @@ public partial class DicomViewerViewModel : ObservableObject
         }
     }
 
-    private void RenderLocator()
-    {
-        if (SlicesCount <= 1)
-        {
-            LocatorVisible = false;
-            return;
-        }
-
-        LocatorVisible = true;
-        var position = SliceLocator.Compute(
-            CurrentSlice, MinSlice, MaxSlice, SlicesCount, _indexIncreasesTowardHead);
-
-        LocatorBandTop = position.RangeStartFromHead * LocatorHeight;
-        LocatorBandHeight = Math.Max(1, (position.RangeEndFromHead * LocatorHeight) - LocatorBandTop);
-
-        const double markerHeight = 3;
-        LocatorMarkerTop = Math.Clamp(
-            (position.MarkerFromHead * LocatorHeight) - (markerHeight / 2),
-            0,
-            LocatorHeight - markerHeight);
-    }
-
     partial void OnCurrentSliceChanged(int value) => Render();
 
     partial void OnWindowWidthChanged(int value) => Render();
@@ -368,11 +324,8 @@ public partial class DicomViewerViewModel : ObservableObject
 
     // The range control used to move without ever reaching the analysis: the button is how the
     // user sends the range they actually want.
-    private void OnRangeChanged()
-    {
-        RenderLocator();
+    private void OnRangeChanged() =>
         Analysis.RangeChanged = Analysis.RangeDiffersFrom(MinSlice, MaxSlice);
-    }
 
     partial void OnSelectedWindowingOptionChanged(WindowingOption? value)
     {
@@ -392,6 +345,13 @@ public partial class DicomViewerViewModel : ObservableObject
                 Math.Min(Dicoms.Length - 1, MaxSlice - 1));
         }
     }
+
+    // Sets an explicit target rather than letting the 2D/3D buttons toggle their own state: a
+    // plain two-way IsChecked binding on paired ToggleButtons let clicking the already-active one
+    // flip it off before the paired negated binding caught up, occasionally leaving neither
+    // looking selected. Setting the same value again here is just a no-op.
+    [RelayCommand]
+    private void SetShowVolume(bool value) => ShowVolume = value;
 
     [RelayCommand]
     private void ResetSelection()
@@ -502,15 +462,4 @@ public partial class DicomViewerViewModel : ObservableObject
         _ => "sexe non renseigné",
     };
 
-    private static string DescribePlane(AcquisitionPlane plane) => plane switch
-    {
-        AcquisitionPlane.Axial => "Vue axiale (du dessus)",
-        AcquisitionPlane.Sagittal => "Vue sagittale (de profil)",
-        AcquisitionPlane.Coronal => "Vue coronale (de face)",
-        AcquisitionPlane.Oblique => "Vue oblique",
-        _ => string.Empty,
-    };
-
-    public SliceLocator.SlicePosition GetSlicePosition() =>
-        SliceLocator.Compute(CurrentSlice, MinSlice, MaxSlice, SlicesCount, _indexIncreasesTowardHead);
 }

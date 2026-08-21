@@ -3,6 +3,7 @@
              xmlns:shad="clr-namespace:ShadUI;assembly=ShadUI"
              xmlns:vm="using:DeepBridge.Desktop.Presentation.ViewModels"
              xmlns:views="using:DeepBridge.Desktop.Presentation.Views"
+             xmlns:conv="using:DeepBridge.Desktop.Presentation.Converters"
              x:Class="DeepBridge.Desktop.Presentation.Views.StudyView"
              x:DataType="vm:DicomViewerViewModel">
     <UserControl.Resources>
@@ -11,48 +12,114 @@
              radiological display, and should not. -->
         <SolidColorBrush x:Key="ImageSurround" Color="#0B0B0D"/>
         <SolidColorBrush x:Key="OnImage" Color="#E6E6E6"/>
-        <SolidColorBrush x:Key="LocatorTrack" Color="#33808080"/>
-        <SolidColorBrush x:Key="LocatorBand" Color="#552A9DF4"/>
+        <conv:NullableBoolRadioConverter x:Key="RadioBool"/>
     </UserControl.Resources>
 
     <Panel>
-        <Grid ColumnDefinitions="300,*,380" ColumnSpacing="14" IsVisible="{Binding !IsLoading}">
+        <Grid ColumnDefinitions="300,*,440" ColumnSpacing="14" IsVisible="{Binding !IsLoading}">
 
-            <!-- Left: adjusting the image, and nothing else. -->
-            <DockPanel Grid.Column="0">
-                <Button DockPanel.Dock="Bottom" Classes="Outline" Content="Réinitialiser les réglages"
-                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                        Command="{Binding ResetSelectionCommand}"/>
-                <StackPanel VerticalAlignment="Top" Spacing="4">
-                    <TextBlock Classes="Caption" Text="RÉGLAGE DE L'IMAGE"/>
-                    <TextBlock Classes="Small Muted" Margin="0,0,0,8"
-                               Text="Quelle plage de densités (Hounsfield) est étalée du noir au blanc. Hors plage : tout noir ou tout blanc."/>
+            <!-- Left: only what changes how the image looks on screen: windowing, the mask
+                 overlay, which slice is shown. What gets analysed lives on the right instead,
+                 next to the button that triggers it, since "looking" and "analysing" are
+                 different questions. The old split put analysis controls in a strip stretched to
+                 the image's own width, which is also what made sliders look absurdly long. -->
+            <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
+                <StackPanel Spacing="14">
+                    <StackPanel Spacing="4">
+                        <TextBlock Classes="Caption" Text="RÉGLAGE DE L'IMAGE"/>
+                        <TextBlock Classes="Small Muted" Margin="0,0,0,4" TextWrapping="Wrap"
+                                   Text="Quelle plage de densités (Hounsfield) est étalée du noir au blanc. Hors plage : tout noir ou tout blanc."/>
 
-                    <!-- Bounds are the usable Hounsfield range: a floor at -1 clamped every
-                         negative preset (Lung sits at -600). -->
-                    <TextBlock Classes="Small Muted" TextAlignment="Center"
-                               Text="{Binding WindowCenterLabel}"/>
-                    <Slider Value="{Binding WindowCenter}"
-                            TickFrequency="1" Minimum="-1024" Maximum="3071"
-                            IsSnapToTickEnabled="True" Orientation="Horizontal"/>
-                    <TextBlock Classes="Small Muted" TextAlignment="Center"
-                               Text="{Binding WindowWidthLabel}"/>
-                    <Slider Value="{Binding WindowWidth}"
-                            TickFrequency="1" Minimum="1" Maximum="4000"
-                            IsSnapToTickEnabled="True" Orientation="Horizontal"/>
+                        <!-- Bounds are the usable Hounsfield range: a floor at -1 clamped every
+                             negative preset (Lung sits at -600). -->
+                        <TextBlock Classes="Small Muted" TextAlignment="Center"
+                                   Text="{Binding WindowCenterLabel}"/>
+                        <Slider Value="{Binding WindowCenter}"
+                                TickFrequency="1" Minimum="-1024" Maximum="3071"
+                                IsSnapToTickEnabled="True" Orientation="Horizontal"/>
+                        <TextBlock Classes="Small Muted" TextAlignment="Center"
+                                   Text="{Binding WindowWidthLabel}"/>
+                        <Slider Value="{Binding WindowWidth}"
+                                TickFrequency="1" Minimum="1" Maximum="4000"
+                                IsSnapToTickEnabled="True" Orientation="Horizontal"/>
 
-                    <TextBlock Classes="Small Muted" Text="Préréglage" Margin="0,8,0,2"/>
-                    <ComboBox ItemsSource="{Binding WindowingOptions}"
-                              SelectedItem="{Binding SelectedWindowingOption}"
-                              HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                              ToolTip.Tip="Couples centre/largeur usuels. « Angiographie (carotides) » est celui adapté à cet examen."/>
+                        <TextBlock Classes="Small Muted" Text="Préréglage" Margin="0,8,0,2"/>
+                        <ComboBox ItemsSource="{Binding WindowingOptions}"
+                                  SelectedItem="{Binding SelectedWindowingOption}"
+                                  PlaceholderText="Aucun préréglage choisi"
+                                  HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                  ToolTip.Tip="Couples centre/largeur usuels. « Angiographie (carotides) » est celui adapté à cet examen."/>
+
+                        <!-- Right under what it resets, not stranded at the bottom of the column. -->
+                        <Button Classes="Outline" Content="Réinitialiser les réglages"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                Margin="0,4,0,0"
+                                Command="{Binding ResetSelectionCommand}"/>
+                    </StackPanel>
+
+                    <Separator/>
+
+                    <!-- Only shown once there is a mask to toggle: before the first result, this
+                         checkbox controlled nothing and just sat there looking like it should. -->
+                    <StackPanel Spacing="6" IsVisible="{Binding !!Analysis.Sides.Count}">
+                        <TextBlock Classes="Caption" Text="AFFICHAGE"/>
+                        <CheckBox IsChecked="{Binding ShowMask}"
+                                  Content="Contour de segmentation"
+                                  ToolTip.Tip="Décocher pour voir la coupe seule. N'agit que sur l'affichage : les mesures ne changent pas."/>
+                    </StackPanel>
+
+                    <Separator IsVisible="{Binding !!Analysis.Sides.Count}"/>
+
+                    <!-- Browsing the series: independent of what gets analysed. -->
+                    <StackPanel Spacing="4">
+                        <TextBlock Classes="Caption" Text="NAVIGATION"/>
+                        <TextBlock Classes="Small Muted" TextAlignment="Center" Text="{Binding SliceLabel}"/>
+                        <!-- Minimum is 0, not 1: CurrentSlice is the 0-based index into Dicoms[].
+                             A Minimum of 1 used to force the slider to reject slice 0 on load. -->
+                        <Slider Value="{Binding CurrentSlice}"
+                                TickFrequency="1" Minimum="0" Maximum="{Binding SliceMaximum}"
+                                IsSnapToTickEnabled="True" Orientation="Horizontal"
+                                ToolTip.Tip="Parcourt les coupes de la série. Ne change pas la plage envoyée à l'analyse, ci-dessous."/>
+                    </StackPanel>
+
                 </StackPanel>
-            </DockPanel>
+            </ScrollViewer>
 
             <!-- Centre: the slice, or the volume built from the same range. -->
-            <Grid Grid.Column="1" RowDefinitions="*,Auto">
-                <Panel>
+            <Grid Grid.Column="1" RowDefinitions="Auto,*">
+
+                <!-- Plain Button, not ToggleButton: a ToggleButton flips itself off on a second
+                     click of the already-active one, which fought the paired negated binding and
+                     could leave both looking unselected. A Button that always sets an explicit
+                     target is a no-op when clicked while already active, and only the other
+                     button can change the selection: the actual segmented-switch behaviour
+                     wanted here. Up top because it decides what the rest of this column shows. -->
+                <!-- Zero horizontal padding used to leave the label flush against the button's
+                     own border, clipping a letter at each edge; MaxWidth was also tight enough
+                     to make that worse. Both fixed: real padding, more room. -->
+                <Grid ColumnDefinitions="*,*" MaxWidth="280" ColumnSpacing="8" Margin="0,0,0,10"
+                      HorizontalAlignment="Center">
+                    <!-- Classes.Primary follows the active side: the same solid accent as every
+                         other primary action in the app (Ouvrir, Analyser), the inactive side
+                         stays outline. A checkmark alone was too subtle. -->
+                    <Button Content="Vue 2D" HorizontalContentAlignment="Center"
+                            MinWidth="110" MinHeight="36"
+                            Padding="12,8"
+                            Classes.Primary="{Binding !ShowVolume}"
+                            Classes.Outline="{Binding ShowVolume}"
+                            Command="{Binding SetShowVolumeCommand}" CommandParameter="{x:False}"/>
+                    <Button Grid.Column="1" Content="Vue 3D" HorizontalContentAlignment="Center"
+                            MinWidth="110" MinHeight="36"
+                            Padding="12,8"
+                            Classes.Primary="{Binding ShowVolume}"
+                            Classes.Outline="{Binding !ShowVolume}"
+                            Command="{Binding SetShowVolumeCommand}" CommandParameter="{x:True}"
+                            ToolTip.Tip="Volume reconstruit sur la plage d'analyse."/>
+                </Grid>
+
+                <Panel Grid.Row="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
                     <Border Background="{StaticResource ImageSurround}" CornerRadius="4"
+                            HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                             IsVisible="{Binding ShowSlice}">
                         <Grid>
                             <Image Source="{Binding SliceImage}" Stretch="Uniform"/>
@@ -65,83 +132,24 @@
                                        IsVisible="{Binding MaskHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                        VerticalAlignment="Top" HorizontalAlignment="Center"
                                        Margin="0,8,0,0" Foreground="{StaticResource OnImage}"/>
-
-                            <!-- Where the current slice sits in the patient, head up, with the
-                                 analysed range drawn on it. Geometric, not a reconstruction. -->
-                            <Border IsVisible="{Binding LocatorVisible}"
-                                    HorizontalAlignment="Right" VerticalAlignment="Top"
-                                    Margin="0,8,8,0" Padding="8"
-                                    Background="{StaticResource LocatorTrack}"
-                                    BorderBrush="{DynamicResource BorderColor}" BorderThickness="1"
-                                    CornerRadius="4"
-                                    ToolTip.Tip="Position approximative de la coupe courante dans le patient">
-                                <StackPanel Spacing="3" Width="64">
-                                    <TextBlock Text="{Binding OrientationLabel}"
-                                               Foreground="{StaticResource OnImage}"
-                                               TextAlignment="Center" TextWrapping="Wrap"/>
-                                    <TextBlock Text="Tête" Foreground="{StaticResource OnImage}"
-                                               HorizontalAlignment="Center"/>
-                                    <!-- Height must stay DicomViewerViewModel.LocatorHeight: the
-                                         gauge is positioned in fractions of it. -->
-                                    <Canvas Width="14" Height="140"
-                                            Background="{StaticResource LocatorTrack}"
-                                            HorizontalAlignment="Center">
-                                        <Rectangle Width="14"
-                                                   Canvas.Top="{Binding LocatorBandTop}"
-                                                   Height="{Binding LocatorBandHeight}"
-                                                   Fill="{StaticResource LocatorBand}"/>
-                                        <Rectangle Width="14" Height="3"
-                                                   Canvas.Top="{Binding LocatorMarkerTop}"
-                                                   Fill="{DynamicResource DestructiveColor}"/>
-                                    </Canvas>
-                                    <TextBlock Text="Pieds" Foreground="{StaticResource OnImage}"
-                                               HorizontalAlignment="Center"/>
-                                </StackPanel>
-                            </Border>
                         </Grid>
                     </Border>
 
                     <!-- Same cell, not a separate window: the patient and the measurements stay
                          on screen while the volume is up. -->
                     <views:Volume3DView DataContext="{Binding Volume}"
-                                        IsVisible="{Binding #VolumeSwitch.IsChecked}"/>
+                                        HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                        IsVisible="{Binding $parent[UserControl].((vm:DicomViewerViewModel)DataContext).ShowVolume}"/>
                 </Panel>
-
-                <StackPanel Grid.Row="1" Spacing="4" Margin="0,10,0,0">
-                    <!-- Turning the overlay off is how the practitioner judges the wall without
-                         the model's opinion on top of it. -->
-                    <CheckBox IsChecked="{Binding ShowMask}"
-                              Content="Afficher la segmentation"
-                              ToolTip.Tip="Décocher pour voir la coupe seule. N'agit que sur l'affichage : les mesures ne changent pas."/>
-                    <TextBlock Classes="Small Muted" TextAlignment="Center" Text="{Binding SliceLabel}"/>
-                    <Slider Value="{Binding CurrentSlice}"
-                            TickFrequency="1" Minimum="1" Maximum="{Binding SliceMaximum}"
-                            IsSnapToTickEnabled="True" Orientation="Horizontal"/>
-
-                    <!-- The 3D toggle sits with the range it consumes. -->
-                    <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto" ColumnSpacing="6"
-                          Margin="0,8,0,0">
-                        <TextBlock Classes="Small Muted" Text="Plage analysée : de" VerticalAlignment="Center"/>
-                        <NumericUpDown Grid.Column="1" Value="{Binding MinSlice}" Increment="1"
-                                       Minimum="1" Maximum="{Binding SlicesCount}" FormatString="0"/>
-                        <TextBlock Grid.Column="2" Classes="Small Muted" Text="à" VerticalAlignment="Center"/>
-                        <NumericUpDown Grid.Column="3" Value="{Binding MaxSlice}" Increment="1"
-                                       Minimum="1" Maximum="{Binding SlicesCount}" FormatString="0"/>
-                        <TextBlock Grid.Column="4" Classes="Small Muted" Text="{Binding RangeHint}"
-                                   VerticalAlignment="Center" Margin="8,0,0,0"/>
-                        <ToggleButton Grid.Column="5" x:Name="VolumeSwitch" MinWidth="100"
-                                      IsChecked="{Binding ShowVolume}"
-                                      Content="{Binding VolumeLabel}"/>
-                    </Grid>
-                </StackPanel>
             </Grid>
 
-            <!-- Right: the patient, then what the service says about them. -->
+            <!-- Right: identity (fixed for this exam), then analysis (changes while it runs). -->
             <DockPanel Grid.Column="2">
 
-                <shad:Card DockPanel.Dock="Top" Margin="0,0,0,12">
+                <shad:Card DockPanel.Dock="Top" Margin="0,0,0,12"
+                           BorderBrush="{DynamicResource BorderColor}" BorderThickness="1">
                     <StackPanel Spacing="5">
-                        <TextBlock Classes="Caption" Text="PATIENT"/>
+                        <TextBlock Classes="Caption" Text="IDENTITÉ / EXAMEN"/>
                         <TextBlock Text="{Binding PatientId}" Classes="h3" TextWrapping="Wrap"/>
                         <TextBlock Text="{Binding PatientProfile}" Classes="Small Muted"/>
                         <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto"
@@ -153,14 +161,58 @@
                             <TextBlock Grid.Row="2" Classes="Small Muted" Text="Coupes" Margin="0,0,12,0"/>
                             <TextBlock Grid.Row="2" Grid.Column="1" Classes="Small" Text="{Binding SlicesCount}"/>
                         </Grid>
+                    </StackPanel>
+                </shad:Card>
 
-                        <!-- The only clinical field the user enters: it belongs with the patient,
-                             not next to a reset. Three states: indeterminate is unknown, never
-                             read as "asymptomatic". -->
-                        <CheckBox IsThreeState="True" IsChecked="{Binding Analysis.Symptomatic}"
-                                  Margin="0,8,0,0"
-                                  Content="Patient symptomatique (AIT/AVC)"
-                                  ToolTip.Tip="Coché = symptomatique, décoché = asymptomatique, tiret = inconnu. N'agit que sur le seuil de la recommandation clinique, pas sur les mesures ni sur l'image."/>
+                <!-- What gets analysed and how, grouped with the button that acts on it: never
+                     mixed with the identity card above, which never changes during a session. -->
+                <shad:Card DockPanel.Dock="Top" Margin="0,0,0,12"
+                           BorderBrush="{DynamicResource BorderColor}" BorderThickness="1"
+                           DataContext="{Binding Analysis}" x:DataType="vm:StenosisAnalysisViewModel">
+                    <StackPanel Spacing="6">
+                        <TextBlock Classes="Caption" Text="CONFIGURATION DE L'ANALYSE"/>
+                        <TextBlock Classes="Small Muted" TextWrapping="Wrap"
+                                   Text="Coupes envoyées au calcul NASCET/ECST. À corriger si la détection cervicale automatique a mal cadré."/>
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                            <StackPanel Spacing="2">
+                                <TextBlock Classes="Small Muted" Text="Début"/>
+                                <NumericUpDown Value="{Binding $parent[UserControl].((vm:DicomViewerViewModel)DataContext).MinSlice}"
+                                               Increment="1" Minimum="1"
+                                               Maximum="{Binding $parent[UserControl].((vm:DicomViewerViewModel)DataContext).SlicesCount}"
+                                               FormatString="0"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Spacing="2">
+                                <TextBlock Classes="Small Muted" Text="Fin"/>
+                                <NumericUpDown Value="{Binding $parent[UserControl].((vm:DicomViewerViewModel)DataContext).MaxSlice}"
+                                               Increment="1" Minimum="1"
+                                               Maximum="{Binding $parent[UserControl].((vm:DicomViewerViewModel)DataContext).SlicesCount}"
+                                               FormatString="0"/>
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock Classes="Small Muted"
+                                   Text="{Binding $parent[UserControl].((vm:DicomViewerViewModel)DataContext).RangeHint}"/>
+
+                        <!-- Three explicit positions: a checkbox's dash for "unknown" was too easy
+                             to leave unnoticed on a field that changes a clinical threshold. -->
+                        <Separator Margin="0,4,0,0"/>
+                        <TextBlock Classes="Caption" Text="PATIENT SYMPTOMATIQUE (AIT/AVC)" Margin="0,4,0,0"/>
+                        <TextBlock Classes="Small Muted" TextWrapping="Wrap"
+                                   Text="N'agit que sur le seuil de la recommandation clinique, pas sur les mesures ni sur l'image."/>
+                        <StackPanel Orientation="Horizontal" Spacing="14">
+                            <RadioButton GroupName="Symptomatic" Content="Oui"
+                                         IsChecked="{Binding Symptomatic, Converter={StaticResource RadioBool}, ConverterParameter=true}"/>
+                            <RadioButton GroupName="Symptomatic" Content="Non"
+                                         IsChecked="{Binding Symptomatic, Converter={StaticResource RadioBool}, ConverterParameter=false}"/>
+                            <RadioButton GroupName="Symptomatic" Content="Non renseigné"
+                                         IsChecked="{Binding Symptomatic, Converter={StaticResource RadioBool}, ConverterParameter=unknown}"/>
+                        </StackPanel>
+
+                        <Button Classes="Primary" Content="{Binding AnalyzeLabel}"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                Margin="0,8,0,0"
+                                IsVisible="{Binding CanAnalyze}"
+                                IsEnabled="{Binding !IsBusy}"
+                                Command="{Binding $parent[UserControl].((vm:DicomViewerViewModel)DataContext).AnalyzeNowCommand}"/>
                     </StackPanel>
                 </shad:Card>
 
@@ -169,6 +221,7 @@
                     <!-- The disclaimer is a therapeutic recommendation: outside the scroll, a
                          long result cannot push it off screen. -->
                     <shad:Card DockPanel.Dock="Bottom" Margin="0,10,0,0"
+                               BorderBrush="{DynamicResource BorderColor}" BorderThickness="1"
                                IsVisible="{Binding Disclaimer, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                         <TextBlock Text="{Binding Disclaimer}" Classes="Small" FontStyle="Italic"
                                    TextWrapping="Wrap"/>
@@ -176,24 +229,40 @@
 
                     <ScrollViewer>
                         <StackPanel Spacing="8">
-                            <TextBlock Classes="Caption" Text="ÉTAT DES CAROTIDES"/>
+                            <TextBlock Classes="Caption" Text="RÉSULTATS"/>
 
-                            <TextBlock Text="{Binding Status}" TextWrapping="Wrap"
-                                       IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                            <!-- CanRetry is only ever set alongside a failure Status, so it
+                                 doubles as "this message is an error" without a property of its
+                                 own for it. -->
+                            <Border BorderBrush="{DynamicResource BorderColor}" BorderThickness="1"
+                                    CornerRadius="6" Padding="10"
+                                    IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                <Panel>
+                                    <TextBlock Text="{Binding Status}" TextWrapping="Wrap"
+                                               IsVisible="{Binding !CanRetry}"/>
+                                    <TextBlock Text="{Binding Status}" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource DestructiveColor}"
+                                               IsVisible="{Binding CanRetry}"/>
+                                </Panel>
+                            </Border>
 
-                            <!-- The only analysis button, and it exists only when there is
-                                 something to decide: a failure to retry, or a range the user has
-                                 moved since the result came back. -->
-                            <Button Classes="Primary" Content="{Binding AnalyzeLabel}"
-                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                                    IsVisible="{Binding CanAnalyze}"
-                                    IsEnabled="{Binding !IsBusy}"
-                                    Command="{Binding $parent[UserControl].((vm:DicomViewerViewModel)DataContext).AnalyzeNowCommand}"/>
-
-                            <Grid ColumnDefinitions="*,*" ColumnSpacing="8" IsVisible="{Binding IsBusy}">
-                                <shad:Skeleton Height="200"/>
-                                <shad:Skeleton Grid.Column="1" Height="200"/>
-                            </Grid>
+                            <!-- No per-slice progress exists yet: the service answers once, at
+                                 the end of a single request, with no intermediate signal to show.
+                                 An indeterminate bar at least says "still running", so the
+                                 hundreds of slices this can take do not read as a frozen window. -->
+                            <StackPanel Spacing="8" IsVisible="{Binding IsBusy}">
+                                <ProgressBar IsIndeterminate="True"/>
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Classes="Small Muted" Text="Carotide gauche" HorizontalAlignment="Center"/>
+                                        <shad:Skeleton Height="180"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="4">
+                                        <TextBlock Classes="Small Muted" Text="Carotide droite" HorizontalAlignment="Center"/>
+                                        <shad:Skeleton Height="180"/>
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
 
                             <!-- One template for both sides: the symmetry is structural. -->
                             <ItemsControl ItemsSource="{Binding Sides}">
@@ -204,7 +273,8 @@
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:CarotidSideViewModel">
-                                        <shad:Card Margin="0,0,6,0">
+                                        <shad:Card Margin="0,0,6,6"
+                                                   BorderBrush="{DynamicResource BorderColor}" BorderThickness="1">
                                             <StackPanel Spacing="4">
                                                 <TextBlock Classes="Caption" Text="{Binding Label}"
                                                            TextWrapping="Wrap"/>
@@ -274,7 +344,7 @@
         <DockPanel IsVisible="{Binding IsLoading}">
             <TextBlock DockPanel.Dock="Bottom" Text="{Binding LoadingStatus}" Classes="Small Muted"
                        Margin="5,10,5,0" HorizontalAlignment="Center"/>
-            <Grid ColumnDefinitions="300,*,380" ColumnSpacing="14">
+            <Grid ColumnDefinitions="300,*,440" ColumnSpacing="14">
                 <StackPanel Grid.Column="0" Spacing="10" VerticalAlignment="Top">
                     <shad:Skeleton Height="14" Width="90" HorizontalAlignment="Left"/>
                     <shad:Skeleton Height="10"/>
@@ -282,15 +352,11 @@
                     <shad:Skeleton Height="10" Width="120" HorizontalAlignment="Left"/>
                     <shad:Skeleton Height="24"/>
                     <shad:Skeleton Height="32" Margin="0,10,0,0"/>
+                    <shad:Skeleton Height="24" Margin="0,10,0,0"/>
+                    <shad:Skeleton Height="24"/>
                 </StackPanel>
 
-                <Grid Grid.Column="1" RowDefinitions="*,Auto">
-                    <shad:Skeleton Margin="0,0,0,10"/>
-                    <StackPanel Grid.Row="1" Spacing="8">
-                        <shad:Skeleton Height="12" Width="160" HorizontalAlignment="Center"/>
-                        <shad:Skeleton Height="20"/>
-                    </StackPanel>
-                </Grid>
+                <shad:Skeleton Grid.Column="1"/>
 
                 <StackPanel Grid.Column="2" Spacing="10" VerticalAlignment="Top">
                     <shad:Skeleton Height="120"/>
