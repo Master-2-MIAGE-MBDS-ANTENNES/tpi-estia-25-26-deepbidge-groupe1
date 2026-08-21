@@ -1,14 +1,7 @@
 """Trains the carotid U-Net on reviewed annotations, and scores it on a held-out test set.
 
-Replaces the model documented in docs/MODEL.md, whose annotations are lost and whose
-masks are unusable. The architecture is kept -- 32/64/128/256 encoder, symmetric decoder
--- because nothing measured blames it: the legacy model failed for want of a trustworthy
-ground truth, not for want of capacity. Changing both at once would leave neither
-explained.
-
-**The test set is scored once, at the end.** Dice and IoU on studies the model never saw
-are the number issue #11 asked for and could not compute. Tuning against them would turn
-the last honest measurement into another flattering one.
+Keeps the legacy architecture (32/64/128/256 encoder, symmetric decoder): the legacy
+model failed for want of ground truth, not capacity. Test set is scored once, at the end.
 
     backend/.venv/Scripts/python backend/training/train.py --epochs 40
     backend/.venv/Scripts/python backend/training/train.py --self-check

@@ -53,7 +53,7 @@ Min/Max restent en réglage fin, et « Relancer l'analyse » rejoue après corre
 
 L'URL du service se règle par `DEEPBRIDGE_API_URL` (défaut `http://localhost:8000`).
 **Le déclenchement automatique est conditionné à une URL en loopback** : hors de la machine,
-l'envoi redevient une action explicite (cf. [`docs/COMPLIANCE.md`](docs/COMPLIANCE.md) §4).
+l'envoi redevient une action explicite (cf. `docs/HISTORY.md`, annexe *Cadre réglementaire*, §4).
 
 **Ce qui a été fait depuis :** une campagne d'annotation a produit la vérité terrain qui
 manquait, le U-Net a été ré-entraîné (**v3**, celui que le service charge), et les degrés
@@ -68,13 +68,13 @@ produits ont été confrontés au registre opératoire du dataset CHU Nice.
 > patients ont été opérés, donc avaient au moins une carotide serrée — le produit ne place que
 > **2 études sur 7** au seuil chirurgical de 70 %. La cause est en amont du modèle : les
 > annotations dont il apprend ne peuvent pas exprimer plus de 50 % de sténose. Les chiffres,
-> les modes d'échec et les pistes écartées sont dans [`docs/MODEL.md`](docs/MODEL.md).
+> les modes d'échec et les pistes écartées sont dans `docs/HISTORY.md`, annexe *Modèle*.
 
 **Ce qui a été écarté, mesures à l'appui :** la recommandation *apprise* sur les issues
 opératoires du dataset (la cible du brief pour O3). Le tableur clinique a bien été apparié
 aux études DICOM, mais il ne dit pas quel côté a été opéré, ne contient que des patients
 opérés, et laisse 121 cas exploitables pour 12 complications. Le raisonnement complet et les
-chiffres sont dans [`docs/DATASET.md`](docs/DATASET.md) ; la table de règles NASCET reste la
+chiffres sont dans `docs/HISTORY.md`, annexe *Dataset* ; la table de règles NASCET reste la
 réponse livrée pour O3.
 
 Le reste du travail en cours est suivi dans les [issues GitHub](../../issues) du dépôt
@@ -102,7 +102,7 @@ deepbridge/
 │   ├── tools/                     # Harnais de calibration + annotations de référence
 │   └── tests/
 ├── contracts/                     # openapi.yaml (source de vérité) + CHANGELOG.md des ruptures
-├── docs/                          # ARCHITECTURE.md, HISTORY.md, DATASET.md, MODEL.md
+├── docs/                          # HISTORY.md — journal + annexes (architecture, dataset, modèle, conformité)
 ├── data/                          # Dataset local, jamais commité (voir ci-dessous)
 ├── DeepBridge.slnx                # Solution .NET (les quatre projets de desktop/)
 └── README.md
@@ -113,7 +113,7 @@ Quatre dossiers versionnés à la racine (plus `data/`, ignoré), et chacun a un
 des deux (`docs/`). Tout le reste — poids du modèle, scripts, annotations — vit chez celui
 qui s'en sert.
 
-Le découpage interne est décrit dans [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) : trois
+Le découpage interne est décrit dans `docs/HISTORY.md`, annexe *Architecture* : trois
 couches, une seule direction de dépendance, et les deux tests qui l'empêchent de dériver.
 
 ## Démarrage rapide
@@ -147,9 +147,13 @@ DEEPBRIDGE_API_URL=http://mon-hote:8000 dotnet run --project desktop/src/DeepBri
 
 ### Service IA (`backend`)
 
-Prérequis : [Poetry](https://python-poetry.org/), Python 3.12 ou 3.13.
+Prérequis : [Poetry](https://python-poetry.org/), Python 3.12 ou 3.13, [Git LFS](https://git-lfs.com/)
+(les poids du modèle sous `backend/models/*.h5` sont versionnés en LFS — sans lui, ce sont des
+fichiers pointeurs de quelques octets et le service échoue à charger le modèle).
 
 ```bash
+git lfs install && git lfs pull   # une fois, si le dépôt a été cloné sans Git LFS installé
+
 cd backend
 poetry install
 poetry run uvicorn infrastructure.http.app:create_app --factory --reload --app-dir src
@@ -161,7 +165,7 @@ L'API écoute par défaut sur `http://127.0.0.1:8000` (docs interactives sur `/d
 cache global : VS Code le détecte seul, et déplacer le dossier ne l'orpheline plus. Toujours
 lancer via `poetry run` ou cet interpréteur — le Python global n'a pas `uvicorn`.
 
-Endpoints (v1, cf. [`contracts/openapi.yaml`](contracts/openapi.yaml)) :
+Endpoints (cf. [`contracts/openapi.yaml`](contracts/openapi.yaml)) :
 
 - `GET /api/v2/health` — vivacité + état du modèle
 - `POST /api/v2/detect-stenosis` — coupes (PNG base64) + `pixel_spacing_mm` → masques de
@@ -230,7 +234,7 @@ du crâne à la crosse aortique.
 
 Le tableur se rattache aux études par sa colonne `CODES` (149 des 150 études appariées, dont
 121 portent une série carotidienne). Colonnes, sémantique, effectifs et limites du dataset :
-[`docs/DATASET.md`](docs/DATASET.md), mesuré par `backend/tools/dataset-linkage.py`.
+`docs/HISTORY.md`, annexe *Dataset*, mesuré par `backend/tools/dataset-linkage.py`.
 
 ### Outil de validation (`desktop/tools/neck-validation.cs`)
 
@@ -401,15 +405,13 @@ vérifie n'en est pas une :
 
 ## Documentation complémentaire
 
-- [`docs/HISTORY.md`](docs/HISTORY.md) — trace historique de la
-  refonte (audit de l'existant, décisions prises, mapping ancien → nouveau).
+- [`docs/HISTORY.md`](docs/HISTORY.md) — journal des décisions (audit de l'existant,
+  décisions prises, mapping ancien → nouveau) suivi de quatre annexes de référence :
+  *Architecture* (découpage en couches), *Dataset* (ce que contient le dataset CHU Nice et
+  ce qu'on peut en tirer), *Cadre réglementaire* (RGPD / HDS / MDR sur deux régimes) et
+  *Modèle* (fiabilité mesurée du U-Net, v2 → v3).
 - [`contracts/CHANGELOG.md`](contracts/CHANGELOG.md) — historique des
   ruptures de compatibilité du contrat HTTP.
-- [`docs/DATASET.md`](docs/DATASET.md) — ce que contient le dataset CHU Nice (colonnes,
-  effectifs, jointure tableur ↔ études) et ce qu'on peut légitimement en tirer.
-- [`docs/COMPLIANCE.md`](docs/COMPLIANCE.md) — cadre RGPD / HDS / MDR sur deux régimes :
-  ce que le code s'autorise aujourd'hui, ce que le déploiement hospitalier ajoutera, et
-  quelles décisions ne peuvent pas attendre.
 - [Issues GitHub](../../issues) — travail restant et dette technique connue.
 
 ## Avertissement

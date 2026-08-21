@@ -1,24 +1,14 @@
 """Measures the legacy U-Net on real studies, through the production pipeline.
 
-Answers issue #11: every displayed figure comes from this mask, and its quality had
-never been quantified. Reuses src/infrastructure/ml/ rather than reimplementing it,
-so what is measured here is what the service actually runs.
-
-No ground-truth segmentation exists for this dataset, so Dice/IoU are out of reach.
-What is measured instead are structural properties a carotid mask must hold, and
-which break the downstream NASCET when they fail:
-
-  - bilaterality: the two retained contours straddle the midline (left vs right).
-    contour_areas() names them "left" and "right"; if both sit on the same
-    side, NASCET is computed on the wrong vessel and nothing signals it.
-  - calibre plausibility: an internal carotid lumen is 4-7 mm across.
-  - detection rate: how many slices yield two contours, one, or none.
+No ground-truth segmentation exists, so this checks structural properties a carotid
+mask must hold instead: bilaterality (contours straddle the midline), calibre
+plausibility (4-7 mm), and detection rate.
 
 Only aggregates are printed: no patient identifier, no image, ever. Overlays written
 by --dump land in data/, which is git-ignored.
 
     backend/.venv/Scripts/pip install pydicom
-    backend/.venv/Scripts/python backend/tools/model-eval.py [--studies N] [--slices N] [--dump DIR]
+    backend/.venv/Scripts/python backend/training/evaluate_model.py [--studies N] [--slices N] [--dump DIR]
 
 ponytail: pydicom stays out of pyproject (the service receives PNGs, never DICOM) but
 installs into the service venv, which already carries the TensorFlow this tool needs.

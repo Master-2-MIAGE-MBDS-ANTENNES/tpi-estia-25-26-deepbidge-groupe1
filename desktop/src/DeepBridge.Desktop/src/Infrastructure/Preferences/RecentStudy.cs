@@ -1,6 +1,6 @@
 namespace DeepBridge.Desktop.Infrastructure.Preferences;
 
-// What may survive between launches (docs/COMPLIANCE.md): the path, the DICOM pseudonym
+// What may survive between launches: the path, the DICOM pseudonym
 // already on screen, the study date, and the cervical range. Never a computed identity field.
 public sealed class RecentStudy
 {

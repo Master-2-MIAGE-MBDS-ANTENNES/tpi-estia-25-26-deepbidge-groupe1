@@ -1,22 +1,9 @@
 """Screens propagated annotations on five measurable properties, before any human review.
 
-review.py asks a human to look at every mask. That does not scale past a handful of studies,
-and the eye is unreliable at contact-sheet resolution: two studies were judged unusable on a
-sheet and cleared by measurement. This tool inverts the order -- measure first, then look at
-what the measurements cannot settle.
-
-Each criterion was added because a concrete study slipped past the previous ones:
-
-  calibre     a lumen far too small to be a carotid
-  symmetry    one side on the carotid, the other on a neighbouring structure
-  laterality  a propagation that slid onto a vertebral artery, hard against the spine
-  density     a non-opacified structure beside the vessel. The arterial phase is what
-              separates artery from vein, so this is the criterion the labelling rests on
-  neighbour   a jugular vein opacified just enough to pass density on its own. What it
-              cannot pass is the comparison with the denser artery sitting next to it
-
-It decides nothing on its own: it prints what to approve and what to drop, with the number
-that decided. review.py --approve remains the only thing that opens the gate.
+Measures first, then flags what a human still needs to check: calibre, symmetry,
+laterality (propagation onto a vertebral artery), density (arterial vs. venous phase),
+and neighbour (an opacified vein beside the artery). Decides nothing on its own --
+review.py --approve remains the only thing that opens the gate.
 
     backend/.venv/Scripts/python backend/training/screen_annotations.py
     backend/.venv/Scripts/python backend/training/screen_annotations.py --self-check

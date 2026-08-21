@@ -1,17 +1,8 @@
 """Builds carotid lumen masks by seeded propagation: two clicks per study.
 
-The legacy model is supervised but its annotations are lost (docs/MODEL.md), so
-retraining needs a ground truth that does not exist yet. Annotating 138 008 slices by
-hand is not an option; annotating two per study is.
-
-A carotid is a tube: its lumen moves little between two 0.625 mm slices. So an operator
-marks the two lumens once, on a mid-cervical slice, and the propagation follows each of
-them up and down the series -- a few hundred labelled slices for two clicks.
-
-**Propagation stops rather than guesses.** When the tracked component breaks a guard
-(area out of anatomical range, area jumping, centroid drifting), that side ends there.
-A wrong mask is worse than a missing one: it is exactly what produced the model we are
-replacing. Every propagated mask still has to be reviewed -- see review.py.
+Propagation stops rather than guesses: a mask that breaks a guard (area out of range,
+area jump, centroid drift) ends there instead of continuing on the wrong structure.
+Every propagated mask still has to be reviewed -- see review.py.
 
     backend/.venv/Scripts/python backend/training/annotate.py --study 0
     backend/.venv/Scripts/python backend/training/annotate.py --study 0 --seeds 168,316,347,308

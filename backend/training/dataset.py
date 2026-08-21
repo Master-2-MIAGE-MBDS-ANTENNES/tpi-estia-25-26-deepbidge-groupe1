@@ -1,13 +1,7 @@
 """Assembles reviewed annotations into train/validation/test arrays.
 
-Refuses anything a human has not signed off: annotate.py writes `reviewed: false`,
-review.py alone flips it, and a study still marked false never reaches training. That
-gate is the reason to trust this dataset and not the one behind the legacy model.
-
-**The split is by study, never by slice.** Two adjacent slices of one patient are nearly
-the same image; spreading them across train and validation makes the model score well on
-pictures it has already seen. A flattering number is worse than no number -- it is what
-would let an unusable model ship.
+Refuses any study not marked `reviewed: true` by review.py. Split is by study, never by
+slice: adjacent slices of one patient are near-duplicates and would leak into validation.
 
     backend/.venv/Scripts/python backend/training/dataset.py
     backend/.venv/Scripts/python backend/training/dataset.py --self-check
@@ -60,7 +54,7 @@ def split_studies(
 
     Grouped by patient when `patients` maps a study to its PatientID: two studies of the
     same patient must never straddle the split. The dataset holds 147 distinct patients for
-    149 studies (docs/DATASET.md), so this is two patients -- and two patients are enough
+    149 studies, so this is two patients -- and two patients are enough
     to flatter a Dice measured on a handful of studies.
     """
     patients = patients or {}

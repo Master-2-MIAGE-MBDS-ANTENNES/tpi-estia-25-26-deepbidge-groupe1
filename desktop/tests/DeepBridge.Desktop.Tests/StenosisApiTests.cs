@@ -4,7 +4,7 @@ namespace DeepBridge.Desktop.Tests;
 
 // Automatic analysis is conditioned on this rule:
 // sending slices without a user action is only acceptable while nothing leaves the
-// machine (docs/COMPLIANCE.md §4).
+// machine.
 public class StenosisApiTests
 {
     [Theory]

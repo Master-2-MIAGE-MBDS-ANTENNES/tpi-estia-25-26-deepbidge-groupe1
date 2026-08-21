@@ -28,7 +28,7 @@
 
     <DockPanel>
         <!-- Independent of the API's disclaimer, which can come back empty. It sits on the shell
-             so no page can be reached without it (COMPLIANCE.md 4.1). -->
+             so no page can be reached without it. -->
         <Border DockPanel.Dock="Bottom"
                 Background="{DynamicResource CardBackgroundColor}"
                 BorderBrush="{DynamicResource BorderColor}" BorderThickness="0,1,0,0"

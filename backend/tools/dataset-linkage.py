@@ -1,13 +1,13 @@
-"""Mesure la jointure entre BaseCarotideAnonymisee.xlsx et les etudes DICOM.
+"""Measures the join between BaseCarotideAnonymisee.xlsx and the DICOM studies.
 
-Ne sort que des agregats : aucune ligne patient, aucun identifiant, jamais.
-Les chiffres publies dans docs/DATASET.md viennent d'ici.
+Only prints aggregates: no patient row, no identifier, ever. This script is the
+source of truth for the figures cited elsewhere in the project.
 
     python -m venv .venv && .venv/Scripts/pip install pydicom openpyxl
-    .venv/Scripts/python backend/tools/dataset-linkage.py [racine du dataset]
+    .venv/Scripts/python backend/tools/dataset-linkage.py [dataset root]
 
-ponytail: pydicom/openpyxl ne sont pas des dependances du projet (script one-shot,
-le dataset est fige) ; venv jetable plutot qu'alourdir backend/.
+ponytail: pydicom/openpyxl are not project dependencies (one-shot script, the
+dataset is frozen); a throwaway venv beats weighing down backend/.
 """
 
 import collections
@@ -21,9 +21,9 @@ import pydicom
 
 DEFAULT_ROOT = Path(__file__).resolve().parents[2] / "data" / "dataset_chu_nice_2020_2021"
 XLSX = "BaseCarotideAnonymisée.xlsx"
-KEY = "CODES"  # colonne portant le nom du dossier d'etude DICOM
+KEY = "CODES"  # column holding the DICOM study folder name
 OUTCOMES = ["cplication J30", "cplction N (stroke + periph)", "cplction C ", "Hématomes", "re inter"]
-MIN_SLICES = 40  # meme seuil que tools/neck-validation.cs
+MIN_SLICES = 40  # same threshold as tools/neck-validation.cs
 
 
 def read_sheet(path: Path) -> tuple[list[str], list[tuple]]:
@@ -33,7 +33,7 @@ def read_sheet(path: Path) -> tuple[list[str], list[tuple]]:
 
 
 def print_quality(header: list[str], raw: list[tuple], rows: list[tuple]) -> None:
-    """Etat de proprete du tableur : ce qu'un consommateur devrait normaliser."""
+    """Spreadsheet cleanliness: what a consumer should normalize."""
     print(f"lignes fantomes ('Ordre tout' vide) : {len(raw) - len(rows)}")
     print(f"intitules avec espace parasite      : {[h for h in header if h != h.strip()]}")
     print(f"lignes dupliquees                   : {len(rows) - len({tuple(map(str, r)) for r in rows})}")
@@ -51,16 +51,16 @@ def print_quality(header: list[str], raw: list[tuple], rows: list[tuple]) -> Non
 
 
 def study_tags(study_dir: Path) -> dict[str, str]:
-    """Tags d'identification lus sur un seul fichier de l'etude (ils sont constants dessus)."""
+    """Identification tags read from a single file of the study (constant across it)."""
     first = next(study_dir.rglob("*.dcm"))
     ds = pydicom.dcmread(first, stop_before_pixels=True, force=True)
     return {t: str(getattr(ds, t, "")) for t in ("PatientID", "PatientSex", "StudyDate", "StudyDescription")}
 
 
 def has_tsa_series(study_dir: Path) -> bool:
-    """Vrai si l'etude porte une serie carotidienne exploitable.
+    """True if the study carries a usable carotid series.
 
-    Convention du README : SeriesDescription commencant par TSA.
+    README convention: SeriesDescription starting with TSA.
     """
     for series in (x for sub in study_dir.iterdir() if sub.is_dir() for x in sub.iterdir() if x.is_dir()):
         first = next(series.glob("*.dcm"), None)
@@ -77,7 +77,7 @@ def main() -> None:
     sys.stdout.reconfigure(errors="replace")  # consoles cp1252
     root = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_ROOT
     header, raw = read_sheet(root / XLSX)
-    rows = [r for r in raw if r[0] is not None]  # 'Ordre tout' vide = ligne fantome
+    rows = [r for r in raw if r[0] is not None]  # empty 'Ordre tout' = ghost row
     col = {name: i for i, name in enumerate(header)}
     studies = {p.name: p for p in sorted((root / "scan").iterdir()) if p.is_dir()}
 

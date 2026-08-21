@@ -1,9 +1,7 @@
 """Contact sheets for reviewing propagated masks, and the gate that records the review.
 
 No mask reaches training unannounced: annotate.py sets `reviewed: false` in the
-manifest, dataset building refuses anything else, and only this tool flips it. That
-gate is the whole difference between this labelling and the one that produced the
-model being replaced -- propagation is a machine guess until a human has looked at it.
+manifest, dataset building refuses anything else, and only this tool flips it.
 
     backend/.venv/Scripts/python backend/training/review.py --study 0
     backend/.venv/Scripts/python backend/training/review.py --study 0 --reject 233,234,240

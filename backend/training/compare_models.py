@@ -1,12 +1,7 @@
 """Scores v2 and v3 on the same held-out test set, and picks the decision threshold.
 
-Issue #11 could not compute Dice for want of a ground truth. The annotation campaign
-produced one, so the legacy model can finally be measured on the same slices as its
-replacement -- the only comparison that settles whether v3 replaces v2.
-
-The threshold is swept on **validation**, never on test: tuning on the held-out set
-would turn the last honest measurement into a flattering one. Test is then read once,
-at the threshold validation chose.
+The threshold is swept on validation, never on test: tuning against the held-out set
+would turn the last honest measurement into a flattering one.
 
     backend/.venv/Scripts/python backend/training/compare_models.py
     backend/.venv/Scripts/python backend/training/compare_models.py --self-check

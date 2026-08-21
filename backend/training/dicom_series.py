@@ -1,8 +1,7 @@
 """Dataset access for the offline side: DICOM in, arrays and slice ranges out.
 
-The service never reads DICOM — the client sends PNGs (decision D1). This module is
-therefore deliberately outside src/: it exists only for annotation, training and
-evaluation, which are the three things that need the raw studies.
+Deliberately outside src/ -- the service never reads DICOM (decision D1); only
+annotation, training and evaluation need the raw studies.
 
 Only aggregates and pixels leave this module; study folder names are pseudonymised
 identifiers and must never reach stdout or a committed file.
@@ -18,7 +17,7 @@ from numpy.typing import NDArray
 MIN_SLICES = 40
 """Minimum slices for a TSA series to be usable. Same threshold as tools/dataset-linkage.py."""
 
-# NeckDetectionSettings.Default, calibrated on this dataset (HISTORY.md 2026-08-07, O1).
+# NeckDetectionSettings.Default, calibrated on this dataset.
 SEARCH_RANGE_FRACTION = 0.25
 BOUNDARY_RATIO_OF_PEAK = 0.90
 AIR_INTENSITY_THRESHOLD = 40

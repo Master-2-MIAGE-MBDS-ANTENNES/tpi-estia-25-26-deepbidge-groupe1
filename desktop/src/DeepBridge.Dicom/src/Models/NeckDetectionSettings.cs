@@ -2,8 +2,8 @@ namespace DeepBridge.Dicom.Models;
 
 // Thresholds of the empty-pixel-ratio heuristic (Neck/NeckDetectionService).
 // Defaults calibrated on the CHU Nice dataset — 42 annotated series to choose them,
-// 24 disjoint ones to check them. See HISTORY.md (2026-08-07, O1) for the measurement
-// and its limits before changing any of these.
+// 24 disjoint ones to check them. Re-run tools/neck-validation.cs before changing any
+// of these.
 public record NeckDetectionSettings
 {
     // Fraction of the series searched on each side of the middle slice. The cervical

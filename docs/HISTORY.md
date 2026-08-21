@@ -468,7 +468,7 @@ bon ordre, mais **près de la moitié des patients opérés ne seraient pas sign
 chirurgical. C'est cohérent avec #11 et ça ne le remplace pas.
 
 **Ce que cette borne ne dit pas.** L'étiquette est faible : le registre ne dit pas quel côté a
-été opéré (`DATASET.md`), l'indication opératoire ne se réduit pas à un NASCET ≥ 70 % (50-69 %
+été opéré (annexe *Dataset*, fin de document), l'indication opératoire ne se réduit pas à un NASCET ≥ 70 % (50-69 %
 symptomatique la justifie aussi), et rien ne garantit que l'angioscanner exporté soit celui qui
 a porté l'indication. C'est un plancher, pas un score.
 
@@ -557,7 +557,7 @@ Deux listes, capées (5 dossiers, 10 études) et classées du plus récent au pl
   cervicale retenue. Capturées à la fermeture de la fenêtre d'analyse : c'est le seul moment
   où la plage retenue par la détection du cou est connue (#7).
 
-Conforme à `docs/COMPLIANCE.md` #30/#25 : un chemin de dossier n'est pas une donnée de santé
+Conforme à l'annexe *Cadre réglementaire* (fin de document) #30/#25 : un chemin de dossier n'est pas une donnée de santé
 (retenu sans condition) ; les études récentes sont pseudonymisées, stockées localement sous
 le profil utilisateur, jamais commitées, sans identifiant au-delà du pseudonyme DICOM déjà
 utilisé à l'écran.
@@ -727,7 +727,7 @@ L'amorce automatique reste donc une **proposition** : pré-affichée, validée d
 corrigée d'un clic, et le manifeste enregistre lequel des deux s'est produit. Deux clics
 achètent le seul jugement que rien ici ne sait produire.
 
-Conséquence écrite noir sur blanc dans `MODEL.md` : **un échantillon de masques doit être
+Conséquence écrite noir sur blanc dans l'annexe *Modèle* (fin de document) : **un échantillon de masques doit être
 validé par un radiologue avant tout entraînement**. Un jeu amorcé sur les vertébrales
 apprendrait au modèle à se tromper avec constance. Personne dans l'équipe n'est radiologue.
 
@@ -836,8 +836,8 @@ retrouver une carotide absente du masque, ni écarter un corps vertébral qui en
 légitimement la plus grande tache. La correction est en amont, et elle demande un outil
 d'étiquetage — issue séparée.
 
-Le chiffre, l'échantillon et les modes d'échec sont dans [`MODEL.md`](MODEL.md), pendant de
-`DATASET.md` : les données ont leur fiche, le modèle a la sienne.
+Le chiffre, l'échantillon et les modes d'échec sont dans l'annexe *Modèle* (fin de document), pendant de
+l'annexe *Dataset* (fin de document) : les données ont leur fiche, le modèle a la sienne.
 
 Ce qui reste vrai : NASCET/ECST et la table de règles sont justes et testés. Le jour où le
 masque sera fiable, rien en aval n'est à refaire.
@@ -889,7 +889,7 @@ cadre donnerait un contour ouvert.
 
 ### Le loopback devient du code, pas une phrase
 
-`docs/COMPLIANCE.md` §4 conditionnait l'analyse automatique à un service local. C'est
+L'annexe *Cadre réglementaire* (fin de document) §4 conditionnait l'analyse automatique à un service local. C'est
 maintenant `StenosisApi.IsLoopback`, et `Uri.IsLoopback` fait le travail — il couvre
 `localhost`, `127.0.0.1` et `::1` sans qu'on écrive une liste. Hors loopback, l'analyse ne
 part pas seule et le panneau dit pourquoi ; « Relancer l'analyse » reste disponible, et
@@ -955,7 +955,7 @@ qu'un geste de plus, c'est-à-dire le défaut que cette issue corrige.
 
 Il ne subsiste qu'un « Réessayer l'analyse », lié à `CanRetry`, invisible par défaut. Il
 apparaît dans deux cas seulement : un échec définitif, ou un service non local dont l'envoi
-demande l'accord explicite de l'utilisateur (§4 de `COMPLIANCE.md`).
+demande l'accord explicite de l'utilisateur (§4 de l'annexe *Cadre réglementaire* (fin de document)).
 
 ### La recette a trouvé le défaut, et il était à la même frontière que les précédents
 
@@ -1038,7 +1038,7 @@ cher demain.
 ### Ce que la mesure a corrigé
 
 #31 partait du constat « le nom du patient s'affiche, les études ne sont donc pas
-anonymes ». `docs/DATASET.md` avait déjà mesuré l'inverse sur la forme : `PatientName` vaut
+anonymes ». L'annexe *Dataset* (fin de document) avait déjà mesuré l'inverse sur la forme : `PatientName` vaut
 `CT_<PatientID>`, `PatientBirthDate` est vide. Ce qui s'affiche est un pseudonyme. La
 conclusion tient quand même — pseudonymisé reste une donnée personnelle — mais elle tient
 pour une autre raison que celle écrite dans l'issue.
@@ -1050,7 +1050,7 @@ d'intervention. Date de naissance + date d'acte + établissement ré-identifie e
 
 ### La décision
 
-`docs/COMPLIANCE.md` sépare un **régime A** (pédagogique, aujourd'hui) d'un **régime B**
+L'annexe *Cadre réglementaire* (fin de document) sépare un **régime A** (pédagogique, aujourd'hui) d'un **régime B**
 (déploiement CHU, données réelles), et ne cherche à répondre qu'à une question :
 **quelles décisions peut-on remettre à plus tard sans se piéger ?**
 
@@ -1112,7 +1112,7 @@ et aucune dette au moment où l'entrée deviendra une worklist.
 
 ### Vérifié
 
-- Les constats de statut des données sont repris de `docs/DATASET.md`, lui-même produit par
+- Les constats de statut des données sont repris de l'annexe *Dataset* (fin de document), lui-même produit par
   `backend/tools/dataset-linkage.py` et rejouable.
 - Aucune donnée patient n'entre dans la note : elle décrit des colonnes et des tags, jamais
   des valeurs.
@@ -1354,7 +1354,7 @@ Coût réel : quatre projets dans la solution, aucune ligne de logique touchée.
 ### Trois autres points de la même revue
 
 **Le cadrage cervical côté client** reste côté client, mais le raisonnement est maintenant
-écrit dans `ARCHITECTURE.md` : la plage détectée est une proposition que l'utilisateur
+écrit dans l'annexe *Architecture* (fin de document) : la plage détectée est une proposition que l'utilisateur
 corrige à la souris, donc un mauvais cadrage coûte deux clics et pas un redéploiement. Et
 l'alternative se chiffre : déporter le cadrage veut dire envoyer 28 à 80 Mo par examen contre
 20 Mo de plafond. Le jour où l'heuristique bougera souvent, ce sont les **seuils** qui
@@ -1602,7 +1602,7 @@ Quatre obstacles, et le premier suffit :
    n'a pas été mesurée. L'erreur de mesure s'ajouterait au bruit de l'issue.
 
 Le tout est mesuré par `backend/tools/dataset-linkage.py` (rejouable, n'imprime que des agrégats) et
-écrit dans `docs/DATASET.md`. Ce que le dataset autorise encore, si on veut un chiffre issu
+écrit dans l'annexe *Dataset* (fin de document). Ce que le dataset autorise encore, si on veut un chiffre issu
 de la cohorte, c'est un **taux de base descriptif** — jamais une prédiction individuelle.
 
 ### Le tableur n'est pas nettoyé, il est documenté
@@ -1615,7 +1615,7 @@ et 87 cellules vides sur `Hématomes`. Rien de contradictoire en revanche — au
 Aucun fichier nettoyé n'est produit : il vivrait dans `data/`, qui n'est jamais commité, donc
 il ne serait partagé avec personne. Et le défaut qui compte — un vide vaut-il « non » ou
 « non renseigné » ? — se tranche avec un médecin, pas avec un script. Les cinq règles de
-normalisation à appliquer sont écrites dans `docs/DATASET.md`.
+normalisation à appliquer sont écrites dans l'annexe *Dataset* (fin de document).
 
 ### Le déchet trouvé au passage
 
@@ -1623,7 +1623,7 @@ normalisation à appliquer sont écrites dans `docs/DATASET.md`.
 **événement post-opératoire** : ses 17 positifs sont tous positifs sur `cplction N`. L'entrée
 `symptomatic` de la table de règles n'a donc pas de source confirmée dans le dataset ;
 `S+` est le seul candidat plausible et demande une confirmation médicale. Trois autres points
-d'ambiguïté sont listés en fin de `docs/DATASET.md`.
+d'ambiguïté sont listés dans l'annexe *Dataset* (fin de document).
 
 ---
 
@@ -2182,3 +2182,1029 @@ expose un `ContentControl` lié à `ShellViewModel.CurrentPage` ; `App.axaml` as
 view model à sa vue par `DataTemplate`, résolu à la compilation. *Conséquence :* les vues
 n'ont plus de code-arrière — tout ce qui était piloté à la main (image de la coupe, masque,
 libellés, géométrie du repère de position) est devenu une propriété liée.
+
+---
+
+## Annexes — état de référence
+
+Les quatre documents séparés qui vivaient sous `docs/` (`ARCHITECTURE.md`, `DATASET.md`,
+`COMPLIANCE.md`, `MODEL.md`) ont été fusionnés ici : leur contenu explique le *pourquoi* des
+décisions journalisées ci-dessus, il a donc sa place dans le même document plutôt que dans
+des fiches à jour séparément. Ce qui suit est l'état de référence, pas un journal : contrairement
+aux entrées datées ci-dessus, ces sections se mettent à jour sur place si les faits changent.
+
+### Architecture
+
+Deux exécutables, un contrat entre les deux, et **la même règle de dépendance des deux
+côtés** : le métier ne connaît personne, les adaptateurs connaissent le métier.
+
+```
+                    contracts/openapi.yaml
+                    (source de vérité)
+                            │
+        ┌───────────────────┴───────────────────┐
+        ▼                                       ▼
+   desktop/  (C#, Avalonia)              backend/  (Python, FastAPI)
+   client lourd : lit le DICOM,          calcule : segmente, mesure,
+   cadre le cou, affiche                 recommande
+```
+
+#### La règle, en une phrase
+
+**Les flèches pointent vers l'intérieur.** `infrastructure` → `application` → `domain`, et
+jamais l'inverse. Un module du domaine qui importerait FastAPI ou TensorFlow n'est pas un
+détail de style : c'est du métier devenu inutilisable ailleurs, et intestable sans serveur.
+
+Ce n'est pas une architecture inventée pour ce projet : c'est le découpage classique
+domaine / cas d'usage / adaptateurs. On n'a introduit qu'**un seul port**, là où il a
+vraiment deux implémentations.
+
+#### `backend/src`
+
+| Couche | Contenu | Ce qu'elle a le droit d'importer |
+|---|---|---|
+| `domain/` | `stenosis.py` (NASCET/ECST en mm), `recommendation.py` (parcours de la table), `rules.yaml` | La bibliothèque standard. Rien d'autre. |
+| `application/` | `analyze_series.py` (le cas d'usage), `ports.py` (`CarotidSegmenter`) | `domain` |
+| `infrastructure/http/` | `app.py`, `routes.py`, `schemas.py` — FastAPI | tout le reste |
+| `infrastructure/ml/` | `segmenter.py` (l'adaptateur du port), `model.py`, `preprocess.py`, `postprocess.py` | tout le reste |
+
+Le cas d'usage `analyze_series` reçoit un `CarotidSegmenter` et une table de règles ; il
+rend des mesures, des recommandations et des avertissements. Il lève des erreurs **métier**
+(`NoDecodableImageError`, `NoMeasurableCarotidError`) : c'est l'adaptateur HTTP qui décide
+qu'elles valent `400` ou `422`. Un même cas d'usage servirait une CLI ou un batch sans
+changer une ligne.
+
+`app.py` est la **racine de composition** : le seul endroit qui sait que le port de
+segmentation est rempli par TensorFlow.
+
+##### Pourquoi un seul port
+
+Un port n'existe que s'il a deux côtés réels. `CarotidSegmenter` en a deux : le U-Net en
+production, un double dans les tests. Le chargement de `rules.yaml` n'en a qu'un — il reste
+donc un appel direct dans la racine de composition, sans interface pour faire joli.
+
+#### `desktop/src`
+
+| Projet | Contenu | Dépendances |
+|---|---|---|
+| `DeepBridge.Dicom` | `Models`, `Imaging` (fenêtrage), `Neck` (détection), `Volume` — calcul pur | **aucune** |
+| `DeepBridge.Desktop` | `src/Presentation/` (Views + ViewModels), `src/Infrastructure/` (`Api`, `Reading`, `Rendering`) | Avalonia, EvilDICOM, `DeepBridge.Dicom` |
+
+Les ViewModels orchestrent, ils ne calculent pas. `StenosisAnalysisViewModel` reçoit le
+client HTTP et l'encodeur PNG par construction : il se teste sans serveur et sans interface.
+
+##### Deux projets, et pourquoi pas trois ni un
+
+`Reading` (EvilDICOM, système de fichiers) a eu son propre projet quelques jours, par
+symétrie avec le `domain`/`application`/`infrastructure` du backend. Il ne le méritait
+pas : 177 lignes dans deux fichiers, un seul consommateur, et un `.csproj` de plus à
+maintenir pour une frontière que personne ne risquait de franchir dans le mauvais sens.
+Il est redescendu dans `src/Infrastructure/`, à côté de `Api` et `Rendering`, qui sont
+exactement la même chose — des adaptateurs vers le dehors.
+
+**Un projet unique serait allé trop loin.** La séparation qui reste n'est pas une question
+de goût : `DeepBridge.Dicom` n'a **aucun** `PackageReference`, et trois réglages de
+`DeepBridge.Desktop.csproj` ne sont scopables que par projet — `AllowUnsafeBlocks` (interop
+pointeurs du rendu GL), `NoWarn NU1701` (EvilDICOM ne livre qu'un binaire .NET Framework)
+et `OutputType=WinExe`. Tout fusionner étendrait ces trois relâchements au calcul pur, et
+ferait dépendre d'Avalonia les 25 tests qui n'en ont pas besoin.
+
+La règle qu'on garde tient donc en une phrase : **ce qui calcule ne connaît personne, ce
+qui parle au dehors connaît tout le monde.** Une frontière, pas trois.
+
+#### Ce qui empêche la structure de dériver
+
+Une règle que rien ne vérifie redevient une intention en trois commits.
+
+- `backend/tests/test_layers.py` lit les imports de `domain/` et `application/` et échoue si
+  l'un d'eux touche un framework, un adaptateur ou la configuration.
+- `backend/tests/test_contract.py` compare le schéma servi à `contracts/openapi.yaml`.
+- Job CI `contrat -> client C#` : régénère le client NSwag, échoue s'il diffère du fichier
+  committé.
+
+Côté C#, la séparation tient au **compilateur** : `DeepBridge.Dicom` n'a aucun
+`PackageReference`. Un `using EvilDICOM.Core;` ajouté dans le calcul pur ne produit pas une
+remarque en revue, il produit `error CS0246` (vérifié en ajoutant la ligne, puis retirée).
+Depuis que le nom ne dit plus « Domain », c'est le commentaire en bas de
+`DeepBridge.Dicom.csproj` qui porte la consigne — l'y laisser fait partie de la règle.
+
+#### Décisions qui portent ce découpage
+
+- **Le cadrage cervical se fait côté client** : le contrat ne transporte que des images
+  déjà cadrées, jamais un chemin serveur.
+- **NASCET/ECST et la recommandation vivent côté backend**, là où sont les masques.
+- **Zéro duplication de la logique décisionnelle** entre C# et Python : une règle qui décide
+  vit à un seul endroit. La duplication *structurelle* est, elle, inévitable — les tags
+  DICOM, le schéma OpenAPI et les modèles Pydantic décrivent les mêmes données trois fois.
+  Elle est tenue honnête par génération et vérification depuis le contrat (client NSwag,
+  `test_contract.py`), jamais par recopie manuelle.
+
+#### Deux frontières discutables, et pourquoi elles sont là
+
+##### Le cadrage cervical se fait dans le client
+
+**Le prix** : améliorer l'heuristique de détection du cou demande de redéployer le client
+lourd, là où le backend se met à jour en un clic. Les seuils calibrés
+(`NeckDetectionSettings`) sont compilés dans le binaire.
+
+**Ce qui rend le prix acceptable** : le cadrage n'est jamais une décision finale. La plage
+détectée n'est qu'une **proposition** — l'utilisateur la corrige avec les bornes `Min`/`Max`
+avant d'analyser. Un mauvais cadrage coûte deux clics au radiologue, pas un redéploiement.
+
+**Ce qui rendrait l'alternative coûteuse** : déporter le cadrage côté serveur veut dire
+envoyer la série entière. Une coupe pèse ~57 Ko encodée (mesuré) ; une série TSA en compte
+500 à 1 400, soit 28 à 80 Mo par examen. Le plafond, relevé à 128 Mo par #45, l'encaisserait
+désormais — l'argument de taille ne suffit plus à lui seul à écarter l'alternative, mais le
+prix de redéploiement ci-dessus tient toujours.
+
+**Le jour où l'heuristique bouge souvent**, la sortie n'est pas de déplacer le calcul mais de
+sortir les seuils du binaire : les servir depuis le backend, comme `rules.yaml` l'est déjà
+pour la conduite à tenir.
+
+##### Les erreurs voyagent en enveloppe maison, pas en RFC 7807
+
+Le contrat décrit `{"error": {"code": ..., "message": ...}}` avec **un `code` énuméré**
+(`VALIDATION_ERROR`, `NO_IMAGE_PROVIDED`, `STENOSIS_NOT_MEASURABLE`, `REQUEST_TOO_LARGE`,
+`MODEL_NOT_LOADED`, `INTERNAL_ERROR`, `HTTP_ERROR`). NSwag en génère un `enum ErrorCode`, et
+le ViewModel fait un `switch` dessus — aucun message n'est analysé comme du texte.
+
+RFC 7807 apporterait `type`/`title`/`status`/`detail` en `application/problem+json`, donc un
+format reconnu hors du projet. Ce que le client en tirerait de plus est nul ici : il consomme
+déjà un code machine typé. La bascule serait une rupture de contrat (nouvelle version d'URL,
+client régénéré, ViewModel repris) pour un seul consommateur qui n'y gagne rien. À rouvrir si
+un consommateur externe apparaît — là, le standard vaudra son coût.
+
+### Dataset CHU Nice 2020/2021
+
+> Le dataset n'est **pas** commité (`data/` est ignoré) et ne doit pas l'être. Ce qui suit
+> décrit des **colonnes et des effectifs**, jamais des lignes : aucune donnée patient, même
+> anonymisée, ne doit apparaître ici, dans les tests ou dans les logs.
+
+Tous les chiffres ci-dessous sont produits par `backend/tools/dataset-linkage.py`, rejouable sur la
+copie locale du dataset. Mesures du 2026-08-09.
+
+#### Contenu
+
+```
+data/dataset_chu_nice_2020_2021/
+├── BaseCarotideAnonymisée.xlsx   # 1 feuille « TOUT », 658 lignes (651 utiles), 24 colonnes
+└── scan/                          # 150 études, 138 008 fichiers .dcm (+ les .cab d'origine)
+    └── <AEtitle>_<IP>_<horodatage>_CT/<même nom sans suffixe>/<SeriesUID>/*.dcm
+```
+
+Le tableur est un **registre opératoire** : une ligne = une endartériectomie carotidienne
+réalisée. Interventions de 2011 à 2017 (`DI`), naissances de 1917 à 1978 (`DDN`).
+L'horodatage des dossiers `scan/` est celui de l'export (janvier 2021), pas celui de l'examen.
+
+#### La jointure : la colonne `CODES`
+
+Comment rattacher une ligne du tableur à une étude DICOM ? La réponse est directe : la
+dernière colonne, `CODES`, **contient le nom du dossier d'étude**. Elle est renseignée sur
+exactement 150 lignes.
+
+| Mesure | Valeur |
+|---|---|
+| Lignes portant un code | 150 / 651 |
+| Codes appariés à un dossier existant | **149** |
+| Code sans dossier | `..._20210118175751598_SR_CT` |
+| Dossier sans code | `..._20210125173026269_CT` |
+
+Rien ne permet d'affirmer que ces deux orphelins sont la même étude ré-exportée : les
+horodatages diffèrent d'une semaine. Ils restent non appariés.
+
+Aucune autre jointure n'est possible : les études sont pseudonymisées (`PatientID` numérique,
+`PatientName` = `CT_<PatientID>`, `PatientBirthDate` vide), et le tableur ne porte pas de
+`PatientID`. Sans la colonne `CODES`, l'appariement serait mort.
+
+##### Contrôles qui valident l'appariement
+
+Deux vérifications croisées entre le tableur et les tags DICOM des 149 études appariées :
+
+- **Sexe** : concordant sur **137/149 (92 %)**. La colonne `femme/homme` code donc
+  `1 = homme`, `0 = femme` — l'inverse de ce que l'intitulé laisse lire. Les 12 discordances
+  sont soit des erreurs de saisie, soit des lignes mal codées ; elles ne sont pas explicables
+  depuis le dépôt.
+- **Chronologie** : `StudyDate − DI` a une médiane de **−17 jours**, **148/149** examens
+  précèdent l'intervention et **140** tombent dans l'année qui la précède. C'est le
+  comportement attendu d'un bilan pré-opératoire — la jointure tient.
+
+147 `PatientID` distincts pour 149 études : deux patients ont deux examens.
+
+#### Sémantique des colonnes
+
+Ce qui est **établi par les données** :
+
+| Colonne | Ce qu'on a vérifié |
+|---|---|
+| `Ordre tout` | Identifiant de ligne, 1..651, unique. Seule clé technique fiable. |
+| `Numéro` | **N'est pas un identifiant patient** : 365 valeurs pour 651 lignes, et deux lignes partageant un `Numéro` n'ont jamais la même `DDN`. Probablement un rang de série. |
+| `femme/homme` | `1 = homme` (463), `0 = femme` (188) — établi par les tags DICOM. |
+| `AIT/AVC` | 17 positifs, **tous** également positifs sur `cplction N`. C'est un **événement neurologique post-opératoire**, pas le caractère symptomatique pré-opératoire. |
+| `S+` | 250/651 positifs, sans lien avec `AIT/AVC` (9/250 contre 8/401) : ce n'est pas une colonne de complication. **Seul candidat plausible au caractère symptomatique pré-opératoire** — non confirmé. |
+| `cplication J30` | Composite « une complication dans les 30 jours » : 87 positifs, qui recouvrent presque toutes les colonnes `cplction N`, `cplction C` et `Hématomes`. Deux lignes `cplction N = 1` restent à `J30 = 0` (saisie). |
+| `cplction N (stroke + periph)` / `cplction C ` | Complications neurologiques (33) et cardiaques (22). |
+| `Hématomes` | 20 positifs, mais **87 cellules vides** — vide ≠ 0, la colonne semble remplie tardivement. |
+| `re inter` / `Anomalie` | Reprise chirurgicale (17) et anomalie per-opératoire (18) ; `Anomalie comm` en donne le texte libre. |
+| `x` | Valeur sentinelle « inconnu », présente dans plusieurs colonnes. |
+
+Ce qui **n'existe pas** dans le tableur, et qui compte :
+
+- **Aucune colonne de côté opéré** (droite / gauche). Six commentaires libres le mentionnent,
+  sur 651 lignes.
+- **Aucun degré de sténose**. Pas de NASCET, pas d'ECST, pas de mesure de diamètre.
+- Aucune ligne de patient **non opéré** : le registre ne contient que des opérés.
+
+#### Qualité du tableur : faut-il le nettoyer ?
+
+C'est un fichier tenu à la main, pas un export de base de données. Ce qu'on y trouve :
+
+| Défaut | Ampleur |
+|---|---|
+| Lignes entièrement vides en fin de feuille | 7 (658 → **651 lignes utiles**) |
+| Intitulés de colonne avec espace parasite | `cplction C `, `commentaires ` |
+| Sentinelle `x` mêlée à des colonnes 0/1 | 1 ligne sur `Arterio`, `re inter`, `Anomalie`, `cplction N`, `cplction C `, `cplication J30` |
+| `heure début` / `heure fin` : horaires ou `x` | 56 et 57 lignes en texte |
+| `Durée KOP` : `#VALUE!` propagé par ces `x` | 57 lignes |
+| Texte libre dans une colonne codée | `Anomalie comm` : 18 valeurs texte, 633 valeurs `0` |
+| Vides non distingués de « négatif » | `Hématomes` 87, `S+` et `AIT/AVC` 1 chacune |
+
+Ce qui est **sain**, en revanche : aucune ligne dupliquée, aucun couple `(DDN, DI)` en double,
+`Age calcul` et `Age arrondi` cohérents sur les 651 lignes, colonnes binaires sans valeur
+hors domaine (à part la sentinelle `x`).
+
+**Verdict : pas de nettoyage à produire.** Un fichier nettoyé vivrait forcément dans `data/`,
+qui n'est jamais commité — il ne serait donc partagé avec personne, et la version de
+référence resterait celle du CHU. Le défaut dominant (vide ≠ 0) est une **question de
+sémantique, pas de format** : il se tranche avec un médecin, pas avec un script. Les règles
+de normalisation à appliquer sont donc écrites ici plutôt que codées :
+
+1. Ne garder que les lignes dont `Ordre tout` est renseigné.
+2. `strip()` sur les intitulés de colonne.
+3. `x` et `#VALUE!` → valeur manquante, jamais `0`.
+4. Un vide reste un vide : ne jamais l'imputer à `0` sans confirmation clinique.
+5. `Anomalie comm` est du texte libre : la lire comme telle, la valeur `0` y signifie « rien ».
+
+`backend/tools/dataset-linkage.py` applique la règle 1, et compte `x` et les vides comme des
+catégories à part entière plutôt que de les fondre dans `0`.
+
+#### Effectifs exploitables
+
+Toutes les études appariées ne portent pas les carotides. En appliquant la convention du
+README (série dont le `SeriesDescription` commence par `TSA`, au moins 40 coupes) :
+**121 des 149 études appariées sont exploitables**. Les 28 autres ne contiennent qu'un
+crâne, des reformats ou un tout autre territoire (aorte abdominale, membre inférieur).
+
+Le `StudyDescription` n'est pas un critère fiable ici : 34 études s'annoncent
+« ANGIOSCANNER CEREBRAL » alors qu'elles portent bien une série TSA. C'est la description de
+série qui tranche, pas celle de l'étude.
+
+| Issue opératoire | Positifs / 149 appariées | Positifs / 121 exploitables |
+|---|---|---|
+| `cplication J30` | **12** (+1 `x`) | **12** (+1 `x`) |
+| `cplction N` | 7 | 7 |
+| `cplction C ` | 2 | 2 |
+| `Hématomes` | 4 (26 vides) | 4 |
+| `re inter` | 3 | 3 |
+
+Les 12 complications à J30 tombent toutes dans le sous-ensemble exploitable — l'effectif
+utile pour un apprentissage est donc **121 cas pour 12 événements**.
+
+#### Conclusion : la recommandation ne peut pas être apprise sur ce dataset
+
+Le brief demande, en cible, une recommandation **chiffrée sur la cohorte** : « le patient
+devrait être opéré (% de réussite sans complication) » ou non. Ce dataset ne permet pas de
+l'apprendre, et pas seulement à cause de l'effectif. Quatre obstacles, du plus rédhibitoire
+au moins :
+
+1. **L'issue opératoire n'est rattachable à aucune artère.** La sortie visée est une
+   probabilité par carotide (NASCET est calculé par côté), mais aucune colonne ne dit quel
+   côté a été opéré. Une complication ne peut pas être attribuée à l'artère mesurée.
+2. **Il n'y a pas de contrefactuel.** « Opérer ou ne pas opérer » ne s'apprend pas sur une
+   cohorte où toutes les lignes sont des patients opérés : personne ne s'est abstenu, le
+   bénéfice d'une abstention n'est observable nulle part.
+3. **12 événements pour 121 cas exploitables.** Même en ignorant les points 1 et 2, une
+   régression logistique sur âge, sexe, caractère symptomatique et NASCET demande un ordre
+   de grandeur d'événements de plus. Tout pourcentage sorti de 12 événements serait un
+   chiffre sans intervalle de confiance utilisable : la règle « un effectif insuffisant se
+   dit, il ne s'invente pas » s'appliquerait alors à *tous* les profils.
+4. **Le prédicteur central est absent du tableur.** Le NASCET devrait venir de notre propre
+   U-Net, dont la fiabilité n'a pas été mesurée : l'erreur de mesure s'ajouterait au bruit
+   de l'issue.
+
+**Ce qui reste livré pour l'objectif O3 : la table de règles NASCET**
+(`backend/src/domain/rules.yaml`), qui répond sans données d'issue et reste amendable
+par un référent médical.
+
+**Ce que le dataset autorise encore**, si on veut malgré tout un chiffre issu de la cohorte :
+un **taux de base descriptif** (complication à J30 : 87/651 sur le registre complet, 12/149
+sur le sous-ensemble imagé), présenté comme une statistique de cohorte, jamais comme une
+prédiction individuelle.
+
+#### À faire confirmer par un référent médical
+
+- `S+` désigne-t-elle bien le caractère **symptomatique pré-opératoire** ? C'est l'entrée
+  optionnelle `symptomatic` de la table de règles, et rien dans les données ne tranche.
+- Sur `Hématomes`, une cellule vide vaut-elle « pas d'hématome » ou « non renseigné » ?
+- Les 12 discordances de sexe : erreur de saisie du registre, ou mauvais code d'étude ?
+
+### Cadre réglementaire — ce qu'on a le droit de faire, aujourd'hui et en cible
+
+> Note d'équipe, pas un avis juridique. Elle fixe ce que le code s'autorise et ce qu'il
+> s'interdit, pour que les issues #30, #32 et #36 se décident sur une base écrite. Les points
+> marqués **à confirmer** relèvent du responsable du dataset ou du DPO de l'établissement,
+> pas d'un choix technique.
+
+#### 1. Deux régimes, et pourquoi cette note les sépare
+
+**Régime A — aujourd'hui.** Projet pédagogique. Dataset pseudonymisé transmis par un
+enseignant-chercheur, exploité sur les postes de l'équipe. Aucun acte de soin, aucun patient
+réel exposé à une décision produite par l'application.
+
+**Régime B — la cible annoncée.** L'outil est destiné à être mis à disposition dans les
+hôpitaux de Nice, sur des **données de patients réels, en cours de prise en charge**. Ce
+n'est pas le même produit sous un autre décor : c'est un changement de nature juridique.
+
+Toute la difficulté d'ingénierie tient en une question, et cette note ne sert qu'à y
+répondre : **quelles décisions peut-on remettre à plus tard sans se piéger ?**
+
+| | Décision |
+|---|---|
+| **Reportable** — se change en quelques jours le moment venu | Préférences en JSON plutôt qu'en base. Absence d'écran de connexion. Analyse automatique conditionnée au loopback. Chiffrement du stockage local. La source des images (dossier local plutôt que PACS), **à condition** que rien au-dessus de la couche de lecture ne suppose un chemin de fichier. |
+| **Non reportable** — se rattrape mal ou pas du tout | La qualification dispositif médical. La traçabilité qui porte une identité d'opérateur. Le fait de traiter tout champ d'identité DICOM comme identifiant. La mesure de fiabilité du modèle (#11). |
+
+Le critère n'est pas « est-ce exigé aujourd'hui », c'est **« est-ce qu'attendre coûte plus
+cher que faire »**. Un écran de connexion s'ajoute en une journée. Un journal d'audit qui,
+pendant un an, n'a enregistré personne ne se répare pas rétroactivement : les entrées
+passées sont perdues. C'est la seule raison pour laquelle certaines lignes du régime B
+descendent dans le code dès maintenant.
+
+#### 2. Le statut des données
+
+##### Aujourd'hui, mesuré et non supposé
+
+L'annexe *Dataset*, ci-dessus, a mesuré ce que le dataset contient. Deux constats commandent
+la suite.
+
+**Les études DICOM sont pseudonymisées, pas anonymes.** `PatientID` est numérique,
+`PatientName` vaut `CT_<PatientID>`, `PatientBirthDate` est vide. Ce qui s'affiche à l'écran
+n'est donc pas un nom de patient : c'est un pseudonyme. Le constat de #31 (« le nom du
+patient s'affiche, elles ne sont donc pas anonymes ») est corrigé sur la forme et confirmé
+sur le fond — pseudonymisé reste une **donnée à caractère personnel** (RGPD, considérant
+26), et une donnée de santé relève de l'article 9.
+
+**Le tableur porte des quasi-identifiants malgré son nom.**
+`BaseCarotideAnonymisée.xlsx` contient la date de naissance complète (`DDN`), la date
+d'intervention (`DI`) et le sexe. Date de naissance + date d'acte + établissement
+ré-identifie en pratique. **Le fichier est pseudonymisé, pas anonymisé** ; son nom affirme
+le contraire et ne doit pas être pris pour un fait.
+
+Conséquence : même en régime A, aucune exemption liée aux données anonymes n'est
+mobilisable. Le RGPD s'applique intégralement.
+
+##### En cible
+
+Les données arrivent **directement identifiantes** : nom réel, date de naissance, IPP,
+rattachées à un patient vivant en cours de prise en charge. La pseudonymisation du dataset
+d'étude est un accident favorable du régime A, pas une propriété du produit.
+
+**Règle qui en découle, applicable dès maintenant : tout champ d'identité DICOM est traité
+comme identifiant, sans exception.** C'est déjà la règle du dépôt (aucune donnée patient
+dans les logs, les tests, les fixtures) ; elle cesse d'être de l'hygiène et devient une
+contrainte de conception. Du code écrit aujourd'hui en supposant que `PatientName` est
+inoffensif serait une mine posée pour le régime B.
+
+#### 3. Régime A — ce que le code s'autorise et s'interdit aujourd'hui
+
+| | Règle |
+|---|---|
+| **Autorisé** | Lire le dataset depuis un dossier local, en lecture seule. |
+| **Autorisé** | Afficher pseudonyme, âge, sexe et date d'examen dans l'interface. |
+| **Autorisé** | Envoyer des coupes au service d'inférence **tant qu'il écoute en loopback** (`127.0.0.1`). La donnée ne quitte pas la machine. |
+| **Interdit** | Committer quoi que ce soit du dataset — `data/` est ignoré, y compris un extrait ou une version « nettoyée ». |
+| **Interdit** | Toute donnée patient dans les logs, les tests, les fixtures et les messages d'erreur. |
+| **Interdit** | Envoyer coupes ou métadonnées vers un hôte distant, y compris un service d'inférence hébergé ailleurs. |
+| **Interdit** | Écrire hors de `data/` un fichier contenant une donnée patient sans les conditions du §5. |
+
+La règle de transport a une traduction technique vérifiable : **`DEEPBRIDGE_API_URL`
+pointant ailleurs qu'en loopback sort du cadre du régime A.** Aucune configuration de ce
+genre ne doit être commitée ni documentée comme usage nominal.
+
+#### 4. Régime B — ce que le déploiement hospitalier ajoute
+
+##### 4.1 Dispositif médical : la contrainte dominante
+
+Un logiciel qui produit une **recommandation thérapeutique** (opérer / traiter / surveiller)
+et qui est mis à disposition de cliniciens pour une prise en charge réelle entre dans le
+champ du **règlement MDR 2017/745**. La règle 11 de son annexe VIII classe les logiciels
+d'aide à la décision diagnostique ou thérapeutique en **classe IIa au minimum**, et plus
+haut si la décision peut conduire à une atteinte grave.
+
+Ce n'est pas une case à cocher tardive. Cela suppose un marquage CE, un système de management
+de la qualité (ISO 13485), une gestion des risques (ISO 14971), une évaluation clinique, et
+une surveillance après commercialisation. **C'est un projet parallèle au développement, de
+l'ordre de l'année, pas une tâche de fin de backlog.**
+
+Ce que l'équipe tient dès maintenant, et qui n'a de valeur que si c'est tenu depuis le début :
+
+- **La décision reste traçable et rejouable.** Chaque recommandation porte déjà sa règle
+  (`rule_id`) et la version de la table (`rules_version`). C'est ce qui permettra de dire,
+  a posteriori, pourquoi le logiciel a proposé ceci à ce patient ce jour-là.
+- **Le logiciel ne décide jamais seul.** Le `disclaimer` renvoyé par l'API reste affiché et
+  non contournable. Toute évolution qui le rendrait masquable change la nature du produit.
+- **La table de règles reste déclarative et versionnée**, amendable par un référent médical
+  sans recompiler. C'est la forme qu'une évaluation clinique peut auditer.
+- **La fiabilité du modèle (#11) devient un prérequis réglementaire**, pas une bonne
+  pratique. Un dispositif dont la performance n'est pas mesurée n'est pas évaluable, donc
+  pas marquable. #11 est sur le chemin critique des deux régimes, pour deux raisons
+  différentes.
+
+##### 4.2 Hébergement : qui héberge pour le compte de qui
+
+L'HDS (art. L.1111-8 CSP) vise l'hébergement de données de santé **pour le compte d'un
+tiers**. Trois situations, trois réponses :
+
+| Situation | HDS |
+|---|---|
+| Fichier écrit par l'application sur le poste de son propre utilisateur | Pas un hébergement pour compte de tiers. **Non déclenché.** |
+| Application et données à l'intérieur du SI du CHU | Le CHU héberge ses propres données. **Non déclenché pour nous** — mais l'outil doit s'insérer dans son SI, pas à côté. |
+| Nous hébergeons un service ou une base pour le compte du CHU | **Déclenché.** Certification HDS obligatoire. |
+
+**Conséquence de conception : le produit ne doit pas rendre la troisième situation
+inévitable.** Un service d'inférence centralisé que nous exploiterions y conduit tout droit.
+Un service déployé dans le SI de l'établissement, non. Cela ne coûte rien de le décider
+maintenant, et cher de le découvrir plus tard.
+
+##### 4.3 Accès et traçabilité
+
+En régime B, l'authentification n'est plus discutable : accès nominatif, contre l'annuaire
+de l'établissement ou par carte CPS, et journal d'accès conservé. Le niveau exact se décide
+avec la DSI du CHU, pas par nous.
+
+**Ce qui descend dans le code dès aujourd'hui, et rien de plus : le journal d'accès porte
+une identité d'opérateur.** Un journal qui n'enregistre personne pendant un an est un
+journal à jeter — c'est exactement le cas « attendre coûte plus cher que faire » du §1. Le
+reste (écran de connexion, annuaire, CPS) est reportable sans dette.
+
+##### 4.4 Transport et chiffrement
+
+L'API tourne aujourd'hui en HTTP sur `127.0.0.1`, ce qui est sans objet en loopback. En
+régime B, dès que le service n'est plus sur la machine du poste : TLS obligatoire, et
+autorisation sur l'API — qui n'en a aujourd'hui aucune.
+
+Le rattrapage est modéré et **reportable**, à une condition : que rien dans le contrat ni
+dans le client ne suppose le loopback. L'URL est déjà configurable
+(`DEEPBRIDGE_API_URL`), donc cette condition est tenue sans effort.
+
+##### 4.5 D'où viennent les images à l'hôpital, et ce que ça change pour l'ergonomie
+
+Aujourd'hui l'application demande à l'utilisateur de désigner un dossier, puis une série
+parmi une vingtaine. **Ce geste n'existe pas à l'hôpital.** Aucun radiologue ni chirurgien
+ne parcourt une arborescence de fichiers : il ne voit jamais un `.dcm`.
+
+Le circuit réel, sous réserve de confirmation par la DSI du CHU :
+
+1. Le **RIS** (système d'information de radiologie) porte la demande d'examen et le
+   rendez-vous. Il alimente la **worklist** du scanner (DICOM Modality Worklist), qui
+   pousse l'identité du patient et de l'examen dans la machine — personne ne retape un nom.
+2. Le scanner produit les coupes et les envoie au **PACS** (l'archive d'imagerie) par
+   DICOM C-STORE. Le PACS est la source de vérité des images, pas un disque.
+3. Le clinicien ouvre l'examen depuis une console PACS ou depuis le **DPI** (dossier
+   patient informatisé), généralement en *contexte* : le bon patient et le bon examen
+   s'ouvrent sans recherche.
+4. Le compte rendu repart dans le RIS, et les mesures produites par un outil tiers ne
+   comptent que si elles reviennent **dans le dossier**, pas si elles restent dans l'outil.
+
+Les deux façons standard pour un outil tiers de s'y brancher :
+
+| Voie | Ce que c'est |
+|---|---|
+| **DICOM Q/R** (C-FIND / C-MOVE) | Le dialogue historique. Chaque partie déclare son `AE Title`, son hôte et son port ; la DSI configure les deux bouts. |
+| **DICOMweb** (QIDO-RS, WADO-RS, STOW-RS) | Le même besoin en HTTP : chercher, récupérer, réécrire. Plus simple à intégrer quand le PACS le propose. |
+
+Le renvoi des résultats passe par les mêmes tuyaux, sous forme de **DICOM SR** (compte rendu
+structuré), de **capture secondaire** (l'image annotée) ou de **GSPS** (un calque
+d'annotations superposable). Les profils **IHE** — `SWF` pour le flux programmé,
+`IID` pour lancer un visualiseur sur une étude donnée — décrivent ces enchaînements.
+
+**Ce que ça impose au produit, et qui recoupe des issues déjà ouvertes :**
+
+- **Le sélecteur de dossier est un artefact du régime A.** #15 a raison de vouloir partir du
+  flux de travail plutôt que de l'arborescence : en cible, l'entrée est une worklist ou une
+  étude ouverte en contexte, jamais un `Browse`.
+- **Le choix de la série doit être automatique.** La règle est déjà connue et écrite
+  (`SeriesDescription` commençant par `TSA`). Présenter vingt dossiers à un chirurgien pour
+  qu'il devine lequel porte les carotides est exactement ce que le régime B interdit.
+- **Les résultats doivent pouvoir repartir vers le PACS.** C'est la vraie réponse au point 3
+  de #25 : en cible, l'historique des analyses **n'a pas à vivre dans une base à nous**, il
+  vit dans le dossier patient. Un SQLite local serait une copie non réconciliée d'une source
+  de vérité qui existe déjà ailleurs.
+- **#29 (plusieurs études ouvertes) décrit un besoin réel du métier** : comparer l'examen du
+  jour aux antériorités du même patient. C'est un geste standard de poste de lecture, pas un
+  confort.
+- **L'identité vient du PACS**, donc rien à saisir — ce qui renforce le §4.3 : ce qu'il faut
+  savoir, c'est *qui consulte*, pas *qui est consulté*.
+
+**La contrainte d'ingénierie qui en sort, et elle est peu coûteuse aujourd'hui :** garder la
+lecture des images derrière une frontière étroite, pour que « lire un dossier local » et
+« récupérer une étude depuis un PACS » soient interchangeables. Concrètement, rien au-dessus
+de `Infrastructure/Reading/` ne doit manipuler un chemin de fichier. C'est ce qui rend la
+ligne « source des images » du §1 réellement reportable — sans quoi elle ne le serait pas.
+
+**Rien de tout cela ne se déploie sans la DSI** : titres AE, ouvertures réseau, environnement
+de recette, et validation avant mise en production. C'est un projet d'intégration, à mener
+avec eux dès que le régime B est daté.
+
+#### 5. Conséquences sur les issues ouvertes
+
+##### #30 / #25 — stockage et mémoire entre deux lancements
+
+Découpe retenue, conforme à celle que #25 proposait :
+
+- **Sans condition** : préférences d'interface — dernier dossier racine, dossiers récents,
+  préréglage de fenêtrage. Un chemin de dossier n'est pas une donnée de santé.
+- **Sous conditions** : études récentes et résultats d'analyse (NASCET/ECST, recommandation,
+  `rule_id`). Donnée de santé pseudonymisée. Conditions : fichier local au profil
+  utilisateur, jamais commité, **purge explicite offerte à l'utilisateur**, aucun
+  identifiant direct au-delà du pseudonyme DICOM.
+- **Hors périmètre** : tout historique partagé entre postes — en régime B, c'est le §4.2,
+  troisième ligne, et le §4.5 dit où cet historique vit réellement : dans le PACS et le
+  dossier patient, pas dans une base à nous. **C'est l'argument décisif contre SQLite**, et
+  il ne vient pas de l'effectif ni du RGPD mais de l'existence d'une source de vérité
+  ailleurs.
+
+Le « dernier dossier ouvert » est lui aussi une affordance du régime A — en cible il n'y a
+pas de dossier. Il reste bon à livrer maintenant : il coûte quelques lignes, sert tous les
+jours d'ici la soutenance, et disparaît sans dette le jour où l'entrée devient une worklist.
+
+Le chiffrement au repos n'est pas exigé en régime A : le dataset est déjà en clair sur le
+même disque, chiffrer la seule copie protégerait moins que l'original. La mesure qui protège
+réellement est le **chiffrement du disque du poste** (BitLocker / LUKS / FileVault) —
+organisationnelle. En régime B, elle devient une exigence d'exploitation, pas une option.
+
+##### #32 — authentification et journal d'accès
+
+**En régime A**, un compte local avec mot de passe donnerait l'apparence d'un contrôle
+d'accès sans en être un : le dataset reste lisible dans le système de fichiers à côté. Il ne
+faut pas en implémenter un « pour voir ».
+
+**En régime B, l'authentification est obligatoire** et se décide avec la DSI. #32 n'est donc
+pas une issue qui rétrécit — c'est une issue dont **la moitié est reportable et l'autre
+non** :
+
+- **À faire maintenant** : le journal d'accès local (quelle étude ouverte, quand, quelle
+  analyse lancée), **portant une identité d'opérateur** dès la première ligne écrite. En
+  régime A cette identité peut être le compte de session du poste ; ce qui compte est que
+  le champ existe et soit rempli.
+- **Reportable** : l'écran de connexion, l'annuaire, la CPS.
+
+La dépendance de #32 à #31 est levée : elle peut démarrer sur sa moitié non reportable.
+
+##### #36 — analyse automatique à l'ouverture
+
+En régime A, envoyer des coupes sans acte explicite est acceptable **parce que le service
+est en loopback** : aucun transfert vers un tiers, donc rien à consentir. Ce raisonnement
+tombe dès que l'URL pointe ailleurs. Deux conditions à tenir dans le code de #36 :
+
+1. Le déclenchement automatique est **conditionné à une URL de service en loopback**. Hors
+   loopback, l'analyse redevient une action explicite de l'utilisateur.
+2. Le `disclaimer` reste visible et non contournable, y compris quand le résultat arrive
+   sans avoir été demandé.
+
+La condition 1 n'est pas un garde-fou provisoire : c'est exactement la frontière qui, en
+régime B, sépare « le poste analyse localement » de « des images partent sur le réseau de
+l'établissement ». Elle survit au changement de régime.
+
+#### 6. Ce qui reste à confirmer
+
+Par ordre d'impact :
+
+1. **Le calendrier et le porteur du régime B.** Un déploiement au CHU suppose un
+   responsable de traitement, une DSI, et une décision sur le marquage CE. Tant que ces
+   trois-là ne sont pas nommés, le §4 est une projection d'ingénierie, pas un plan.
+2. **Le circuit d'imagerie réel du CHU** (§4.5) : quel PACS, expose-t-il DICOMweb ou
+   seulement du Q/R, l'outil serait-il lancé depuis le DPI ou en poste autonome, et les
+   résultats doivent-ils repartir en DICOM SR ? Tout le §4.5 est une description du
+   *standard*, pas de leur installation — à faire confirmer par la DSI avant d'en tirer une
+   architecture.
+3. **Périmètre de la convention CHU ↔ université** pour le régime A : usage pédagogique
+   étudiant couvert ou non ? Bloque toute diffusion au-delà de l'équipe et de la soutenance.
+4. **Base légale et responsable de traitement** du traitement actuel. N'empêche pas de coder
+   dans le périmètre du §3, mais doit figurer au rapport.
+5. **Durée de conservation et purge** du dataset local après la soutenance. À défaut de
+   réponse : suppression des copies locales en fin de projet, position par défaut de
+   l'équipe.
+6. Le nom `BaseCarotideAnonymisée.xlsx` est-il une **erreur d'intitulé**, ou le CHU
+   considère-t-il ce fichier comme anonyme ? La réponse change qui porte la responsabilité
+   de la ré-identification possible par `DDN` + `DI`.
+
+### Le modèle de segmentation
+
+> Pendant de l'annexe *Dataset*, ci-dessus : celle-ci décrit les données, celle-ci le modèle
+> qui les consomme. Aucune donnée patient ici non plus — des effectifs et des taux, jamais
+> une image ni un identifiant.
+
+Le modèle produit le masque de segmentation dont **tout** l'affichage dérive : les aires de
+lumière par coupe donnent NASCET et ECST, qui donnent la conduite à tenir. Un masque faux
+produit trois résultats faux sans le moindre signal d'erreur — les formules, elles, sont
+testées et justes.
+
+Cette section répond à l'issue #11. Elle couvre deux modèles : **v3**, celui que le service
+charge, et **v2**, celui dont on part et qui reste au dépôt comme témoin. Les chiffres
+viennent de `backend/training/compare_models.py` et `backend/training/evaluate_model.py`,
+tous deux rejouables sur la copie locale du dataset.
+
+#### Le modèle en service : `carotide_detector_v3.h5`
+
+C'est celui que `backend/src/config.py` désigne par défaut (`AI_API_MODEL_PATH`). Il partage
+l'architecture de v2 — encodeur 32/64/128/256, décodeur symétrique — parce que rien de mesuré
+ne l'accusait : le modèle hérité a échoué faute de vérité terrain, pas faute de capacité.
+Changer les deux à la fois n'aurait expliqué ni l'un ni l'autre.
+
+| | |
+|---|---|
+| Entraîné sur | 47 études relues, **6 147 coupes** (validation 1 069, test 984) |
+| Découpage | par `PatientID`, jamais par étude — 48 patients pour 50 études |
+| Époques | arrêt à la 38e sur 40, meilleure époque **30** (`val_dice` 0,765) |
+| Sélection | `val_dice_coefficient`, **pas** la perte — voir plus bas |
+| Seuil de décision | 0,5 |
+
+Mesuré sur les 984 coupes de test, issues de 7 patients que le modèle n'a jamais vus :
+
+| | v2 | v3 |
+|---|---|---|
+| Dice | 0,027 | **0,741** |
+| IoU | 0,017 | **0,664** |
+| Lumières manquées | 512 / 984 | **29 / 984** |
+
+Dans le pipeline de production, preset angio-carotides :
+
+| | v2 | v3 |
+|---|---|---|
+| Deux contours bilatéraux | 25,0 % | **80,7 %** |
+| Deux contours du même côté — **NASCET faux** | 37,1 % | **4,3 %** |
+| Diamètre équivalent plausible | 41,7 % | **71,9 %** |
+
+##### Deux réglages qui ne sont pas des détails
+
+**L'époque se choisit sur le Dice.** La lumière occupe **0,105 % des pixels** (une pour 947).
+Avec une perte pondérée 70×, Dice et perte ne vont pas dans le même sens : à l'époque 2 le
+Dice de validation doublait pendant que la perte montait. Sélectionner sur `val_loss` aurait
+restitué les poids de la **pire** époque.
+
+**`class_weight = 70` n'est pas un réglage extrême.** L'équilibrage exact vaudrait ~946 ; 70
+en représente 7 %. Poids et seuil sont le même bouton — régler le seuil d'abord, c'est
+gratuit, un réentraînement non.
+
+##### Ce que v3 ne sait pas faire
+
+**Il ne mesure pas correctement une sténose serrée.** Confronté au registre opératoire, où
+tous les patients ont été opérés donc avaient au moins une carotide serrée, seules **2 études
+sur 7** atteignent le seuil chirurgical de 70 %. La cause est en amont du modèle : les
+annotations dont il a appris **ne peuvent pas exprimer plus de 50 % de NASCET** — le
+garde-fou de propagation s'arrêtait à un quart de l'aire d'amorce, soit la moitié du
+diamètre. Mesuré : 49,0 % maximum sur 67 carotides annotées.
+
+**Un v4 entraîné sur les annotations actuelles apprendrait exactement la même chose.** Vingt
+réglages de la propagation ont été balayés sans qu'aucun n'atteigne 50 % ; le détail des
+pistes essayées et écartées est dans l'entrée du 2026-08-17 ci-dessus.
+
+Enfin, **7 patients de test**, c'est peu : l'intervalle de confiance sur 0,741 est large.
+
+---
+
+#### Le modèle hérité : `carotide_detector_v2.h5`
+
+Tout ce qui suit décrit d'où l'on part. Ce fichier reste versionné : c'est le témoin qui rend
+la comparaison ci-dessus reproductible.
+
+##### Ce que le fichier de poids déclare
+
+Lu directement dans les attributs HDF5 du `.h5`, seule source de vérité disponible :
+
+| Propriété | Valeur |
+|---|---|
+| Format | Keras 2.15.0, `Functional` |
+| Entrée | `(None, 256, 256, 1)` — niveaux de gris, 256×256 |
+| Sortie | `Conv2D` 1 filtre, activation `sigmoid` — masque binaire après seuil |
+| Profondeur | 32 couches : encodeur 32→64→128→256, décodeur symétrique avec `Concatenate` |
+| Perte | `weighted_binary_crossentropy` |
+| Métriques | `binary_accuracy`, `dice_coefficient`, `IoU` (`target_class_ids=[1]`) |
+| Optimiseur | `Adam`, `learning_rate = 1e-4` |
+| Poids d'optimiseur | **présents** dans le fichier |
+
+Deux de ces lignes tranchent la question posée par Gregory Galli — approche supervisée ou
+non supervisée ?
+
+1. La perte est une **entropie croisée binaire pondérée**. Elle se calcule contre un
+   `y_true`, c'est-à-dire contre des **masques annotés**. Une approche non supervisée
+   n'aurait pas cette perte.
+2. Les **poids de l'optimiseur** sont sérialisés dans le fichier. Keras ne les écrit
+   qu'après un `fit()` réel : le modèle n'est pas un squelette initialisé, il a bien été
+   entraîné.
+
+**Verdict : le modèle hérité est supervisé, entraîné sur des masques annotés.** Ce que le
+dépôt ne dit nulle part, en revanche : **quelles** annotations, sur **quelles** images, avec
+**quel** découpage train/val/test. Ces trois inconnues restent entières, et aucune trace
+n'en subsiste — voir la section suivante.
+
+##### `training/train_unet.ipynb` : le notebook ne contenait aucun entraînement
+
+Le seul artefact censé documenter l'entraînement était ce notebook. Ses 9 cellules ont été
+relues une à une. Il **ne contient ni chargement de données, ni annotation, ni découpage,
+ni `model.fit`** — rien de ce que son nom promet. Ce qu'il contenait réellement :
+
+| Cellules | Contenu | Où ce code vit aujourd'hui |
+|---|---|---|
+| 1, 2, 4 | `weighted_binary_crossentropy`, `dice_coefficient`, chargement du `.h5` | `backend/src/infrastructure/ml/model.py` |
+| 6 | Extraction des deux contours, gauche/droite | `backend/src/infrastructure/ml/postprocess.py` |
+| 7, 8 | Sténose « moyenne pondérée » sur les aires | `backend/src/domain/stenosis.py` (NASCET/ECST) |
+
+Chaque partie est donc **déjà dans le service, en mieux**. Le tri gauche/droite de la
+cellule 6 trie les contours par abscisse seule (`shapes.sort(key=lambda s: s["cx"])`) : c'est
+exactement le défaut corrigé par #46, qui mesurait deux taches du même côté du patient.
+Quant à la formule de sténose du notebook — moyenne sur toutes les coupes de
+`1 - sqrt(A_i / A_max)` — elle n'a aucun fondement clinique : NASCET compare **un** diamètre
+sténosé à **un** diamètre de référence, pas une moyenne de série.
+
+**Le notebook a donc été supprimé** (`backend/training/` avec lui). Il ne documentait pas
+l'entraînement et dupliquait, dans une version fautive, du code testé ailleurs. Le garder
+revenait à maintenir une seconde implémentation du calcul métier, hors des tests et hors de
+l'architecture en couches.
+
+Ce qui remplace le notebook : **`backend/training/`**, un dossier qui tient enfin ce que son
+nom annonce. Il réunit tout ce qui touche au modèle hors du service — `dicom_series.py`
+(accès au dataset), `evaluate_model.py` (la mesure ci-dessous), `annotate.py` et `review.py`
+(l'étiquetage). `backend/tools/` garde ce qui ne concerne pas le modèle : la mesure du
+registre clinique.
+
+La règle reste celle de `dataset-linkage.py` : des scripts hors service, rejouables, qui ne
+sortent que des agrégats et alimentent un document.
+
+##### Fiabilité mesurée
+
+###### Pourquoi ni Dice ni IoU
+
+> **Cette impasse a depuis été levée.** La campagne d'annotation a produit la vérité terrain
+> qui manquait, et v2 a fini par être mesuré dessus : **Dice 0,027**. Ce qui suit décrit ce
+> qu'on pouvait mesurer avant, et pourquoi ces propriétés structurelles restent utiles —
+> elles portent sur le pipeline entier, pas sur le seul masque.
+
+Les deux métriques demandent une vérité terrain. **Le dataset CHU Nice n'en contient
+aucune** : ni masque de segmentation, ni contour tracé, ni degré de sténose (cf. l'annexe
+*Dataset*, ci-dessus, « Ce qui n'existe pas dans le tableur »). Annoter quelques dizaines de
+coupes demanderait un radiologue, pas un script.
+
+À défaut, `evaluate_model.py` mesure des **propriétés structurelles** que le masque doit
+respecter, et dont la violation casse le NASCET en aval :
+
+- **Bilatéralité** — les deux contours retenus encadrent la ligne médiane, un de chaque
+  côté. C'est l'hypothèse que fait `extract_carotid_areas` quand il les nomme « gauche » et
+  « droite ». Une carotide n'étant jamais médiane, un contour à moins de 10 px de l'axe ne
+  compte pas comme un côté.
+- **Plausibilité du calibre** — le diamètre équivalent, converti en millimètres par
+  `PixelSpacing`, doit tomber dans une fourchette anatomique. La carotide interne mesure
+  4 à 7 mm ; la fourchette retenue, 3 à 9 mm, est délibérément large.
+- **Détection** — combien de coupes rendent deux contours, un seul, ou aucun.
+
+###### L'échantillon
+
+**19 études, 380 coupes, 3 fenêtrages — soit 1 140 inférences.** Mesures du 2026-08-12.
+
+Les études sont prises à pas constant dans les 150 dossiers du dataset, et non les 19
+premières : des dossiers consécutifs partagent un lot d'export. 5 études tirées ont été
+écartées faute de série TSA. Dans chaque série, la **plage cervicale est celle que le produit
+analyse** — la détection de `NeckDetectionService` est portée dans l'outil avec ses seuils
+calibrés, sans quoi la mesure porterait sur des coupes intracrâniennes ou thoraciques que le
+client n'envoie jamais. 20 coupes réparties sur cette plage.
+
+| | Angio (300/120) | Tissus mous (350/70) | Contraste std (400/50) |
+|---|---|---|---|
+| Deux contours rendus | 73,4 % | 92,6 % | 92,4 % |
+| **dont bilatéraux** | **29,7 %** | **46,3 %** | **50,0 %** |
+| **dont du même côté** | **43,7 %** | **46,3 %** | **42,4 %** |
+| Un seul contour | 19,5 % | 6,6 % | 6,6 % |
+| Aucun contour | 7,1 % | 0,8 % | 1,1 % |
+| Diamètre équivalent médian | 10,21 mm | 11,98 mm | 12,27 mm |
+| Diamètre dans [3, 9] mm | 30,7 % | 22,1 % | 19,0 % |
+
+Trois lectures, dans l'ordre de gravité :
+
+1. **Le côté est faux quatre fois sur dix.** Sur le préréglage angiographique — celui conçu
+   pour les carotides — 43,7 % des coupes rendent deux contours **du même côté du patient**.
+   `extract_carotid_areas` les nomme malgré tout « gauche » et « droite », et NASCET est
+   calculé dessus. C'est exactement le cas que l'issue #11 désignait comme celui qui casse
+   tout en aval, et il est majoritaire face aux 29,7 % de coupes correctement bilatérales.
+2. **Le calibre n'est pas celui d'une lumière carotidienne.** La médiane du diamètre
+   équivalent est de 10 à 12 mm selon le fenêtrage, contre 4 à 7 mm pour une carotide
+   interne. Moins d'un contour sur trois tombe dans la fourchette large de 3 à 9 mm. Un
+   contour deux à trois fois trop large en diamètre est huit fois trop grand en aire : ce
+   n'est pas une lumière un peu débordante, c'est autre chose.
+3. **Le fenêtrage change tout.** Passer de l'angiographie au contraste standard fait varier
+   la bilatéralité de 29,7 % à 50,0 %. Le réglage d'affichage n'est pas censé décider de
+   l'anatomie : un modèle qui dépend à ce point du contraste d'entrée segmente des niveaux
+   de gris, pas des vaisseaux.
+
+###### Ce que montrent les masques
+
+Revue visuelle d'un échantillon **pré-spécifié** — une coupe à mi-plage cervicale par étude,
+la même position relative pour toutes, pour ne pas choisir les images après coup. **n = 18**,
+préréglage angiographique, classement correct / partiel / faux :
+
+| Classement | Effectif |
+|---|---|
+| Correct — deux contours sur les deux carotides | **2 / 18** |
+| Partiel — un côté juste, l'autre faux ou absent | **4 / 18** |
+| Faux — aucun contour sur une carotide | **12 / 18** |
+
+Les erreurs ne sont pas du bruit dispersé : ce sont quatre familles répétées.
+
+- **Le corps vertébral et le canal médullaire**, sur la ligne médiane, sont le contour le
+  plus fréquemment retenu. Étant souvent la plus grande tache du masque, ils gagnent le tri
+  par aire de `select_carotid_contours`.
+- **Les artefacts dentaires métalliques** produisent des traînées très brillantes que le
+  modèle segmente franchement. Sur ces coupes — fréquentes en angioscanner cervical — les
+  deux contours retenus sont deux artefacts.
+- **Les artères vertébrales** sont prises pour les carotides. Mêmes vaisseaux ronds et
+  contrastés, simplement plus proches de la ligne médiane, dans les foramens transverses.
+  Ce cas est le plus traître : le masque *paraît* bilatéral et plausible, mais NASCET est
+  calculé sur les mauvais vaisseaux.
+- **Les coupes sans détection** existent aussi, carotides pourtant visibles à l'œil.
+
+Le dénominateur commun : le modèle segmente **ce qui est brillant**, sans aucun a priori
+anatomique. Le dépôt le savait déjà qualitativement — `postprocess.py` note qu'« un masque
+réel ne porte pas deux taches mais des dizaines », et #46 a dû remplacer le tri par abscisse
+par un tri par aire pour écarter le bruit. Ce document ne fait qu'en donner l'ampleur : le
+tri par aire écarte le bruit, il ne le remplace pas par les bonnes structures.
+
+##### Conséquence
+
+**Les pourcentages NASCET et ECST affichés ne sont pas exploitables en l'état.** Ce n'est pas
+une réserve de principe sur un prototype académique, c'est la conclusion d'une mesure : sur
+le fenêtrage dédié aux carotides, moins d'une coupe sur trois fournit une paire correctement
+latéralisée, et le calibre segmenté n'est pas celui d'une lumière artérielle.
+
+Trois conséquences concrètes :
+
+1. **Un ré-entraînement est nécessaire.** Ce n'est pas une affaire de seuil ni de
+   post-traitement : aucun réglage de `select_carotid_contours` ne peut retrouver une
+   carotide que le masque n'a pas segmentée, ni écarter un corps vertébral qui est
+   légitimement la plus grande tache. La correction est en amont.
+2. **L'apprentissage supervisé demande un outil d'étiquetage**, qui n'existe pas dans le
+   dépôt et fait l'objet d'une issue séparée. Le constat de Gregory Galli est confirmé par
+   les faits : le modèle hérité *est* supervisé, mais ses annotations ont disparu, donc rien
+   ne permet de reprendre son entraînement — il faut ré-annoter.
+3. **Aucun modèle en aval ne peut s'entraîner sur ces mesures.** L'erreur de segmentation
+   s'ajouterait au bruit de l'issue opératoire, sur un dataset qui ne permettait déjà pas
+   d'apprendre la recommandation (annexe *Dataset*, ci-dessus).
+
+Ce qui **reste vrai** : les formules NASCET/ECST et la table de règles sont testées et
+justes. Le défaut est entièrement dans la mesure qui les alimente. Le jour où le masque sera
+fiable, rien en aval n'est à refaire.
+
+#### Le ré-entraînement : produire la vérité terrain qui manque
+
+Le ré-entraînement bute sur une seule chose — **il n'existe aucun masque de référence**, et
+ceux du modèle hérité sont perdus. Annoter 138 008 coupes à la main est hors de portée ;
+annoter deux points par étude ne l'est pas.
+
+##### L'idée : une carotide est un tube
+
+Entre deux coupes de 0,625 mm, une lumière carotidienne bouge de moins d'un millimètre. Un
+opérateur marque donc les deux lumières **une fois**, sur une coupe cervicale, et
+`backend/training/annotate.py` les suit vers le haut et vers le bas. Deux clics rendent
+quelques dizaines à quelques centaines de coupes étiquetées.
+
+La sélection est locale et contrainte : composante connexe dans la bande de densité de la
+lumière contrastée, cherchée dans un rayon de 5 mm autour du centroïde précédent.
+
+##### La propagation s'arrête plutôt que de deviner
+
+C'est la règle qui rend l'étiquetage utilisable. Cinq garde-fous, et leur violation met fin
+au suivi de ce côté-là, avec la raison écrite dans le manifeste :
+
+| Garde-fou | Valeur | Ce qu'il empêche |
+|---|---|---|
+| Densité de la lumière | 150 à 600 HU | Prendre l'os, une calcification ou du tissu mou |
+| Aire de section | 2 à 80 mm² | Prendre une trachée ou un grain de bruit |
+| Aire vs coupe précédente | × 3 au plus | Sauter sur une structure voisine |
+| Aire vs amorce | × 4 au plus | La dérive lente, qui ne casse aucun pas isolé |
+| Forme | rapport d'axes ≥ 0,35, remplissage ≥ 0,40 | Suivre une paroi ou un croissant |
+
+Les deux derniers ne sont pas décoratifs : sans eux, le suivi a réellement glissé sur le
+**voile du palais**, en grossissant de 10 % par coupe — chaque pas passait sous le seuil, et
+vingt coupes plus loin le masque n'était plus un vaisseau. C'est exactement le mode de
+défaillance qui produit un jeu d'entraînement empoisonné sans que personne le voie.
+
+Le plancher d'aire à 2 mm² est un choix métier, pas un réglage : **une sténose serrée donne
+une petite lumière**, et c'est précisément ce que le produit mesure. Un plancher à 5 mm²
+écartait une lumière de 2,5 mm — une sténose à 80 % — et le suivi se rabattait alors sur le
+vaisseau voisin.
+
+##### Pourquoi l'amorce n'est pas automatique — deux tentatives, deux échecs
+
+L'amorçage sans clic a été tenté, parce qu'il aurait supprimé la campagne d'annotation *et*
+rendu le U-Net inutile. Il ne marche pas, et la raison est instructive.
+
+**Première tentative — la symétrie.** Chercher la paire de lumières rondes, de calibre
+comparable, placée en miroir de part et d'autre de la ligne médiane. Sur 10 études, 9 paires
+trouvées, et **presque toutes fausses** : ce sont les **artères vertébrales**. Elles sont
+logées dans les foramens transverses, à position osseuse fixe — donc bien plus symétriques
+que les carotides, qui serpentent.
+
+**Seconde tentative — la contrainte antérieure.** Les vertébrales longent le corps vertébral,
+les carotides passent nettement devant. Ajouter « au moins 5 mm en avant du corps vertébral »
+fait tomber le taux à 7/10, sans lever le doute sur les paires retenues.
+
+**Conclusion : la géométrie ne distingue pas une carotide d'une vertébrale.** C'est
+exactement le mur sur lequel bute le U-Net (§ modes d'échec) — deux méthodes très
+différentes, la même confusion anatomique.
+
+L'amorce automatique est donc conservée comme **proposition**, jamais comme vérité :
+`annotate.py` la pré-affiche, l'opérateur valide d'une touche ou corrige d'un clic, et le
+manifeste enregistre lequel des deux s'est produit (`seeds_from_proposal`). C'est le seul
+endroit de la chaîne où un jugement humain est irremplaçable, et il coûte deux clics.
+
+##### Aucun masque non relu n'entre dans l'entraînement
+
+`annotate.py` écrit `reviewed: false` dans le manifeste. Seul `review.py` le passe à `true`,
+après que l'opérateur a parcouru les planches de contact et écarté les coupes douteuses. La
+construction du jeu d'entraînement refusera toute étude non relue.
+
+C'est **la** différence avec l'étiquetage qui a produit le modèle actuel : la propagation est
+une hypothèse de machine tant qu'un humain ne l'a pas regardée.
+
+##### La chaîne complète
+
+`dataset.py` assemble les études relues, **découpées par patient et jamais par coupe** :
+deux coupes adjacentes du même patient sont quasi identiques, les répartir des deux côtés
+du split fabriquerait un score de validation flatteur et faux.
+
+Il applique une seconde règle, découverte à la relecture : **une coupe n'entre que si les
+deux carotides y sont étiquetées**. La propagation s'arrête rarement au même niveau des deux
+côtés ; garder une coupe à moitié étiquetée apprendrait au modèle que la carotide non
+masquée est du fond — un faux négatif enseigné, sur l'objet même qu'il doit trouver. Sur
+l'étude d'essai la plus longue, cette règle ramène 285 coupes propagées à 103 utilisables.
+
+`train.py` reconstruit l'architecture héritée (32/64/128/256, décodeur symétrique) — rien
+dans la mesure ne l'accuse : le modèle hérité a échoué faute de vérité terrain, pas faute de
+capacité. Changer les deux à la fois n'expliquerait ni l'un ni l'autre.
+
+**Le jeu de test est noté une fois, à la fin.** Dice et IoU sur des études jamais vues sont
+le chiffre que l'issue #11 réclamait sans pouvoir le calculer. S'y ajuster transformerait la
+dernière mesure honnête en une mesure flatteuse de plus.
+
+##### Ce qui reste à faire
+
+La campagne a été menée : 47 études relues, 8 200 coupes bilatérales, et v3 en est sorti. Ce
+qui reste tient en trois points, du plus bloquant au moins.
+
+- **Refaire la campagne avant d'envisager un v4.** Les annotations produites plafonnent à
+  50 % de NASCET par construction, donc aucun modèle qui en apprend ne peut rapporter une
+  sténose opérable. Le garde-fou fautif est corrigé, mais tant que la propagation n'a pas été
+  rejouée, le plafond tient. Et le correctif seul ne suffira pas : vingt réglages balayés
+  n'ont jamais dépassé 22,7 % — le verrou est la **méthode** d'annotation, suivi d'une
+  composante connexe coupe à coupe depuis une amorce unique.
+- **Faire valider un échantillon de masques par un référent médical.** Ce point n'est pas une
+  précaution de forme : les deux tentatives d'amorçage automatique ont montré que la
+  distinction carotide / artère vertébrale ne se déduit pas de la géométrie. Un jeu
+  d'entraînement amorcé sur les vertébrales apprendrait au modèle à se tromper avec
+  constance — le défaut exact qu'on répare. Personne dans l'équipe n'est radiologue ; cette
+  validation ne peut pas être faite en interne.
+- **Le jeu reste biaisé vers les anatomies faciles.** Les études qu'on n'a pas su annoter
+  avec certitude (patient tourné, amas artère / veine / branche externe) ont été écartées.
+  Les écarter plutôt que deviner est cohérent avec le reste de la chaîne, mais cela se dit :
+  à corriger par un annotateur compétent, pas par un seuil.
+
+#### Rejouer la mesure
+
+```
+backend/.venv/Scripts/pip install pydicom
+
+backend/.venv/Scripts/python backend/training/annotate.py --study 0 --seed-slice 265
+backend/.venv/Scripts/python backend/training/screen_annotations.py
+backend/.venv/Scripts/python backend/training/review.py --study 0
+backend/.venv/Scripts/python backend/training/review.py --study 0 --reject 245,246 --approve
+backend/.venv/Scripts/python backend/training/dataset.py
+backend/.venv/Scripts/python backend/training/train.py --epochs 40
+
+backend/.venv/Scripts/python backend/training/compare_models.py
+backend/.venv/Scripts/python backend/training/evaluate_model.py --studies 24 --slices 20
+backend/.venv/Scripts/python backend/training/evaluate_model.py --nascet --studies 10
+```
+
+Les deux derniers sont les mesures : `compare_models.py` donne Dice et IoU de chaque modèle
+sur le même jeu de test, seuil balayé **sur la validation** ; `evaluate_model.py` mesure les
+propriétés structurelles à travers le pipeline de production, et avec `--nascet` confronte les
+degrés produits au registre opératoire. `evaluate_model.py` prend par défaut le modèle que le
+service charge, pour qu'il ne mesure jamais autre chose que ce qui tourne.
+
+Sans interface graphique, `annotate.py --study N --candidates` numérote les lumières de la
+coupe d'amorce et rend leur aire **et leur densité** ; `--pick i,j` en désigne deux. La
+densité est le discriminant qui manquait : ces acquisitions sont en phase artérielle, la
+carotide est opacifiée et la jugulaire voisine ne l'est pas encore. Ni la forme ni la
+symétrie ne séparent les deux, une médiane de 300 HU contre 180 HU le fait.
+
+Chacun des trois outils porte un `--self-check` qui vérifie sa logique sans dataset.
+
+`--dump <dossier>` (évaluation), les masques et les planches de relecture **contiennent des
+images patient** : ils vont dans `data/`, qui n'est jamais commité, et nulle part ailleurs.

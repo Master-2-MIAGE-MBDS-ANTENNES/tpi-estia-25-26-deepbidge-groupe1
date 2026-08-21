@@ -75,7 +75,7 @@ public class NeckDetectionServiceTests
     }
 
     // Canary: these numbers are a measurement, not a preference. Changing one means
-    // re-running tools/neck-validation.cs and updating HISTORY.md.
+    // re-running tools/neck-validation.cs and recording the new calibration.
     [Fact]
     public void Defaults_MatchTheCalibrationRecordedInHistory()
     {

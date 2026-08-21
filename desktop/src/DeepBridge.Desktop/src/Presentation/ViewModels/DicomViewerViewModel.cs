@@ -414,8 +414,8 @@ public partial class DicomViewerViewModel : ObservableObject
 
         if (!userAsked && !StenosisApi.IsLoopback)
         {
-            // docs/COMPLIANCE.md §4: sending slices without an explicit action is only
-            // acceptable while the service stays on this machine.
+            // Sending slices without an explicit action is only acceptable while the service
+            // stays on this machine.
             Analysis.Status = $"Le service ({StenosisApi.BaseUrl}) n'est pas sur cette machine : "
                             + "l'envoi des coupes demande votre accord.";
             Analysis.CanRetry = true;

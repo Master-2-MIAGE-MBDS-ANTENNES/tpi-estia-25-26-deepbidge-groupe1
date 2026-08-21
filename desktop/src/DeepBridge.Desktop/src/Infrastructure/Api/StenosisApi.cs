@@ -22,7 +22,7 @@ public static class StenosisApi
         Environment.GetEnvironmentVariable(BaseUrlVariable) is { Length: > 0 } url ? url : DefaultBaseUrl;
 
     /// <summary>Analysing without an explicit user action is only acceptable while nothing
-    /// leaves the machine (docs/COMPLIANCE.md §4).</summary>
+    /// leaves the machine.</summary>
     public static bool IsLoopback => IsLoopbackUrl(BaseUrl);
 
     public static bool IsLoopbackUrl(string url) =>

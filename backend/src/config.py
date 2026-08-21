@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     allowed_origins: Annotated[list[str], NoDecode] = []
     # Loopback service: a bigger request costs memory, not network. 128 MiB covers the
     # widest full TSA series measured (1400 slices, ~94 MiB encoded) with margin, so a
-    # cervical range never has to be decimated. Measurement in docs/HISTORY.md (#45).
+    # cervical range never has to be decimated (#45).
     max_content_length_bytes: int = 128 * 1024 * 1024
     host: str = "127.0.0.1"
     port: int = 8000
