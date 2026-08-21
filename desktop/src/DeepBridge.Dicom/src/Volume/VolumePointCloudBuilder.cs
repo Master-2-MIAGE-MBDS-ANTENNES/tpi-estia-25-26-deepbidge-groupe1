@@ -1,3 +1,4 @@
+using System.Numerics;
 using DeepBridge.Dicom.Imaging;
 using DeepBridge.Dicom.Models;
 
@@ -20,7 +21,9 @@ public static class VolumePointCloudBuilder
         byte intensityThreshold = 40,
         int pixelStride = 2,
         int? windowWidth = null,
-        int? windowCenter = null)
+        int? windowCenter = null,
+        bool preserveAllVoxels = false,
+        IReadOnlyList<VolumeMask>? masks = null)
     {
         if (slices.Length == 0)
         {
@@ -43,13 +46,23 @@ public static class VolumePointCloudBuilder
             pixelStride++;
         }
 
-        var positions = new List<float>();
-        var intensities = new List<float>();
+        int capacity = (int)Math.Min(MaxPoints, candidates / ((long)pixelStride * pixelStride));
+        var positions = new List<float>(capacity * 3);
+        var intensities = new List<float>(capacity);
+        var hounsfieldValues = new List<float>(capacity);
+        var sliceCoordinates = new List<float>(capacity);
+        var carotidPositions = new List<float>();
+        var carotidSliceCoordinates = new List<float>();
+        var maskBySlice = masks?.ToDictionary(mask => mask.SliceIndex);
 
         for (int index = minSlice; index <= maxSlice; index++)
         {
             var slice = slices[index];
-            var grayscale = DicomWindowRenderer.ConvertToGrayscaleBytes(slice, windowWidth, windowCenter);
+            var hounsfield = DicomWindowRenderer.ConvertToHounsfieldValues(slice);
+            var grayscale = DicomWindowRenderer.WindowHounsfieldValues(
+                hounsfield,
+                Math.Max(1, windowWidth ?? slice.WindowWidth),
+                windowCenter ?? slice.WindowCenter);
             var geometry = SliceGeometry.For(slice, index - minSlice, sliceCount);
 
             for (int row = 0; row < slice.Rows; row += pixelStride)
@@ -58,7 +71,7 @@ public static class VolumePointCloudBuilder
                 for (int column = 0; column < slice.Columns; column += pixelStride)
                 {
                     byte intensity = grayscale[rowOffset + column];
-                    if (intensity < intensityThreshold)
+                    if (!preserveAllVoxels && intensity < intensityThreshold)
                     {
                         continue;
                     }
@@ -68,12 +81,40 @@ public static class VolumePointCloudBuilder
                     positions.Add(y);
                     positions.Add(z);
                     intensities.Add(intensity / 255f);
+                    hounsfieldValues.Add(hounsfield[rowOffset + column]);
+                    sliceCoordinates.Add(index);
+                }
+            }
+
+            if (maskBySlice?.GetValueOrDefault(index) is { } volumeMask)
+            {
+                for (int maskRow = 0; maskRow < volumeMask.Height; maskRow++)
+                {
+                    for (int maskColumn = 0; maskColumn < volumeMask.Width; maskColumn++)
+                    {
+                        if (!volumeMask.Contains(maskColumn, maskRow))
+                        {
+                            continue;
+                        }
+
+                        int row = Math.Clamp((int)((maskRow + 0.5) * slice.Rows / volumeMask.Height), 0, slice.Rows - 1);
+                        int column = Math.Clamp((int)((maskColumn + 0.5) * slice.Columns / volumeMask.Width), 0, slice.Columns - 1);
+                        var (x, y, z) = geometry.Locate(slice, row, column);
+                        carotidPositions.Add(x);
+                        carotidPositions.Add(y);
+                        carotidPositions.Add(z);
+                        carotidSliceCoordinates.Add(index);
+                    }
                 }
             }
         }
 
-        FitInUnitCube(positions);
-        return new VolumePointCloud(positions.ToArray(), intensities.ToArray());
+        var transform = FitInUnitCube(positions);
+        ApplyTransform(carotidPositions, transform);
+        return new VolumePointCloud(
+            positions.ToArray(), intensities.ToArray(), hounsfieldValues.ToArray(),
+            sliceCoordinates.ToArray(), carotidPositions.ToArray(),
+            carotidSliceCoordinates.ToArray(), transform);
     }
 
     /// <summary>
@@ -143,11 +184,11 @@ public static class VolumePointCloudBuilder
 
     // Centre on the bounding box and divide by its longest side, so the camera's fixed distance
     // frames any series. One divisor for all three axes keeps the aspect ratio.
-    private static void FitInUnitCube(List<float> positions)
+    private static VolumeTransform FitInUnitCube(List<float> positions)
     {
         if (positions.Count == 0)
         {
-            return;
+            return VolumeTransform.Identity;
         }
 
         Span<float> minimum = [float.MaxValue, float.MaxValue, float.MaxValue];
@@ -175,6 +216,19 @@ public static class VolumePointCloudBuilder
         for (int i = 0; i < positions.Count; i++)
         {
             positions[i] = (positions[i] - centre[i % 3]) / divisor;
+        }
+
+        return new VolumeTransform(new Vector3(centre[0], centre[1], centre[2]), divisor);
+    }
+
+    private static void ApplyTransform(List<float> positions, VolumeTransform transform)
+    {
+        for (int i = 0; i < positions.Count; i += 3)
+        {
+            var point = transform.Normalize(new Vector3(positions[i], positions[i + 1], positions[i + 2]));
+            positions[i] = point.X;
+            positions[i + 1] = point.Y;
+            positions[i + 2] = point.Z;
         }
     }
 }

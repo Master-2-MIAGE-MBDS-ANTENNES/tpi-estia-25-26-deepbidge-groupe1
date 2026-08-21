@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Numerics;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Media.Imaging;
@@ -89,6 +90,20 @@ public partial class DicomViewerViewModel : ObservableObject
     /// <summary>Display only. Hiding the overlay never changes a measurement.</summary>
     [ObservableProperty]
     private bool _showMask = true;
+
+    [ObservableProperty]
+    private int _slicePaletteIndex;
+
+    [ObservableProperty]
+    private bool _isDrawingCutLine;
+
+    public IReadOnlyList<string> SlicePaletteOptions { get; } =
+        ["Niveaux de gris", "Niveaux inverses", "Fer chaud"];
+
+    public double ImageAspectRatio =>
+        Dicoms.Length > 0 && CurrentSlice >= 0 && CurrentSlice < Dicoms.Length && Dicoms[CurrentSlice].Rows > 0
+            ? (double)Dicoms[CurrentSlice].Columns / Dicoms[CurrentSlice].Rows
+            : 1.0;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowSlice))]
@@ -271,7 +286,9 @@ public partial class DicomViewerViewModel : ObservableObject
             return;
         }
 
-        SliceImage = AvaloniaBitmapConverter.ConvertToAvaloniaBitmap(slice, WindowWidth, WindowCenter);
+        SliceImage = AvaloniaBitmapConverter.ConvertToAvaloniaBitmap(
+            slice, WindowWidth, WindowCenter, (SlicePalette)Math.Clamp(SlicePaletteIndex, 0, 2));
+        OnPropertyChanged(nameof(ImageAspectRatio));
 
         RenderMask();
     }
@@ -318,14 +335,22 @@ public partial class DicomViewerViewModel : ObservableObject
 
     partial void OnShowMaskChanged(bool value) => RenderMask();
 
+    partial void OnSlicePaletteIndexChanged(int value) => Render();
+
     partial void OnMinSliceChanged(int value) => OnRangeChanged();
 
     partial void OnMaxSliceChanged(int value) => OnRangeChanged();
 
     // The range control used to move without ever reaching the analysis: the button is how the
     // user sends the range they actually want.
-    private void OnRangeChanged() =>
+    private void OnRangeChanged()
+    {
         Analysis.RangeChanged = Analysis.RangeDiffersFrom(MinSlice, MaxSlice);
+        if (Dicoms.Length > 0)
+        {
+            Volume.UpdateAnalysisRange(Dicoms.Length, MinSlice, MaxSlice);
+        }
+    }
 
     partial void OnSelectedWindowingOptionChanged(WindowingOption? value)
     {
@@ -339,12 +364,48 @@ public partial class DicomViewerViewModel : ObservableObject
     {
         if (value && Dicoms.Length > 0)
         {
-            _ = Volume.BuildAsync(
-                Dicoms,
-                Math.Max(0, MinSlice - 1),
-                Math.Min(Dicoms.Length - 1, MaxSlice - 1));
+            Volume.InitializeRange(Dicoms.Length, MinSlice, MaxSlice);
+            if (Volume.PointCloud is null)
+            {
+                _ = BuildVolumeAsync();
+            }
         }
     }
+
+    private IReadOnlyList<DeepBridge.Dicom.Volume.VolumeMask> DecodeVolumeMasks() =>
+        Analysis.Masks.Select((png, index) =>
+            AvaloniaBitmapConverter.DecodeVolumeMask(
+                png, Analysis.FirstSliceIndex + (index * Analysis.Stride))).ToArray();
+
+    private Task BuildVolumeAsync(CancellationToken cancellationToken = default) =>
+        Volume.BuildAsync(Dicoms, DecodeVolumeMasks(), cancellationToken);
+
+    [RelayCommand]
+    private async Task DefineCutLineAsync()
+    {
+        if (Dicoms.Length == 0) return;
+        Volume.InitializeRange(Dicoms.Length, MinSlice, MaxSlice);
+        if (Volume.PointCloud is null)
+        {
+            await BuildVolumeAsync();
+        }
+        IsDrawingCutLine = Volume.PointCloud is not null;
+    }
+
+    public async Task ApplyCutLineAsync(double startX, double startY, double endX, double endY)
+    {
+        if (Dicoms.Length == 0) return;
+        if (Volume.PointCloud is null) await BuildVolumeAsync();
+        bool applied = Volume.ApplyCutLine(
+            Dicoms[CurrentSlice], CurrentSlice, Dicoms.Length,
+            new Vector2((float)startX, (float)startY),
+            new Vector2((float)endX, (float)endY));
+        IsDrawingCutLine = false;
+        if (applied) ShowVolume = true;
+    }
+
+    [RelayCommand]
+    private void CancelCutLine() => IsDrawingCutLine = false;
 
     // Sets an explicit target rather than letting the 2D/3D buttons toggle their own state: a
     // plain two-way IsChecked binding on paired ToggleButtons let clicking the already-active one
@@ -362,6 +423,7 @@ public partial class DicomViewerViewModel : ObservableObject
         }
 
         SelectedWindowingOption = null;
+        SlicePaletteIndex = 0;
         MinSlice = 1;
         MaxSlice = Dicoms.Length;
         WindowCenter = Dicoms[CurrentSlice].WindowCenter;
@@ -396,6 +458,7 @@ public partial class DicomViewerViewModel : ObservableObject
         CurrentSlice = result.BestSlice;
         MinSlice = result.NeckTop;
         MaxSlice = result.NeckBottom;
+        Volume.InitializeRange(Dicoms.Length, MinSlice, MaxSlice);
     }
 
     /// <summary>
@@ -438,6 +501,10 @@ public partial class DicomViewerViewModel : ObservableObject
             ApplyNeckDetectionResult(neck);
             await Analysis.AnalyzeAsync(Dicoms, MinSlice, MaxSlice, cancellationToken);
             RenderMask();
+            if (Volume.PointCloud is not null)
+            {
+                await BuildVolumeAsync(cancellationToken);
+            }
         }
         catch (OperationCanceledException)
         {

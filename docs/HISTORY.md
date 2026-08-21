@@ -11,6 +11,70 @@ L'état d'origine du dépôt, avant la refonte, reste accessible via le tag Git
 
 ---
 
+## 2026-08-21 — La vue 3D devient un outil d’exploration volumique en HU
+
+La première vue 3D était un nuage de points en niveaux de gris : points carrés de
+2,5 pixels, une intensité fenêtrée par point, rotation orbitale et zoom uniquement. Elle
+servait d’aperçu technique, mais ne donnait ni une perception suffisante de la profondeur
+ni les réglages nécessaires à l’exploration d’un scanner cervical. Sa plage de coupes était
+également liée à celle de l’analyse, et la segmentation n’était visible qu’en 2D.
+
+Les données volumiques conservent désormais la valeur physique en unités Hounsfield et
+l’indice de coupe source de chaque voxel échantillonné. L’orientation, la position,
+l’espacement des pixels et la géométrie DICOM restent la source de vérité. Une même
+transformation espace patient → espace de rendu est partagée par l’anatomie, la
+segmentation et les plans de coupe. L’échantillonnage reste limité à quatre millions de
+points anatomiques : le constructeur augmente son pas avant l’allocation et ne décode
+chaque coupe en HU qu’une seule fois.
+
+Le moteur OpenGL fournit maintenant :
+
+- des sprites circulaires toujours orientés vers la caméra, avec éclairage sphérique et
+  taille adaptée à la perspective ;
+- une vraie fusion alpha et des bords adoucis à la place du tramage bruité ;
+- des paramètres indépendants de centre HU, largeur HU, opacité, taille des points et
+  palette 3D, transmis comme uniformes GPU ;
+- la rotation, le zoom et le déplacement du point de vue avec Maj+glisser ou le bouton
+  central ;
+- une découpe GPU par plage de coupes inclusive et par plan arbitraire ;
+- une grille cyan représentant le plan de coupe actif ;
+- une couche carotidienne cyan reconstruite à partir des masques binaires de l’API, dont
+  l’affichage peut être désactivé.
+
+La découpe d’affichage est volontairement séparée de l’analyse clinique. Elle est
+initialisée depuis la plage analysée, puis devient un état local : la modifier ne renvoie
+jamais d’images au service. La couche carotidienne utilise uniquement les masques
+réellement retournés, en respectant le pas d’échantillonnage de l’API. Les coupes absentes
+ne sont pas interpolées et les côtés gauche/droit ne sont pas inventés, car le contrat
+actuel renvoie un seul masque binaire combiné.
+
+Une ligne tracée sur la coupe 2D courante peut définir le plan de coupe. Le calque tient
+compte des bandes ajoutées par l’affichage uniforme de l’image, convertit ses deux
+extrémités normalisées dans la géométrie patient DICOM, prolonge la ligne suivant la
+normale de la coupe et renseigne le même modèle azimut/élévation/décalage en millimètres
+que les réglages numériques 3D. Le côté conservé peut être inversé.
+
+Les palettes 2D et 3D sont indépendantes et n’agissent que sur l’affichage. Les images
+envoyées à l’API restent en niveaux de gris avec le fenêtrage clinique sélectionné. Les
+réglages 3D ont été déplacés hors de la surface OpenGL vers la barre latérale principale
+après constat que la surface GL capturait les interactions souris et tactiles au-dessus
+d’eux.
+
+La construction est effectuée en arrière-plan, peut être annulée et rejette les résultats
+devenus obsolètes. Basculer entre les vues ou modifier un réglage GPU ne reconstruit pas le
+volume. Un nouveau résultat d’analyse ne déclenche une reconstruction que si un volume
+existant doit recevoir la nouvelle géométrie carotidienne.
+
+Vérification : 61 tests DICOM/métier et 82 tests bureau passent, soit 143 tests. Ils couvrent
+notamment le décodage HU physique, les pixels stockés signés, le budget de points,
+l’orientation, le placement des masques, la construction des plans, l’indépendance de la
+plage, les remises à zéro et l’initialisation progressive. La solution Release compile avec
+les avertissements traités comme des erreurs : zéro avertissement et zéro erreur.
+
+Description détaillée et notes de maintenance : [visualiseur 3D](3d%20viewer.md).
+
+---
+
 ## 2026-08-17 — Vingt réglages balayés : ce n'est pas une question de réglage
 
 Le garde-fou rendu unidirectionnel levait un plafond démontré, mais **ne changeait rien en

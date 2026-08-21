@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Runtime.InteropServices;
 using Avalonia;
@@ -5,28 +6,50 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using DeepBridge.Dicom.Imaging;
 using DeepBridge.Dicom.Models;
+using DeepBridge.Dicom.Volume;
 
 namespace DeepBridge.Desktop.Infrastructure.Rendering;
+
+public enum SlicePalette
+{
+    Grayscale,
+    Inverted,
+    HotIron,
+}
 
 // Turns a windowed DICOM slice into an Avalonia Bitmap, keeping Avalonia out of DeepBridge.Dicom.
 public class AvaloniaBitmapConverter
 {
-    public static Bitmap ConvertToAvaloniaBitmap(DicomMetadata metadata, int? windowWidth = null, int? windowCenter = null)
+    public static Bitmap ConvertToAvaloniaBitmap(
+        DicomMetadata metadata,
+        int? windowWidth = null,
+        int? windowCenter = null,
+        SlicePalette palette = SlicePalette.Grayscale)
     {
         var grayscale = DicomWindowRenderer.ConvertToGrayscaleBytes(metadata, windowWidth, windowCenter);
-        return ToBitmap(grayscale, metadata.Columns, metadata.Rows);
+        return ToBitmap(grayscale, metadata.Columns, metadata.Rows, palette);
     }
 
-    private static Bitmap ToBitmap(byte[] grayscale, int width, int height)
+    private static Bitmap ToBitmap(
+        byte[] grayscale, int width, int height, SlicePalette palette = SlicePalette.Grayscale)
     {
         var rgba = new byte[grayscale.Length * 4];
         for (int i = 0, j = 0; i < grayscale.Length; i++, j += 4)
         {
             byte v = grayscale[i];
-            rgba[j] = v;       // B
-            rgba[j + 1] = v;   // G
-            rgba[j + 2] = v;   // R
-            rgba[j + 3] = 255; // A
+            (byte red, byte green, byte blue) = palette switch
+            {
+                SlicePalette.Inverted => ((byte)(255 - v), (byte)(255 - v), (byte)(255 - v)),
+                SlicePalette.HotIron => (
+                    (byte)Math.Min(255, v * 3),
+                    (byte)Math.Clamp((v * 3) - 255, 0, 255),
+                    (byte)Math.Clamp((v * 3) - 510, 0, 255)),
+                _ => (v, v, v),
+            };
+            rgba[j] = blue;
+            rgba[j + 1] = green;
+            rgba[j + 2] = red;
+            rgba[j + 3] = 255;
         }
 
         var bmp = new WriteableBitmap(
@@ -71,6 +94,22 @@ public class AvaloniaBitmapConverter
     }
 
     private const byte MaskThreshold = 128;
+
+    public static VolumeMask DecodeVolumeMask(byte[] png, int sliceIndex)
+    {
+        using var stream = new MemoryStream(png);
+        using var decoded = WriteableBitmap.Decode(stream);
+        int width = decoded.PixelSize.Width;
+        int height = decoded.PixelSize.Height;
+        var pixels = new bool[width * height];
+        using (var frame = decoded.Lock())
+        {
+            ReadMask(frame, pixels, width, height);
+        }
+
+        return new VolumeMask(sliceIndex, width, height, pixels);
+    }
+
 
     /// <summary>The segmentation mask as an opaque red outline. An outline and not a fill: a
     /// fill hides the wall whose thickness the practitioner is judging.</summary>

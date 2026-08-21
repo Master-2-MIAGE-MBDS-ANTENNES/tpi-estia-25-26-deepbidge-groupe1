@@ -4,6 +4,7 @@
              xmlns:vm="using:DeepBridge.Desktop.Presentation.ViewModels"
              xmlns:views="using:DeepBridge.Desktop.Presentation.Views"
              xmlns:conv="using:DeepBridge.Desktop.Presentation.Converters"
+             xmlns:rendering="using:DeepBridge.Desktop.Infrastructure.Rendering"
              x:Class="DeepBridge.Desktop.Presentation.Views.StudyView"
              x:DataType="vm:DicomViewerViewModel">
     <UserControl.Resources>
@@ -24,7 +25,8 @@
                  different questions. The old split put analysis controls in a strip stretched to
                  the image's own width, which is also what made sliders look absurdly long. -->
             <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
-                <StackPanel Spacing="14">
+                <Grid>
+                <StackPanel Spacing="14" IsVisible="{Binding !ShowVolume}">
                     <StackPanel Spacing="4">
                         <TextBlock Classes="Caption" Text="RÉGLAGE DE L'IMAGE"/>
                         <TextBlock Classes="Small Muted" Margin="0,0,0,4" TextWrapping="Wrap"
@@ -50,6 +52,11 @@
                                   HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                   ToolTip.Tip="Couples centre/largeur usuels. « Angiographie (carotides) » est celui adapté à cet examen."/>
 
+                        <TextBlock Classes="Small Muted" Text="Palette 2D" Margin="0,6,0,2"/>
+                        <ComboBox ItemsSource="{Binding SlicePaletteOptions}"
+                                  SelectedIndex="{Binding SlicePaletteIndex}"
+                                  HorizontalAlignment="Stretch"/>
+
                         <!-- Right under what it resets, not stranded at the bottom of the column. -->
                         <Button Classes="Outline" Content="Réinitialiser les réglages"
                                 HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
@@ -61,11 +68,21 @@
 
                     <!-- Only shown once there is a mask to toggle: before the first result, this
                          checkbox controlled nothing and just sat there looking like it should. -->
-                    <StackPanel Spacing="6" IsVisible="{Binding !!Analysis.Sides.Count}">
+                    <StackPanel Spacing="6">
                         <TextBlock Classes="Caption" Text="AFFICHAGE"/>
-                        <CheckBox IsChecked="{Binding ShowMask}"
+                        <CheckBox IsChecked="{Binding ShowMask}" IsVisible="{Binding !!Analysis.Sides.Count}"
                                   Content="Contour de segmentation"
                                   ToolTip.Tip="Décocher pour voir la coupe seule. N'agit que sur l'affichage : les mesures ne changent pas."/>
+                        <Button Classes="Outline" Content="Définir un plan de coupe 3D"
+                                Command="{Binding DefineCutLineCommand}"
+                                ToolTip.Tip="Tracez une ligne sur la coupe 2D pour créer un plan dans le volume."/>
+                        <Button Classes="Outline" Content="Annuler le tracé"
+                                IsVisible="{Binding IsDrawingCutLine}"
+                                Command="{Binding CancelCutLineCommand}"/>
+                        <TextBlock Classes="Small" Foreground="{StaticResource OnImage}"
+                                   IsVisible="{Binding IsDrawingCutLine}"
+                                   Text="Glissez sur l'image pour tracer la ligne de coupe."
+                                   TextWrapping="Wrap"/>
                     </StackPanel>
 
                     <Separator IsVisible="{Binding !!Analysis.Sides.Count}"/>
@@ -83,6 +100,51 @@
                     </StackPanel>
 
                 </StackPanel>
+
+                <StackPanel Spacing="8" DataContext="{Binding Volume}" x:DataType="vm:Volume3DViewModel"
+                            IsVisible="{Binding $parent[UserControl].((vm:DicomViewerViewModel)DataContext).ShowVolume}">
+                    <TextBlock Classes="Caption" Text="RENDU 3D"/>
+                    <TextBlock Classes="Small Muted" Text="Palette"/>
+                    <ComboBox ItemsSource="{Binding PaletteOptions}" SelectedIndex="{Binding PaletteIndex}"/>
+                    <CheckBox Content="Afficher la carotide" IsChecked="{Binding ShowCarotidOverlay}"
+                              IsEnabled="{Binding HasCarotidOverlay}"/>
+                    <TextBlock Classes="Small Muted" Text="{Binding HuCenter, StringFormat='Centre HU : {0:0}'}"/>
+                    <Slider Value="{Binding HuCenter}" Minimum="-1024" Maximum="3071"/>
+                    <TextBlock Classes="Small Muted" Text="{Binding HuWidth, StringFormat='Largeur HU : {0:0}'}"/>
+                    <Slider Value="{Binding HuWidth}" Minimum="1" Maximum="4000"/>
+                    <TextBlock Classes="Small Muted" Text="{Binding VoxelOpacity, StringFormat='Opacité : {0:P0}'}"/>
+                    <Slider Value="{Binding VoxelOpacity}" Minimum="0.02" Maximum="1"/>
+                    <TextBlock Classes="Small Muted" Text="{Binding PointSize, StringFormat='Lissage / taille : {0:0.0}'}"/>
+                    <Slider Value="{Binding PointSize}" Minimum="1" Maximum="12"/>
+
+                    <Separator Margin="0,5"/>
+                    <TextBlock Classes="Caption" Text="PLAGE D'AFFICHAGE"/>
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                        <NumericUpDown Value="{Binding MinimumSlice}" Minimum="1"
+                                       Maximum="{Binding TotalSlices}" FormatString="0"/>
+                        <NumericUpDown Grid.Column="1" Value="{Binding MaximumSlice}" Minimum="1"
+                                       Maximum="{Binding TotalSlices}" FormatString="0"/>
+                    </Grid>
+                    <TextBlock Classes="Small Muted" Text="{Binding RangeLabel}" HorizontalAlignment="Center"/>
+                    <Button Classes="Outline" Content="Reprendre la plage d'analyse"
+                            Command="{Binding ResetRangeFromAnalysisCommand}"/>
+
+                    <Separator Margin="0,5"/>
+                    <CheckBox Content="Plan de coupe actif" IsChecked="{Binding PlaneEnabled}"/>
+                    <TextBlock Classes="Small Muted" Text="{Binding PlaneAzimuth, StringFormat='Azimut : {0:0}°'}"/>
+                    <Slider Value="{Binding PlaneAzimuth}" Minimum="-180" Maximum="180"/>
+                    <TextBlock Classes="Small Muted" Text="{Binding PlaneElevation, StringFormat='Élévation : {0:0}°'}"/>
+                    <Slider Value="{Binding PlaneElevation}" Minimum="-90" Maximum="90"/>
+                    <TextBlock Classes="Small Muted" Text="{Binding PlaneOffsetMm, StringFormat='Décalage : {0:0} mm'}"/>
+                    <Slider Value="{Binding PlaneOffsetMm}" Minimum="-300" Maximum="300"/>
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                        <Button Classes="Outline" Content="Inverser" Command="{Binding FlipPlaneCommand}"/>
+                        <Button Grid.Column="1" Classes="Outline" Content="Effacer" Command="{Binding ResetPlaneCommand}"/>
+                    </Grid>
+                    <Button Classes="Outline" Content="Réinitialiser la caméra" Command="{Binding ResetCameraCommand}"/>
+                    <Button Classes="Outline" Content="Réinitialiser la 3D" Command="{Binding ResetSettingsCommand}"/>
+                </StackPanel>
+                </Grid>
             </ScrollViewer>
 
             <!-- Centre: the slice, or the volume built from the same range. -->
@@ -132,6 +194,10 @@
                                        IsVisible="{Binding MaskHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                        VerticalAlignment="Top" HorizontalAlignment="Center"
                                        Margin="0,8,0,0" Foreground="{StaticResource OnImage}"/>
+                            <rendering:CutLineOverlayControl x:Name="CutLineOverlay"
+                                       ImageAspectRatio="{Binding ImageAspectRatio}"
+                                       IsLineVisible="{Binding Volume.PlaneEnabled}"
+                                       IsHitTestVisible="{Binding IsDrawingCutLine}"/>
                         </Grid>
                     </Border>
 
