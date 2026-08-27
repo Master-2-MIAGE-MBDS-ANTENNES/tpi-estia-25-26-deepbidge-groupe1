@@ -11,6 +11,69 @@ L'état d'origine du dépôt, avant la refonte, reste accessible via le tag Git
 
 ---
 
+## 2026-08-27 — Les coupes suivent le sens arrière-vers-avant de la caméra
+
+Le nuage est stocké dans un ordre DICOM fixe. Avec une fusion alpha unique, passer du haut
+vers le bas pouvait inverser l’ordre logique de composition : l’arrière semblait remplacer
+la face observée. Deux corrections générales ont été évaluées puis rejetées. L’écriture de
+profondeur rendait une moitié noire, car un voxel sombre bloquait les os situés derrière.
+La composition prémultipliée avant-vers-arrière rendait au contraire le volume trop clair,
+car le tampon complet n’est pas strictement trié le long de la caméra.
+
+La solution retenue restaure la fusion alpha qui donnait la bonne tonalité et exploite la
+structure réelle des données. Lors du chargement, les plages contiguës de points sont
+indexées par coupe source et la direction première-coupe vers dernière-coupe est mémorisée.
+À chaque image, son produit scalaire avec le vecteur caméra choisit un parcours croissant ou
+décroissant. Les coupes restent ainsi globalement arrière-vers-avant lors du passage
+haut/bas, sans dupliquer les positions ni trier les millions de points.
+
+La compilation Release reste sans avertissement. La méthode ajoute quelques centaines
+d’appels de dessin au maximum et doit être validée visuellement sur la série et le pilote
+ayant révélé le défaut.
+---
+
+## 2026-08-27 — Trois profils règlent la densité et les performances 3D
+
+Le plafond unique ne permettait pas de choisir clairement entre fluidité et fidélité. Le
+panneau 3D propose désormais **Grossier**, **Moyen** et **Maximum**. Grossier reprend
+l’aperçu initial avec un pas minimal de deux pixels et un plafond de quatre millions de
+voxels. Moyen conserve le réglage local porté à seize millions, avec un pas minimal de un et
+un plafond adaptatif. Maximum désactive la décimation : chaque pixel DICOM de chaque coupe
+produit une sphère.
+
+Changer de profil annule la construction en cours et reconstruit automatiquement les tampons.
+Le statut affiche le profil, le nombre de voxels et le pas réellement retenu. Le mode Maximum
+est volontairement sans plafond et peut donc demander plusieurs gigaoctets sur une grande
+série ; une limite structurelle explicite empêche néanmoins de dépasser la capacité des
+tableaux du moteur.
+
+Le constructeur accepte maintenant un budget optionnel, calcule exactement le nombre de
+points échantillonnés et conserve le pas effectif dans `VolumePointCloud`. Deux tests couvrent
+le pixel intégral en Maximum et la reconstruction lors du changement de profil. Vérification
+Release : 63 tests DICOM/métier et 85 tests bureau, soit 148 tests réussis.
+---
+
+## 2026-08-27 — Le tracé 2D atteint réellement le plan de coupe 3D
+
+Le bouton de définition du plan semblait inactif pour deux raisons. Le calque de tracé est
+transparent : avant l’existence d’une première ligne, Avalonia pouvait l’exclure du test de
+collision et envoyer les événements à l’image placée dessous. En outre, la commande
+attendait la construction complète du volume avant d’activer le mode dessin ; sur une série
+cervicale, ce délai suffisait à faire croire que le clic n’avait rien déclenché.
+
+Le calque implémente désormais `ICustomHitTest` et accepte explicitement les événements sur
+toute sa surface lorsque le mode dessin est actif. Ce mode est activé immédiatement au clic,
+sans attendre la 3D. La construction éventuelle du volume est reportée au moment où la ligne
+terminée doit être convertie et appliquée. La ligne reste visible durant cette attente, puis
+le plan patient calculé active la découpe GPU et ouvre la vue 3D.
+
+Deux tests de non-régression verrouillent le chemin : activation immédiate du dessin sans
+volume préconstruit, puis construction d’un petit volume et activation effective du plan à
+partir d’une ligne 2D. Vérification complète : 61 tests DICOM/métier et 84 tests bureau,
+soit 145 tests réussis.
+
+---
+
 ## 2026-08-21 — La vue 3D devient un outil d’exploration volumique en HU
 
 La première vue 3D était un nuage de points en niveaux de gris : points carrés de

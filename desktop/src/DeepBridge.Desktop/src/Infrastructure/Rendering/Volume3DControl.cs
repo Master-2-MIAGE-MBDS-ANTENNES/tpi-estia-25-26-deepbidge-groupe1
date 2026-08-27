@@ -88,6 +88,8 @@ public class Volume3DControl : OpenGlControlBase, ICustomHitTest
     private float _pitch = 0.35f;
     private float _distance = 2.2f;
     private Vector3 _target;
+    private Vector3 _sliceOrderDirection = Vector3.UnitY;
+    private readonly List<(int Start, int Count)> _sliceDrawRanges = [];
     private Point? _lastPointerPosition;
     private bool _isPanning;
     private GlBlendFuncDelegate? _blendFunc;
@@ -281,7 +283,7 @@ public class Volume3DControl : OpenGlControlBase, ICustomHitTest
 
         BindAttributes(gl, _positionBuffer, _huBuffer, _sliceBuffer);
         gl.DepthMask(0);
-        gl.DrawArrays(GlPoints, 0, (IntPtr)_pointCount);
+        DrawAnatomyBackToFront(gl, orbit);
         gl.DepthMask(1);
 
         if (ShowCarotidOverlay && _carotidPointCount > 0)
@@ -301,6 +303,75 @@ public class Volume3DControl : OpenGlControlBase, ICustomHitTest
         {
             gl.Disable(GlBlend);
         }
+    }
+
+    private void DrawAnatomyBackToFront(GlInterface gl, Vector3 orbit)
+    {
+        if (_sliceDrawRanges.Count <= 1)
+        {
+            gl.DrawArrays(GlPoints, 0, (IntPtr)_pointCount);
+            return;
+        }
+
+        // Points are contiguous by source slice. When increasing slice indices move towards the
+        // camera, their existing order is far-to-near; from the opposite side it must be reversed.
+        bool drawAscending = Vector3.Dot(_sliceOrderDirection, orbit) >= 0f;
+        if (drawAscending)
+        {
+            foreach (var range in _sliceDrawRanges)
+            {
+                gl.DrawArrays(GlPoints, range.Start, (IntPtr)range.Count);
+            }
+        }
+        else
+        {
+            for (int index = _sliceDrawRanges.Count - 1; index >= 0; index--)
+            {
+                var range = _sliceDrawRanges[index];
+                gl.DrawArrays(GlPoints, range.Start, (IntPtr)range.Count);
+            }
+        }
+    }
+
+    private void BuildSliceDrawRanges(VolumePointCloud cloud)
+    {
+        _sliceDrawRanges.Clear();
+        if (cloud.PointCount == 0)
+        {
+            _sliceOrderDirection = Vector3.UnitY;
+            return;
+        }
+
+        int start = 0;
+        float currentSlice = cloud.SliceCoordinates[0];
+        for (int index = 1; index < cloud.PointCount; index++)
+        {
+            if (cloud.SliceCoordinates[index] == currentSlice)
+            {
+                continue;
+            }
+
+            _sliceDrawRanges.Add((start, index - start));
+            start = index;
+            currentSlice = cloud.SliceCoordinates[index];
+        }
+        _sliceDrawRanges.Add((start, cloud.PointCount - start));
+
+        if (_sliceDrawRanges.Count < 2)
+        {
+            _sliceOrderDirection = Vector3.UnitY;
+            return;
+        }
+
+        int firstPoint = _sliceDrawRanges[0].Start * 3;
+        int lastPoint = _sliceDrawRanges[^1].Start * 3;
+        var direction = new Vector3(
+            cloud.Positions[lastPoint] - cloud.Positions[firstPoint],
+            cloud.Positions[lastPoint + 1] - cloud.Positions[firstPoint + 1],
+            cloud.Positions[lastPoint + 2] - cloud.Positions[firstPoint + 2]);
+        _sliceOrderDirection = direction.LengthSquared() > 0.000001f
+            ? Vector3.Normalize(direction)
+            : Vector3.UnitY;
     }
 
     private unsafe void DrawPlaneIndicator(GlInterface gl, Vector3 normal, float offset)
@@ -366,6 +437,7 @@ public class Volume3DControl : OpenGlControlBase, ICustomHitTest
     {
         _pointCount = cloud.PointCount;
         _carotidPointCount = cloud.CarotidPointCount;
+        BuildSliceDrawRanges(cloud);
         UploadBuffer(gl, _positionBuffer, cloud.Positions);
         UploadBuffer(gl, _huBuffer, cloud.HounsfieldValues);
         UploadBuffer(gl, _sliceBuffer, cloud.SliceCoordinates);

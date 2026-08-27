@@ -138,7 +138,46 @@ public class VolumePointCloudBuilderTests
             slices, 0, 399, pixelStride: 1, windowWidth: WindowWidth, windowCenter: WindowCenter);
 
         // Every pixel is tissue, so without the guard this would be 400 * 256 * 256 = 26M points.
-        Assert.InRange(cloud.PointCount, 1, 4_000_000);
+        Assert.InRange(cloud.PointCount, 1, VolumePointCloudBuilder.DefaultPointBudget);
+    }
+
+    [Fact]
+    public void Build_MaximumQuality_KeepsOnePointPerDicomPixel()
+    {
+        bool[,] mask = new bool[4, 4];
+        for (int row = 0; row < 4; row++)
+        {
+            for (int column = 0; column < 4; column++)
+            {
+                mask[row, column] = true;
+            }
+        }
+
+        var slices = new[] { CreateSlice(mask) };
+        var coarse = VolumePointCloudBuilder.Build(
+            slices, 0, 0, pixelStride: 2, windowWidth: WindowWidth,
+            windowCenter: WindowCenter, pointBudget: 4_000_000);
+        var maximum = VolumePointCloudBuilder.Build(
+            slices, 0, 0, pixelStride: 1, windowWidth: WindowWidth,
+            windowCenter: WindowCenter, pointBudget: null);
+
+        Assert.Equal(4, coarse.PointCount);
+        Assert.Equal(2, coarse.SamplingStride);
+        Assert.Equal(16, maximum.PointCount);
+        Assert.Equal(1, maximum.SamplingStride);
+    }
+
+    [Fact]
+    public void Build_StopsWhenCancellationIsRequested()
+    {
+        bool[,] mask = { { true } };
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        Assert.Throws<OperationCanceledException>(() => VolumePointCloudBuilder.Build(
+            [CreateSlice(mask)], 0, 0, pixelStride: 1,
+            windowWidth: WindowWidth, windowCenter: WindowCenter,
+            pointBudget: null, cancellationToken: cancellation.Token));
     }
 
     // The slices are transverse: the axis they stack along is head-to-feet, and the camera

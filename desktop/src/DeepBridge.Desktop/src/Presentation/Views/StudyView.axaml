@@ -104,6 +104,11 @@
                 <StackPanel Spacing="8" DataContext="{Binding Volume}" x:DataType="vm:Volume3DViewModel"
                             IsVisible="{Binding $parent[UserControl].((vm:DicomViewerViewModel)DataContext).ShowVolume}">
                     <TextBlock Classes="Caption" Text="RENDU 3D"/>
+                    <TextBlock Classes="Small Muted" Text="Qualité graphique"/>
+                    <ComboBox ItemsSource="{Binding GraphicsQualityOptions}"
+                              SelectedIndex="{Binding GraphicsQualityIndex}"/>
+                    <TextBlock Classes="Small Muted" Text="{Binding GraphicsQualityDescription}"
+                               TextWrapping="Wrap"/>
                     <TextBlock Classes="Small Muted" Text="Palette"/>
                     <ComboBox ItemsSource="{Binding PaletteOptions}" SelectedIndex="{Binding PaletteIndex}"/>
                     <CheckBox Content="Afficher la carotide" IsChecked="{Binding ShowCarotidOverlay}"
@@ -197,6 +202,8 @@
                             <rendering:CutLineOverlayControl x:Name="CutLineOverlay"
                                        ImageAspectRatio="{Binding ImageAspectRatio}"
                                        IsLineVisible="{Binding Volume.PlaneEnabled}"
+                                       IsInteractionEnabled="{Binding IsDrawingCutLine}"
+                                       Cursor="Cross"
                                        IsHitTestVisible="{Binding IsDrawingCutLine}"/>
                         </Grid>
                     </Border>

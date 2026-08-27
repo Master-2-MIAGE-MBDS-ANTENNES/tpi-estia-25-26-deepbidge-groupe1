@@ -12,10 +12,11 @@ public class VolumePointCloud
     public float[] CarotidSliceCoordinates { get; }
     public VolumeTransform Transform { get; }
     public int PointCount { get; }
+    public int SamplingStride { get; }
     public int CarotidPointCount => CarotidPositions.Length / 3;
 
     public VolumePointCloud(float[] positions, float[] intensities)
-        : this(positions, intensities, intensities, new float[intensities.Length], [], [], VolumeTransform.Identity)
+        : this(positions, intensities, intensities, new float[intensities.Length], [], [], VolumeTransform.Identity, 1)
     {
     }
 
@@ -26,7 +27,8 @@ public class VolumePointCloud
         float[] sliceCoordinates,
         float[] carotidPositions,
         float[] carotidSliceCoordinates,
-        VolumeTransform transform)
+        VolumeTransform transform,
+        int samplingStride = 1)
     {
         if (positions.Length != intensities.Length * 3)
         {
@@ -51,5 +53,6 @@ public class VolumePointCloud
         CarotidSliceCoordinates = carotidSliceCoordinates;
         Transform = transform;
         PointCount = intensities.Length;
+        SamplingStride = Math.Max(1, samplingStride);
     }
 }

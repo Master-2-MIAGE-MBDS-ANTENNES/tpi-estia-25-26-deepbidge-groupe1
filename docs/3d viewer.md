@@ -2,6 +2,9 @@
 
 ## Objectif
 
+Pour une présentation académique complète de la problématique, de l’architecture, des
+méthodes et des limites, consulter le [rapport consacré au visualiseur 3D](./rapport3d.md).
+
 La vue 3D est un outil interactif de visualisation de la série DICOM chargée. Elle permet
 d’explorer l’anatomie selon sa densité en unités Hounsfield, d’inspecter la segmentation
 retournée par l’API d’analyse des sténoses et de retirer des structures gênantes grâce à
@@ -76,16 +79,19 @@ dans la vue 3D.
 Pour définir le plan depuis une image :
 
 1. Revenir à la vue 2D et sélectionner la coupe pertinente.
-2. Choisir **Définir un plan de coupe 3D**.
+2. Choisir **Définir un plan de coupe 3D** : le mode tracé et le curseur en croix
+   s’activent immédiatement, sans attendre la construction du volume.
 3. Tracer une ligne sur l’image DICOM affichée.
 4. Le visualiseur convertit cette ligne en plan dans l’espace patient puis ouvre l’aperçu
    3D.
 5. Utiliser **Inverser** si le mauvais côté est conservé, puis ajuster l’angle ou le
    décalage si nécessaire.
 
-Le calque calcule le rectangle réellement occupé par l’image avec
+Le calque transparent implémente `ICustomHitTest` afin de recevoir les événements avant
+qu’une première ligne existe. Il calcule le rectangle réellement occupé par l’image avec
 `Stretch="Uniform"`. Les bandes latérales ou verticales ne décalent donc pas les
-extrémités. Un tracé inférieur à cinq pixels écran est rejeté.
+extrémités. Un tracé inférieur à cinq pixels écran est rejeté. Si le volume n’existe pas
+encore, il est construit après le tracé, juste avant la conversion et l’activation du plan.
 
 ## Architecture du rendu
 
@@ -107,9 +113,19 @@ extrémités. Un tracé inférieur à cinq pixels écran est rejeté.
 7. Mapper les pixels des masques retournés avec la même géométrie de coupe et la même
    transformation de normalisation.
 
-Le budget anatomique reste limité à quatre millions de points. Le pas entre pixels est
-augmenté avant l’allocation jusqu’à ce que le nombre de candidats respecte cette limite.
-Les listes sont préallouées selon ce budget.
+Le panneau 3D expose trois profils de densité :
+
+- **Grossier — rapide** : pas minimal de 2 et plafond de 4 millions de points, comme
+  l’aperçu initial ;
+- **Moyen — 16 M maximum** : pas minimal de 1 et plafond adaptatif de 16 millions ;
+- **Maximum — un pixel par sphère** : pas de 1 sans plafond de décimation ; chaque pixel
+  DICOM devient un point.
+
+Le constructeur augmente le pas avant l’allocation lorsqu’un profil possède un plafond. Le
+mode Maximum conserve le pas 1 et peut consommer plusieurs gigaoctets sur une grande série.
+Un changement de profil annule toute construction en cours, relance le volume avec les mêmes
+DICOM et masques, puis rejette tout résultat devenu obsolète. Le statut indique le profil et
+le pas réellement appliqué.
 
 `VolumePointCloud` contient :
 
@@ -134,10 +150,16 @@ Chaque voxel est un point OpenGL toujours orienté vers la caméra. Le fragment 
 - transforme les HU avec la palette et la rampe d’opacité choisies ;
 - utilise `glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)`.
 
-L’écriture dans le tampon de profondeur est désactivée pour l’anatomie, tandis que le test
-de profondeur reste actif. Les points translucides s’accumulent ainsi de manière douce au
-lieu de produire l’ancien tramage sec et bruité. Les carotides et l’indicateur du plan actif
-sont dessinés ensuite.
+L’anatomie translucide conserve la fusion visuelle classique
+`GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA` et n’écrit pas une profondeur opaque. Pour éviter
+qu’un changement haut/bas inverse la face et l’arrière-plan, les points sont regroupés en
+plages contiguës par coupe source lors de leur envoi au GPU. Le vecteur entre la première et
+la dernière coupe est comparé à la caméra à chaque image. Les coupes sont alors dessinées
+dans le sens croissant ou décroissant afin de rester globalement arrière-vers-avant.
+
+Cette méthode ne duplique pas les positions et ne trie pas individuellement plusieurs
+millions de points. Elle ajoute au plus un appel de dessin par coupe. Les carotides et
+l’indicateur du plan sont dessinés ensuite comme des surcouches.
 
 Avalonia n’expose directement que les appels OpenGL essentiels. `glBlendFunc` est donc
 résolu depuis le contexte actif avec `GlInterface.GetProcAddress`, sans ajouter de
@@ -183,7 +205,7 @@ La couverture automatisée comprend :
 - la conversion HU des pixels stockés signés et non signés ;
 - l’application de la pente et de l’ordonnée à l’origine de remise à l’échelle ;
 - la conservation de l’air et des valeurs HU physiques ;
-- la limite de quatre millions de points ;
+- les plafonds Grossier/Moyen et le pixel intégral du profil Maximum ;
 - les orientations patient axiale, sagittale, coronale et oblique ;
 - l’absence d’inversion gauche/droite ;
 - le redimensionnement des masques dans l’espace DICOM puis dans celui du volume ;
@@ -197,13 +219,15 @@ La couverture automatisée comprend :
 
 Résultat de vérification actuel :
 
-- `DeepBridge.Dicom.Tests` : 61 réussis ;
-- `DeepBridge.Desktop.Tests` : 82 réussis ;
-- total : 143 réussis ;
+- `DeepBridge.Dicom.Tests` : 63 réussis ;
+- `DeepBridge.Desktop.Tests` : 85 réussis ;
+- total : 148 réussis ;
 - compilation Release : zéro avertissement et zéro erreur.
 
 ## Limites connues
 
+- Le profil Maximum ne possède pas de plafond adaptatif : sur une série complète de centaines
+  de coupes, son coût mémoire peut atteindre plusieurs gigaoctets.
 - La transparence des points n’est pas un lancer de rayons volumique indépendant de l’ordre.
   Les régions très denses peuvent encore dépendre de l’échantillonnage et de l’ordre de
   dessin.

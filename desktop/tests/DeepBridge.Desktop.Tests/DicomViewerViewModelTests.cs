@@ -154,6 +154,17 @@ public class DicomViewerViewModelTests
     }
 
     [Fact]
+    public void DefineCutLine_EnablesDrawingImmediatelyWithoutBuildingTheVolume()
+    {
+        var vm = CreateInitialized(sliceCount: 10);
+
+        vm.DefineCutLineCommand.Execute(null);
+
+        Assert.True(vm.IsDrawingCutLine);
+        Assert.Null(vm.Volume.PointCloud);
+    }
+
+    [Fact]
     public void ResetSelection_RestoresFullRangeAndCurrentSliceWindowing()
     {
         var vm = CreateInitialized(sliceCount: 10);

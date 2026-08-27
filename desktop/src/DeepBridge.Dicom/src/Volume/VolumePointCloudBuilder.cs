@@ -11,8 +11,8 @@ namespace DeepBridge.Dicom.Volume;
 // axial, sagittal, coronal and oblique series all land the same way up.
 public static class VolumePointCloudBuilder
 {
-    /// <summary>Upper bound on sampled pixels, before the intensity threshold cuts it further.</summary>
-    private const long MaxPoints = 4_000_000;
+    /// <summary>Upper bound used by the original coarse preview.</summary>
+    public const long DefaultPointBudget = 4_000_000;
 
     public static VolumePointCloud Build(
         DicomMetadata[] slices,
@@ -23,7 +23,9 @@ public static class VolumePointCloudBuilder
         int? windowWidth = null,
         int? windowCenter = null,
         bool preserveAllVoxels = false,
-        IReadOnlyList<VolumeMask>? masks = null)
+        IReadOnlyList<VolumeMask>? masks = null,
+        long? pointBudget = DefaultPointBudget,
+        CancellationToken cancellationToken = default)
     {
         if (slices.Length == 0)
         {
@@ -37,16 +39,31 @@ public static class VolumePointCloudBuilder
         var first = slices[minSlice];
         int sliceCount = maxSlice - minSlice + 1;
 
-        // ponytail: widen the stride until the cloud fits the budget, instead of decimating
-        // afterwards. A 572-slice series at stride 2 is ~37M points -- minutes and GBs. Raise
-        // MaxPoints (or add a real decimation pass) if the preview looks too sparse.
-        long candidates = (long)sliceCount * first.Rows * first.Columns;
-        while (candidates / ((long)pixelStride * pixelStride) > MaxPoints)
+        if (pointBudget is <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(pointBudget), "pointBudget must be positive or null.");
+        }
+
+        // Increase the stride before allocation when a quality profile has a budget. A null
+        // budget is the explicit maximum-quality mode: one DICOM pixel becomes one point.
+        long SampledPointCount(int stride) =>
+            (long)sliceCount
+            * ((first.Rows + stride - 1) / stride)
+            * ((first.Columns + stride - 1) / stride);
+
+        while (pointBudget is { } budget && SampledPointCount(pixelStride) > budget)
         {
             pixelStride++;
         }
 
-        int capacity = (int)Math.Min(MaxPoints, candidates / ((long)pixelStride * pixelStride));
+        long sampledPointCount = SampledPointCount(pixelStride);
+        if (sampledPointCount > int.MaxValue / 3)
+        {
+            throw new InvalidOperationException(
+                $"The selected quality would create {sampledPointCount:N0} points, which exceeds the renderer capacity.");
+        }
+
+        int capacity = (int)sampledPointCount;
         var positions = new List<float>(capacity * 3);
         var intensities = new List<float>(capacity);
         var hounsfieldValues = new List<float>(capacity);
@@ -57,6 +74,7 @@ public static class VolumePointCloudBuilder
 
         for (int index = minSlice; index <= maxSlice; index++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var slice = slices[index];
             var hounsfield = DicomWindowRenderer.ConvertToHounsfieldValues(slice);
             var grayscale = DicomWindowRenderer.WindowHounsfieldValues(
@@ -67,6 +85,7 @@ public static class VolumePointCloudBuilder
 
             for (int row = 0; row < slice.Rows; row += pixelStride)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 int rowOffset = row * slice.Columns;
                 for (int column = 0; column < slice.Columns; column += pixelStride)
                 {
@@ -90,6 +109,7 @@ public static class VolumePointCloudBuilder
             {
                 for (int maskRow = 0; maskRow < volumeMask.Height; maskRow++)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     for (int maskColumn = 0; maskColumn < volumeMask.Width; maskColumn++)
                     {
                         if (!volumeMask.Contains(maskColumn, maskRow))
@@ -114,7 +134,7 @@ public static class VolumePointCloudBuilder
         return new VolumePointCloud(
             positions.ToArray(), intensities.ToArray(), hounsfieldValues.ToArray(),
             sliceCoordinates.ToArray(), carotidPositions.ToArray(),
-            carotidSliceCoordinates.ToArray(), transform);
+            carotidSliceCoordinates.ToArray(), transform, pixelStride);
     }
 
     /// <summary>

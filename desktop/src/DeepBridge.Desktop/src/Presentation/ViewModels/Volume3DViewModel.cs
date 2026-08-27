@@ -29,6 +29,10 @@ public partial class Volume3DViewModel : ObservableObject
     [ObservableProperty] private bool _planeFlipped;
     [ObservableProperty] private int _cameraResetVersion;
     [ObservableProperty] private bool _showCarotidOverlay = true;
+    [ObservableProperty] private int _graphicsQualityIndex;
+
+    public IReadOnlyList<string> GraphicsQualityOptions { get; } =
+        ["Grossier — rapide", "Moyen — 16 M maximum", "Maximum — un pixel par sphère"];
 
     public IReadOnlyList<string> PaletteOptions { get; } =
         ["Os", "Niveaux de gris", "Angiographie", "Thermique"];
@@ -37,7 +41,23 @@ public partial class Volume3DViewModel : ObservableObject
     public int MaximumSliceIndex => Math.Max(MinimumSliceIndex, MaximumSlice - 1);
     public string RangeLabel => $"Coupes {MinimumSlice} à {MaximumSlice}";
     public bool HasCarotidOverlay => PointCloud?.CarotidPointCount > 0;
+    public string GraphicsQualityDescription => SelectedGraphicsProfile.Description;
 
+    private readonly record struct GraphicsProfile(
+        string Label, string Description, int PixelStride, long? PointBudget);
+
+    private static readonly GraphicsProfile[] GraphicsProfiles =
+    [
+        new("Grossier", "Pas minimal 2, plafond de 4 millions de voxels.", 2, 4_000_000),
+        new("Moyen", "Pas minimal 1, plafond adaptatif de 16 millions de voxels.", 1, 16_000_000),
+        new("Maximum", "Pas 1 sans décimation : mémoire et GPU fortement sollicités.", 1, null),
+    ];
+
+    private GraphicsProfile SelectedGraphicsProfile =>
+        GraphicsProfiles[Math.Clamp(GraphicsQualityIndex, 0, GraphicsProfiles.Length - 1)];
+
+    private DicomMetadata[] _lastDicoms = [];
+    private IReadOnlyList<VolumeMask>? _lastMasks;
     private CancellationTokenSource? _buildCancellation;
     private int _buildVersion;
     private bool _rangeInitialized;
@@ -67,20 +87,28 @@ public partial class Volume3DViewModel : ObservableObject
     {
         if (dicoms.Length == 0) return;
 
+        _lastDicoms = dicoms;
+        _lastMasks = masks;
+        var graphicsProfile = SelectedGraphicsProfile;
+
         _buildCancellation?.Cancel();
         _buildCancellation?.Dispose();
         _buildCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var token = _buildCancellation.Token;
         int version = ++_buildVersion;
-        StatusText = "Construction du volume HU...";
+        StatusText = $"Construction du volume HU — {graphicsProfile.Label}...";
         try
         {
             var cloud = await Task.Run(() =>
             {
                 token.ThrowIfCancellationRequested();
                 var result = VolumePointCloudBuilder.Build(
-                    dicoms, 0, dicoms.Length - 1, pixelStride: 2,
-                    preserveAllVoxels: true, masks: masks);
+                    dicoms, 0, dicoms.Length - 1,
+                    pixelStride: graphicsProfile.PixelStride,
+                    preserveAllVoxels: true,
+                    masks: masks,
+                    pointBudget: graphicsProfile.PointBudget,
+                    cancellationToken: token);
                 token.ThrowIfCancellationRequested();
                 return result;
             }, token);
@@ -88,9 +116,10 @@ public partial class Volume3DViewModel : ObservableObject
             if (version != _buildVersion) return;
             PointCloud = cloud;
             OnPropertyChanged(nameof(HasCarotidOverlay));
+            string sampling = $"{graphicsProfile.Label}, pas {cloud.SamplingStride}";
             StatusText = cloud.CarotidPointCount > 0
-                ? $"{cloud.PointCount:N0} voxels - {cloud.CarotidPointCount:N0} points carotidiens"
-                : $"{cloud.PointCount:N0} voxels - segmentation 3D indisponible";
+                ? $"{cloud.PointCount:N0} voxels ({sampling}) - {cloud.CarotidPointCount:N0} points carotidiens"
+                : $"{cloud.PointCount:N0} voxels ({sampling}) - segmentation 3D indisponible";
         }
         catch (OperationCanceledException)
         {
@@ -121,6 +150,22 @@ public partial class Volume3DViewModel : ObservableObject
         PlaneFlipped = false;
         PlaneEnabled = true;
         return true;
+    }
+
+    partial void OnGraphicsQualityIndexChanged(int value)
+    {
+        int clamped = Math.Clamp(value, 0, GraphicsProfiles.Length - 1);
+        if (clamped != value)
+        {
+            GraphicsQualityIndex = clamped;
+            return;
+        }
+
+        OnPropertyChanged(nameof(GraphicsQualityDescription));
+        if (_lastDicoms.Length > 0)
+        {
+            _ = BuildAsync(_lastDicoms, _lastMasks);
+        }
     }
 
     partial void OnMinimumSliceChanged(int value)
@@ -164,6 +209,7 @@ public partial class Volume3DViewModel : ObservableObject
         PointSize = 5f;
         PaletteIndex = 0;
         ShowCarotidOverlay = true;
+        GraphicsQualityIndex = 0;
         MinimumSlice = 1;
         MaximumSlice = TotalSlices;
         ResetPlane();

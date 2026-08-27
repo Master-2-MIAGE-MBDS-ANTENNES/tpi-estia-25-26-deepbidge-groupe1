@@ -381,15 +381,16 @@ public partial class DicomViewerViewModel : ObservableObject
         Volume.BuildAsync(Dicoms, DecodeVolumeMasks(), cancellationToken);
 
     [RelayCommand]
-    private async Task DefineCutLineAsync()
+    private void DefineCutLine()
     {
         if (Dicoms.Length == 0) return;
         Volume.InitializeRange(Dicoms.Length, MinSlice, MaxSlice);
-        if (Volume.PointCloud is null)
-        {
-            await BuildVolumeAsync();
-        }
-        IsDrawingCutLine = Volume.PointCloud is not null;
+
+        // Le dessin doit être disponible immédiatement. Construire un volume cervical peut prendre
+        // plusieurs secondes ; attendre ici donnait l’impression que le bouton ne fonctionnait pas
+        // et empêchait le calque transparent de recevoir les événements. La construction est
+        // reportée dans ApplyCutLineAsync, une fois la ligne terminée.
+        IsDrawingCutLine = true;
     }
 
     public async Task ApplyCutLineAsync(double startX, double startY, double endX, double endY)

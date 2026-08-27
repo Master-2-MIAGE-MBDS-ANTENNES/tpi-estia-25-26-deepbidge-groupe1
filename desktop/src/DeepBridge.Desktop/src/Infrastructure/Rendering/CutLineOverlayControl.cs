@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Rendering;
 
 namespace DeepBridge.Desktop.Infrastructure.Rendering;
 
@@ -12,13 +13,16 @@ public sealed class CutLineCompletedEventArgs(Point start, Point end) : EventArg
     public Point End { get; } = end;
 }
 
-public class CutLineOverlayControl : Control
+public class CutLineOverlayControl : Control, ICustomHitTest
 {
     public static readonly StyledProperty<double> ImageAspectRatioProperty =
         AvaloniaProperty.Register<CutLineOverlayControl, double>(nameof(ImageAspectRatio), 1.0);
 
     public static readonly StyledProperty<bool> IsLineVisibleProperty =
         AvaloniaProperty.Register<CutLineOverlayControl, bool>(nameof(IsLineVisible), true);
+
+    public static readonly StyledProperty<bool> IsInteractionEnabledProperty =
+        AvaloniaProperty.Register<CutLineOverlayControl, bool>(nameof(IsInteractionEnabled));
 
     public double ImageAspectRatio
     {
@@ -31,6 +35,16 @@ public class CutLineOverlayControl : Control
         get => GetValue(IsLineVisibleProperty);
         set => SetValue(IsLineVisibleProperty, value);
     }
+
+    public bool IsInteractionEnabled
+    {
+        get => GetValue(IsInteractionEnabledProperty);
+        set => SetValue(IsInteractionEnabledProperty, value);
+    }
+
+    // Le contrôle ne possède aucune géométrie de fond avant le premier tracé. Sans test de
+    // collision explicite, Avalonia peut transmettre l’appui à l’image située dessous.
+    public bool HitTest(Point point) => IsInteractionEnabled;
 
     public event EventHandler<CutLineCompletedEventArgs>? LineCompleted;
 
@@ -48,7 +62,8 @@ public class CutLineOverlayControl : Control
     public override void Render(DrawingContext context)
     {
         base.Render(context);
-        if ((_dragging || IsLineVisible) && _start is { } start && _end is { } end)
+        if ((_dragging || IsInteractionEnabled || IsLineVisible)
+            && _start is { } start && _end is { } end)
         {
             context.DrawLine(new Pen(Brushes.Cyan, 3), start, end);
             context.DrawEllipse(Brushes.Cyan, null, start, 4, 4);
@@ -65,7 +80,9 @@ public class CutLineOverlayControl : Control
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == IsLineVisibleProperty || change.Property == ImageAspectRatioProperty)
+        if (change.Property == IsLineVisibleProperty
+            || change.Property == IsInteractionEnabledProperty
+            || change.Property == ImageAspectRatioProperty)
         {
             InvalidateVisual();
         }
