@@ -370,6 +370,12 @@ public partial class DicomViewerViewModel : ObservableObject
                 _ = BuildVolumeAsync();
             }
         }
+        else if (!value)
+        {
+            // Back on 2D: drop the plane instead of leaving its trace stuck on the slice with no
+            // way to clear it. The next "Définir un plan de coupe 3D" draws a fresh one anyway.
+            Volume.PlaneEnabled = false;
+        }
     }
 
     private IReadOnlyList<DeepBridge.Dicom.Volume.VolumeMask> DecodeVolumeMasks() =>
@@ -404,9 +410,6 @@ public partial class DicomViewerViewModel : ObservableObject
         IsDrawingCutLine = false;
         if (applied) ShowVolume = true;
     }
-
-    [RelayCommand]
-    private void CancelCutLine() => IsDrawingCutLine = false;
 
     // Sets an explicit target rather than letting the 2D/3D buttons toggle their own state: a
     // plain two-way IsChecked binding on paired ToggleButtons let clicking the already-active one

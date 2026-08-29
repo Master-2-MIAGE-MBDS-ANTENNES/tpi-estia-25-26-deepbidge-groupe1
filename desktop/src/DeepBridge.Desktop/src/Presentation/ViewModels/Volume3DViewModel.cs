@@ -189,10 +189,11 @@ public partial class Volume3DViewModel : ObservableObject
     [RelayCommand]
     private void FlipPlane() => PlaneFlipped = !PlaneFlipped;
 
+    // Never touches PlaneEnabled: the checkbox already owns on/off. This only clears the
+    // geometry, so re-enabling the plane doesn't bring back stale angles.
     [RelayCommand]
     private void ResetPlane()
     {
-        PlaneEnabled = false;
         PlaneAzimuth = PlaneElevation = PlaneOffsetMm = 0f;
         PlaneFlipped = false;
     }
@@ -212,6 +213,7 @@ public partial class Volume3DViewModel : ObservableObject
         GraphicsQualityIndex = 0;
         MinimumSlice = 1;
         MaximumSlice = TotalSlices;
+        PlaneEnabled = false;
         ResetPlane();
         ResetCamera();
     }

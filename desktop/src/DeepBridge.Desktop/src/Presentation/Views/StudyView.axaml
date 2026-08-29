@@ -76,9 +76,6 @@
                         <Button Classes="Outline" Content="Définir un plan de coupe 3D"
                                 Command="{Binding DefineCutLineCommand}"
                                 ToolTip.Tip="Tracez une ligne sur la coupe 2D pour créer un plan dans le volume."/>
-                        <Button Classes="Outline" Content="Annuler le tracé"
-                                IsVisible="{Binding IsDrawingCutLine}"
-                                Command="{Binding CancelCutLineCommand}"/>
                         <TextBlock Classes="Small" Foreground="{StaticResource OnImage}"
                                    IsVisible="{Binding IsDrawingCutLine}"
                                    Text="Glissez sur l'image pour tracer la ligne de coupe."
@@ -103,28 +100,38 @@
 
                 <StackPanel Spacing="8" DataContext="{Binding Volume}" x:DataType="vm:Volume3DViewModel"
                             IsVisible="{Binding $parent[UserControl].((vm:DicomViewerViewModel)DataContext).ShowVolume}">
-                    <TextBlock Classes="Caption" Text="RENDU 3D"/>
+                    <!-- Same "big section, small per-setting label" pattern as the 2D column:
+                         a section name says what question the group answers, not what tab it's
+                         rendered in — "RENDU 3D" told the reader nothing they didn't already
+                         know from being in the 3D view. -->
+                    <TextBlock Classes="Caption" Text="FENÊTRAGE DU VOLUME"/>
+                    <TextBlock Classes="Small Muted" Text="{Binding HuCenter, StringFormat='Centre HU : {0:0}'}"/>
+                    <Slider Value="{Binding HuCenter}" Minimum="-1024" Maximum="3071"/>
+                    <TextBlock Classes="Small Muted" Text="{Binding HuWidth, StringFormat='Largeur HU : {0:0}'}"/>
+                    <Slider Value="{Binding HuWidth}" Minimum="1" Maximum="4000"/>
+
+                    <Separator Margin="0,5"/>
+                    <TextBlock Classes="Caption" Text="APPARENCE"/>
                     <TextBlock Classes="Small Muted" Text="Qualité graphique"/>
                     <ComboBox ItemsSource="{Binding GraphicsQualityOptions}"
                               SelectedIndex="{Binding GraphicsQualityIndex}"/>
                     <TextBlock Classes="Small Muted" Text="{Binding GraphicsQualityDescription}"
                                TextWrapping="Wrap"/>
-                    <TextBlock Classes="Small Muted" Text="Palette"/>
+                    <TextBlock Classes="Small Muted" Text="Palette" Margin="0,4,0,0"/>
                     <ComboBox ItemsSource="{Binding PaletteOptions}" SelectedIndex="{Binding PaletteIndex}"/>
-                    <CheckBox Content="Afficher la carotide" IsChecked="{Binding ShowCarotidOverlay}"
-                              IsEnabled="{Binding HasCarotidOverlay}"/>
-                    <TextBlock Classes="Small Muted" Text="{Binding HuCenter, StringFormat='Centre HU : {0:0}'}"/>
-                    <Slider Value="{Binding HuCenter}" Minimum="-1024" Maximum="3071"/>
-                    <TextBlock Classes="Small Muted" Text="{Binding HuWidth, StringFormat='Largeur HU : {0:0}'}"/>
-                    <Slider Value="{Binding HuWidth}" Minimum="1" Maximum="4000"/>
                     <TextBlock Classes="Small Muted" Text="{Binding VoxelOpacity, StringFormat='Opacité : {0:P0}'}"/>
                     <Slider Value="{Binding VoxelOpacity}" Minimum="0.02" Maximum="1"/>
                     <TextBlock Classes="Small Muted" Text="{Binding PointSize, StringFormat='Lissage / taille : {0:0.0}'}"/>
                     <Slider Value="{Binding PointSize}" Minimum="1" Maximum="12"/>
 
+                    <!-- Own section, not tacked onto Palette: it toggles a content overlay, not a
+                         rendering style — same role "Contour de segmentation" plays in 2D's AFFICHAGE.
+                         Merged with the slice range below: both decide what's shown, not how it's rendered. -->
                     <Separator Margin="0,5"/>
-                    <TextBlock Classes="Caption" Text="PLAGE D'AFFICHAGE"/>
-                    <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                    <TextBlock Classes="Caption" Text="AFFICHAGE"/>
+                    <CheckBox Content="Afficher la carotide" IsChecked="{Binding ShowCarotidOverlay}"
+                              IsEnabled="{Binding HasCarotidOverlay}"/>
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="8" Margin="0,4,0,0">
                         <NumericUpDown Value="{Binding MinimumSlice}" Minimum="1"
                                        Maximum="{Binding TotalSlices}" FormatString="0"/>
                         <NumericUpDown Grid.Column="1" Value="{Binding MaximumSlice}" Minimum="1"
@@ -135,6 +142,7 @@
                             Command="{Binding ResetRangeFromAnalysisCommand}"/>
 
                     <Separator Margin="0,5"/>
+                    <TextBlock Classes="Caption" Text="PLAN DE COUPE"/>
                     <CheckBox Content="Plan de coupe actif" IsChecked="{Binding PlaneEnabled}"/>
                     <TextBlock Classes="Small Muted" Text="{Binding PlaneAzimuth, StringFormat='Azimut : {0:0}°'}"/>
                     <Slider Value="{Binding PlaneAzimuth}" Minimum="-180" Maximum="180"/>
@@ -144,10 +152,19 @@
                     <Slider Value="{Binding PlaneOffsetMm}" Minimum="-300" Maximum="300"/>
                     <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
                         <Button Classes="Outline" Content="Inverser" Command="{Binding FlipPlaneCommand}"/>
-                        <Button Grid.Column="1" Classes="Outline" Content="Effacer" Command="{Binding ResetPlaneCommand}"/>
+                        <!-- Only clears the angles/offset, never the checkbox above: unchecking
+                             already hides the plane, so the two no longer do the same thing. -->
+                        <Button Grid.Column="1" Classes="Outline" Content="Réinitialiser le plan" Command="{Binding ResetPlaneCommand}"/>
                     </Grid>
-                    <Button Classes="Outline" Content="Réinitialiser la caméra" Command="{Binding ResetCameraCommand}"/>
-                    <Button Classes="Outline" Content="Réinitialiser la 3D" Command="{Binding ResetSettingsCommand}"/>
+
+                    <!-- Both reset buttons together, not one stranded up in Apparence: broadest
+                         action first, narrower one right under it. -->
+                    <Separator Margin="0,5"/>
+                    <TextBlock Classes="Caption" Text="RÉINITIALISATION"/>
+                    <Button Classes="Outline" Content="Réinitialiser la 3D" Command="{Binding ResetSettingsCommand}"
+                            ToolTip.Tip="Remet tout à zéro : fenêtrage, apparence, plage, plan de coupe et caméra."/>
+                    <Button Classes="Outline" Content="Réinitialiser la caméra" Command="{Binding ResetCameraCommand}"
+                            ToolTip.Tip="Ne touche qu'à la rotation, au zoom et au déplacement de la vue."/>
                 </StackPanel>
                 </Grid>
             </ScrollViewer>
