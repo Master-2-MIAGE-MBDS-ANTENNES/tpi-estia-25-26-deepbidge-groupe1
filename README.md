@@ -13,9 +13,8 @@ Master 2 MBDS — TPI 2025/2026. Membres : Xan BRION, Valentin TEXIER, Félix CA
 ## État actuel
 
 Le dépôt a été entièrement refondu à partir d'un premier prototype hérité (WinForms + Flask,
-dupliqué en plusieurs projets). Le détail de l'audit, des décisions prises et du mapping
-ancien → nouveau est dans [`docs/HISTORY.md`](docs/HISTORY.md). L'état d'origine reste
-accessible via le tag Git `legacy-pre-refactor`.
+dupliqué en plusieurs projets). L'état d'origine reste accessible via le tag Git
+`legacy-pre-refactor`.
 
 | Module | Rôle | Techno | État |
 |---|---|---|---|
@@ -36,16 +35,15 @@ accessible via le tag Git `legacy-pre-refactor`.
   après correction manuelle des bornes.
 - L'URL du service se règle par `DEEPBRIDGE_API_URL` (défaut `http://localhost:8000`) ; le
   déclenchement automatique n'a lieu qu'en loopback, sinon l'envoi redevient une action
-  explicite (cf. `docs/HISTORY.md`, annexe *Cadre réglementaire*, §4).
+  explicite.
 
 > **⚠️ Les pourcentages de sténose affichés ne sont pas exploitables cliniquement.** La
 > segmentation, elle, tient : le modèle hérité obtenait un Dice de 0,027 contre la vérité
 > terrain, le v3 actuel obtient 0,741. Ce qui reste faux, c'est la **sévérité** : les
 > annotations dont le modèle apprend ne peuvent pas exprimer plus de 50 % de sténose, donc le
-> produit sous-estime systématiquement les cas les plus serrés. De même, la recommandation
-> *apprise* sur le registre opératoire a été écartée (dataset non représentatif — voir
-> `docs/HISTORY.md`, annexe *Dataset*) au profit d'une table de règles NASCET explicite. Les
-> chiffres et le raisonnement complets sont dans `docs/HISTORY.md`, annexe *Modèle*.
+> produit sous-estime systématiquement les cas les plus serrés. La recommandation *apprise* sur
+> le registre opératoire a été écartée (dataset non représentatif) au profit d'une table de
+> règles NASCET explicite.
 
 Le reste du travail en cours est suivi dans les [issues GitHub](../../issues) du dépôt.
 
@@ -71,16 +69,11 @@ deepbridge/
 │   ├── tools/                     # Harnais de calibration + annotations de référence
 │   └── tests/
 ├── contracts/                     # openapi.yaml (source de vérité) + CHANGELOG.md des ruptures
-├── docs/                          # HISTORY.md — journal + annexes (architecture, dataset, modèle, conformité)
+├── docs/                          # notes complémentaires (viewer 3D, rapport)
 ├── data/                          # Dataset local, jamais commité (voir ci-dessous)
 ├── DeepBridge.slnx                # Solution .NET (les quatre projets de desktop/)
 └── README.md
 ```
-
-Chaque dossier a un propriétaire évident : le back, le front, ce qui est **entre** les deux
-(`contracts/`), et ce qui parle des deux (`docs/`). Poids du modèle, scripts, annotations
-vivent chez celui qui s'en sert. Le découpage interne (trois couches, une seule direction de
-dépendance) est décrit dans `docs/HISTORY.md`, annexe *Architecture*.
 
 ## Démarrage rapide
 
@@ -195,8 +188,7 @@ Caractéristiques typiques d'une série TSA : 500 à 1 400 coupes de 512×512, �
 du crâne à la crosse aortique.
 
 Le tableur se rattache aux études par sa colonne `CODES` (149 des 150 études appariées, dont
-121 portent une série carotidienne). Colonnes, sémantique, effectifs et limites du dataset :
-`docs/HISTORY.md`, annexe *Dataset*.
+121 portent une série carotidienne).
 
 ### Outil de validation (`desktop/tools/neck-validation.cs`)
 
@@ -212,7 +204,7 @@ dotnet run desktop/tools/neck-validation.cs -- sweep   <sortie> <annotations.csv
 `profile` met en cache, par coupe, un histogramme des niveaux de gris (n'importe quel seuil
 d'air se recalcule ensuite par somme préfixe). `sweep` rejoue ces courbes à travers
 `NeckDetectionService.SelectNeckRange` — le vrai code, pas une réimplémentation — pour toutes
-les combinaisons de seuils. Voir `docs/HISTORY.md` pour la calibration retenue.
+les combinaisons de seuils.
 
 ## Principes d'architecture
 
@@ -358,11 +350,6 @@ Deux garde-fous rendent ces règles vérifiables :
 
 ## Documentation complémentaire
 
-- [`docs/HISTORY.md`](docs/HISTORY.md) — journal des décisions (audit de l'existant,
-  décisions prises, mapping ancien → nouveau) suivi de quatre annexes de référence :
-  *Architecture* (découpage en couches), *Dataset* (ce que contient le dataset CHU Nice et
-  ce qu'on peut en tirer), *Cadre réglementaire* (RGPD / HDS / MDR sur deux régimes) et
-  *Modèle* (fiabilité mesurée du U-Net, v2 → v3).
 - [`contracts/CHANGELOG.md`](contracts/CHANGELOG.md) — historique des
   ruptures de compatibilité du contrat HTTP.
 - [Issues GitHub](../../issues) — travail restant et dette technique connue.
