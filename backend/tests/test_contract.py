@@ -43,6 +43,23 @@ def schema_of(document: dict[str, Any], name: str) -> dict[str, Any]:
     return schemas[name]
 
 
+class TestDocumentation:
+    @pytest.mark.parametrize("path", ["/docs", "/redoc"])
+    def test_interactive_documentation_is_exposed(
+        self, client: TestClient, path: str
+    ) -> None:
+        response = client.get(path)
+
+        assert response.status_code == 200
+        assert "text/html" in response.headers["content-type"]
+
+    def test_openapi_document_is_exposed(self, client: TestClient) -> None:
+        response = client.get("/openapi.json")
+
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith("application/json")
+
+
 class TestPaths:
     def test_same_paths(self, served: dict[str, Any], contract: dict[str, Any]) -> None:
         assert set(served["paths"]) == set(contract["paths"])

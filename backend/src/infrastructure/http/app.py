@@ -50,7 +50,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
         yield
 
-    app = FastAPI(title="DeepBridge AI API", version="2.2.0", lifespan=lifespan)
+    app = FastAPI(
+        title="DeepBridge AI API",
+        version="2.2.0",
+        lifespan=lifespan,
+        docs_url="/docs",
+        redoc_url="/redoc",
+        openapi_url="/openapi.json",
+    )
 
     if settings.allowed_origins:
         app.add_middleware(

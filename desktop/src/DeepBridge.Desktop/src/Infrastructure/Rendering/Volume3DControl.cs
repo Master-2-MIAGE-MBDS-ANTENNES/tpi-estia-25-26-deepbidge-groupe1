@@ -193,7 +193,13 @@ public class Volume3DControl : OpenGlControlBase, ICustomHitTest
                 }
                 float low = uHuCenter - uHuWidth * 0.5;
                 float t = smoothstep(low, low + max(1.0, uHuWidth), vHu);
-                float alpha = t * uOpacity * edge;
+                if (t < 0.01) discard;
+
+                // At the slider endpoint, opacity means a genuinely opaque exterior surface.
+                // Below it, keep the HU-weighted volumetric transparency.
+                float alpha = uOpacity >= 0.995
+                    ? edge
+                    : t * uOpacity * edge;
                 if (alpha < 0.01) discard;
                 gl_FragColor = vec4(palette(t) * sphere, alpha);
             }
@@ -282,9 +288,26 @@ public class Volume3DControl : OpenGlControlBase, ICustomHitTest
         gl.Uniform1f(_uniforms[15], 0f);
 
         BindAttributes(gl, _positionBuffer, _huBuffer, _sliceBuffer);
-        gl.DepthMask(0);
-        DrawAnatomyBackToFront(gl, orbit);
-        gl.DepthMask(1);
+        bool opaqueSurface = VoxelOpacity >= 0.995f;
+        if (opaqueSurface)
+        {
+            // A fully opaque model behaves like a real exterior object: the nearest fragment
+            // wins through the Z-buffer, independently of the horizon or DICOM traversal order.
+            gl.DepthMask(1);
+            gl.DrawArrays(GlPoints, 0, (IntPtr)_pointCount);
+        }
+        else
+        {
+            gl.DepthMask(0);
+            DrawAnatomyBackToFront(gl, orbit);
+            gl.DepthMask(1);
+        }
+
+        // The clinical overlay and editing plane remain visible even in opaque-surface mode.
+        if (opaqueSurface && ((ShowCarotidOverlay && _carotidPointCount > 0) || PlaneEnabled))
+        {
+            gl.Clear(GlConsts.GL_DEPTH_BUFFER_BIT);
+        }
 
         if (ShowCarotidOverlay && _carotidPointCount > 0)
         {
