@@ -12,73 +12,42 @@ Master 2 MBDS — TPI 2025/2026. Membres : Xan BRION, Valentin TEXIER, Félix CA
 
 ## État actuel
 
-Le dépôt a été entièrement refondu à partir d'un premier prototype (WinForms + Flask,
-dupliqué en plusieurs projets). Le détail de cette refonte — audit de l'existant, décisions
-prises, mapping ancien → nouveau — est conservé dans
-[`docs/HISTORY.md`](docs/HISTORY.md) à titre de trace historique.
-L'état d'origine complet (WinForms x2, ancienne version de l'API) reste accessible via le tag
-Git `legacy-pre-refactor`.
+Le dépôt a été entièrement refondu à partir d'un premier prototype hérité (WinForms + Flask,
+dupliqué en plusieurs projets). Le détail de l'audit, des décisions prises et du mapping
+ancien → nouveau est dans [`docs/HISTORY.md`](docs/HISTORY.md). L'état d'origine reste
+accessible via le tag Git `legacy-pre-refactor`.
 
 | Module | Rôle | Techno | État |
 |---|---|---|---|
-| [`desktop/src/DeepBridge.Desktop/`](desktop/src/DeepBridge.Desktop/) (`DeepBridge.Desktop`) | Visualiseur DICOM 2D/3D multiplateforme | C#, .NET 10, Avalonia | Lecture, aperçu, fenêtrage, analyse automatique des carotides, rendu 3D (OpenGL) |
+| [`desktop/src/DeepBridge.Desktop/`](desktop/src/DeepBridge.Desktop/) | Visualiseur DICOM 2D/3D multiplateforme | C#, .NET 10, Avalonia | Lecture, aperçu, fenêtrage, analyse automatique des carotides, rendu 3D (OpenGL) |
 | [`desktop/src/DeepBridge.Dicom/`](desktop/src/DeepBridge.Dicom/) | Calcul DICOM pur : fenêtrage, détection du cou, volume 3D. **Aucune dépendance externe** | C#, .NET 10 | Testé (xUnit) |
 | [`backend/`](backend/) | Segmentation des carotides (U-Net) + degrés de sténose NASCET/ECST | Python (Poetry), FastAPI, TensorFlow, OpenCV | API contractualisée (OpenAPI), testée (pytest) |
 | [`contracts/`](contracts/) | Contrat HTTP entre `desktop/src/DeepBridge.Desktop` et `backend` | OpenAPI (NSwag) | Source de vérité, client C# généré |
 
-**Ce qui fonctionne de bout en bout aujourd'hui :** ouvrir une série DICOM dans le
-visualiseur, la parcourir en 2D, ajuster le fenêtrage, visualiser un rendu 3D du volume — et
-voir l'analyse des carotides se faire seule, sans appuyer sur quoi que ce soit.
+**Ce qui fonctionne de bout en bout aujourd'hui :**
 
-L'API calcule les deux degrés de sténose standards, **NASCET et ECST, en millimètres**
-(objectif O2) : `POST /api/v2/detect-stenosis` prend les coupes cadrées et leur échelle en
-mm par pixel, et retourne les deux pourcentages côte à côte par carotide, avec les diamètres
-dont ils sont issus. L'heuristique en pixels de la V1 est abandonnée.
+- Ouvrir une série DICOM, la parcourir en 2D, ajuster le fenêtrage, visualiser un rendu 3D du volume.
+- L'analyse des carotides part seule à l'ouverture de l'étude (région cervicale → segmentation →
+  mesures), sans aucun geste : les carotides s'affichent en contour rouge, et le panneau
+  latéral se remplit avec **NASCET et ECST en millimètres** (`POST /api/v2/detect-stenosis`),
+  la **conduite à tenir par carotide** (`recommendation_{left,right}`, issue de la table de
+  règles versionnée `backend/src/domain/rules.yaml`, chaque sortie portant la règle et la
+  version qui l'ont produite) et les avertissements éventuels. « Relancer l'analyse » rejoue
+  après correction manuelle des bornes.
+- L'URL du service se règle par `DEEPBRIDGE_API_URL` (défaut `http://localhost:8000`) ; le
+  déclenchement automatique n'a lieu qu'en loopback, sinon l'envoi redevient une action
+  explicite (cf. `docs/HISTORY.md`, annexe *Cadre réglementaire*, §4).
 
-À partir de ce degré NASCET, l'API produit une **conduite à tenir par carotide** (objectif
-O3, filet de sécurité) : `recommendation_{left,right}`, issue de la table de règles
-déclarative et versionnée `backend/src/domain/rules.yaml`. Chaque sortie porte la règle
-qui l'a produite et la version de la table. **Ces seuils sont un squelette de travail non
-validé cliniquement**, à faire relire par un référent médical — cf. [Avertissement](#avertissement).
-Les entrées `symptomatic`, `patient_age_years` et `patient_sex` sont optionnelles ; absentes,
-elles ne sont pas remplacées par une valeur supposée : la sortie vaut « avis spécialisé requis ».
+> **⚠️ Les pourcentages de sténose affichés ne sont pas exploitables cliniquement.** La
+> segmentation, elle, tient : le modèle hérité obtenait un Dice de 0,027 contre la vérité
+> terrain, le v3 actuel obtient 0,741. Ce qui reste faux, c'est la **sévérité** : les
+> annotations dont le modèle apprend ne peuvent pas exprimer plus de 50 % de sténose, donc le
+> produit sous-estime systématiquement les cas les plus serrés. De même, la recommandation
+> *apprise* sur le registre opératoire a été écartée (dataset non représentatif — voir
+> `docs/HISTORY.md`, annexe *Dataset*) au profit d'une table de règles NASCET explicite. Les
+> chiffres et le raisonnement complets sont dans `docs/HISTORY.md`, annexe *Modèle*.
 
-**L'analyse part seule à l'ouverture de l'étude, sans aucun geste.** La coupe s'affiche
-immédiatement — curseur et fenêtrage répondent tout de suite — pendant qu'une seule chaîne
-enchaîne en arrière-plan région cervicale → segmentation → mesures. Quand c'est prêt, **les
-carotides apparaissent en contour rouge sur la coupe** et le panneau latéral se remplit :
-NASCET et ECST côte à côte, la conduite à tenir avec la règle et la version de table qui
-l'ont produite, les avertissements. La plage retenue devient la plage courante ; les bornes
-Min/Max restent en réglage fin, et « Relancer l'analyse » rejoue après correction manuelle.
-
-L'URL du service se règle par `DEEPBRIDGE_API_URL` (défaut `http://localhost:8000`).
-**Le déclenchement automatique est conditionné à une URL en loopback** : hors de la machine,
-l'envoi redevient une action explicite (cf. `docs/HISTORY.md`, annexe *Cadre réglementaire*, §4).
-
-**Ce qui a été fait depuis :** une campagne d'annotation a produit la vérité terrain qui
-manquait, le U-Net a été ré-entraîné (**v3**, celui que le service charge), et les degrés
-produits ont été confrontés au registre opératoire du dataset CHU Nice.
-
-> **⚠️ Les pourcentages de sténose affichés ne sont toujours pas exploitables en l'état, mais
-> plus pour la même raison.** La segmentation, elle, tient : le modèle hérité obtenait
-> **Dice 0,027** contre la vérité terrain, v3 obtient **0,741**, et les coupes où NASCET
-> portait sur le mauvais vaisseau sont passées de 37,1 % à **4,3 %**.
->
-> Ce qui reste faux, c'est la **sévérité** : confronté au registre opératoire — où tous les
-> patients ont été opérés, donc avaient au moins une carotide serrée — le produit ne place que
-> **2 études sur 7** au seuil chirurgical de 70 %. La cause est en amont du modèle : les
-> annotations dont il apprend ne peuvent pas exprimer plus de 50 % de sténose. Les chiffres,
-> les modes d'échec et les pistes écartées sont dans `docs/HISTORY.md`, annexe *Modèle*.
-
-**Ce qui a été écarté, mesures à l'appui :** la recommandation *apprise* sur les issues
-opératoires du dataset (la cible du brief pour O3). Le tableur clinique a bien été apparié
-aux études DICOM, mais il ne dit pas quel côté a été opéré, ne contient que des patients
-opérés, et laisse 121 cas exploitables pour 12 complications. Le raisonnement complet et les
-chiffres sont dans `docs/HISTORY.md`, annexe *Dataset* ; la table de règles NASCET reste la
-réponse livrée pour O3.
-
-Le reste du travail en cours est suivi dans les [issues GitHub](../../issues) du dépôt
-plutôt que dans ce README.
+Le reste du travail en cours est suivi dans les [issues GitHub](../../issues) du dépôt.
 
 ## Structure du dépôt
 
@@ -108,13 +77,10 @@ deepbridge/
 └── README.md
 ```
 
-Quatre dossiers versionnés à la racine (plus `data/`, ignoré), et chacun a un propriétaire
-évident : le back, le front, ce qui est **entre** les deux (`contracts/`), et ce qui parle
-des deux (`docs/`). Tout le reste — poids du modèle, scripts, annotations — vit chez celui
-qui s'en sert.
-
-Le découpage interne est décrit dans `docs/HISTORY.md`, annexe *Architecture* : trois
-couches, une seule direction de dépendance, et les deux tests qui l'empêchent de dériver.
+Chaque dossier a un propriétaire évident : le back, le front, ce qui est **entre** les deux
+(`contracts/`), et ce qui parle des deux (`docs/`). Poids du modèle, scripts, annotations
+vivent chez celui qui s'en sert. Le découpage interne (trois couches, une seule direction de
+dépendance) est décrit dans `docs/HISTORY.md`, annexe *Architecture*.
 
 ## Démarrage rapide
 
@@ -203,10 +169,8 @@ Marche à suivre (une fois par personne, aucun outil à installer) :
    }
    ```
 
-Prévoir **~65 Go libres** après extraction complète (le `.zip` peut être supprimé ensuite).
-
-Le dossier `data/` est entièrement ignoré par Git (cf. `.gitignore`) : rien de ce qui y est
-extrait ne peut être commité par erreur.
+Prévoir **~65 Go libres** après extraction complète (le `.zip` peut être supprimé ensuite). Le
+dossier `data/` est entièrement ignoré par Git (cf. `.gitignore`).
 
 ### Ce qu'il y a dedans
 
@@ -221,12 +185,10 @@ data/dataset_chu_nice_2020_2021/
                 └── *.dcm
 ```
 
-**150 études**, 158 séries d'au moins 40 coupes, 138 008 fichiers DICOM au total.
-
-Une étude contient plusieurs séries (crâne, reformats MIP, comptes rendus). **La seule qui
-porte les carotides est celle dont le `SeriesDescription` (0008,103E) commence par `TSA`**
-— troncs supra-aortiques. Les autres sont à ignorer : un crâne ou un thorax n'a pas de
-bifurcation carotidienne.
+**150 études**, 158 séries d'au moins 40 coupes, 138 008 fichiers DICOM au total. Une étude
+contient plusieurs séries (crâne, reformats MIP, comptes rendus) : **seule celle dont le
+`SeriesDescription` (0008,103E) commence par `TSA`** (troncs supra-aortiques) porte les
+carotides — les autres sont à ignorer.
 
 Caractéristiques typiques d'une série TSA : 500 à 1 400 coupes de 512×512, épaisseur
 0,625 mm, `PixelSpacing` de 0,41 à 0,55 mm (carré sur toutes les séries observées), du haut
@@ -234,7 +196,7 @@ du crâne à la crosse aortique.
 
 Le tableur se rattache aux études par sa colonne `CODES` (149 des 150 études appariées, dont
 121 portent une série carotidienne). Colonnes, sémantique, effectifs et limites du dataset :
-`docs/HISTORY.md`, annexe *Dataset*, mesuré par `backend/tools/dataset-linkage.py`.
+`docs/HISTORY.md`, annexe *Dataset*.
 
 ### Outil de validation (`desktop/tools/neck-validation.cs`)
 
@@ -247,19 +209,17 @@ dotnet run desktop/tools/neck-validation.cs -- profile <racine scan> <sortie> [n
 dotnet run desktop/tools/neck-validation.cs -- sweep   <sortie> <annotations.csv>
 ```
 
-`profile` ne lit les pixels qu'une fois et met en cache, par coupe, un histogramme des
-niveaux de gris (n'importe quel seuil d'air se recalcule ensuite par somme préfixe) plus une
-reconstruction coronale graduée servant de support d'annotation. `sweep` rejoue ces courbes
-à travers `NeckDetectionService.SelectNeckRange` — le vrai code, pas une réimplémentation —
-pour toutes les combinaisons de seuils. Voir `docs/HISTORY.md` pour la calibration retenue.
+`profile` met en cache, par coupe, un histogramme des niveaux de gris (n'importe quel seuil
+d'air se recalcule ensuite par somme préfixe). `sweep` rejoue ces courbes à travers
+`NeckDetectionService.SelectNeckRange` — le vrai code, pas une réimplémentation — pour toutes
+les combinaisons de seuils. Voir `docs/HISTORY.md` pour la calibration retenue.
 
 ## Principes d'architecture
 
 1. **Une responsabilité, un module.** Un module fait une chose. Un fichier de 1000 lignes
    est un bug de conception.
-2. **Le contrat avant le code.** `contracts/openapi.yaml` fait foi. Le client C#
-   (`desktop/src/DeepBridge.Desktop/src/Infrastructure/Api/StenosisApiClient.Generated.cs`) est généré (NSwag), jamais
-   écrit à la main.
+2. **Le contrat avant le code.** `contracts/openapi.yaml` fait foi ; le client C# en est
+   généré (NSwag), jamais écrit à la main — détails dans [Contrat HTTP](#contrat-http-contractsopenapiyaml).
 3. **Le domaine ne dépend de rien.** Les règles cliniques (`backend/src/domain/`)
    n'importent ni FastAPI, ni TensorFlow, ni le système de fichiers. Elles sont testables en
    microsecondes.
@@ -269,10 +229,9 @@ pour toutes les combinaisons de seuils. Voir `docs/HISTORY.md` pour la calibrati
 6. **Zéro duplication de la logique décisionnelle entre C# et Python.** Une règle qui décide
    vit à un seul endroit — le crop cervical en C# (le client détient déjà la série),
    NASCET/ECST et la recommandation en Python (c'est là que sont les masques). La duplication
-   *structurelle*, elle, est inévitable et assumée : les tags DICOM, le schéma OpenAPI et les
-   modèles Pydantic décrivent les mêmes données trois fois. Ce qui la tient honnête, c'est que
-   deux des trois sont générés ou vérifiés depuis le contrat (client NSwag, test
-   contrat ↔ service), jamais recopiés à la main.
+   *structurelle* (tags DICOM, schéma OpenAPI, modèles Pydantic décrivant les mêmes données)
+   est inévitable et assumée : ce qui la tient honnête, c'est que deux des trois sont générés
+   ou vérifiés depuis le contrat, jamais recopiés à la main.
 
 ## Outillage
 
@@ -310,19 +269,14 @@ pre-commit install
 - Pas de fichier `.bak` : c'est à ça que sert Git.
 - Toute constante clinique (seuil, pourcentage) est nommée et documentée. Aucun nombre magique.
 
-**Python**
+**Python** — Ruff sans exception locale non justifiée · annotations de type sur toute fonction
+publique, `domain/` en mypy strict · `domain/` n'importe ni FastAPI, ni TensorFlow, ni
+`os.path` (fonctions pures) · docstrings sur tout ce qui touche au calcul clinique, avec la
+référence de la méthode.
 
-- Ruff avec la configuration du dépôt, aucune exception locale sans commentaire justificatif.
-- Annotations de type sur toute fonction publique. `domain/` en mypy strict.
-- `domain/` n'importe ni FastAPI, ni TensorFlow, ni `os.path`. Fonctions pures.
-- Docstrings sur tout ce qui touche au calcul clinique, avec la référence de la méthode.
-
-**C#**
-
-- `Nullable` activé sur tous les projets. `TreatWarningsAsErrors` en Release.
-- `dicom-core` ne référence aucun paquet UI (Avalonia, WinForms, System.Drawing).
-- Les ViewModels orchestrent, ils ne calculent pas.
-- `async`/`await` de bout en bout, jamais de `.Result` ni de `.Wait()`.
+**C#** — `Nullable` activé partout, `TreatWarningsAsErrors` en Release · `DeepBridge.Dicom` ne
+référence aucun paquet UI (Avalonia, WinForms, System.Drawing) · les ViewModels orchestrent,
+ils ne calculent pas · `async`/`await` de bout en bout, jamais de `.Result` ni de `.Wait()`.
 
 **Tests — exigence minimale**
 
@@ -340,7 +294,7 @@ Une PR qui touche `domain/` sans test est refusée.
 **Branches** — `main` protégée, aucun push direct. `feat/<sujet>`, `fix/<sujet>`,
 `refactor/<sujet>`, `docs/<sujet>`.
 
-**Commits** — [Conventional Commits](https://www.conventionalcommits.org/).
+**Commits** — [Conventional Commits](https://www.conventionalcommits.org/) :
 
 ```
 feat(stenosis): calcul NASCET et ECST en millimètres
@@ -367,7 +321,10 @@ Un job rouge bloque le merge. Aucun contournement.
 ## Contrat HTTP (`contracts/openapi.yaml`)
 
 `openapi.yaml` est la source de vérité du transport entre `desktop/src/DeepBridge.Desktop` et
-`backend`. Le client C# en est généré (NSwag), jamais écrit à la main.
+`backend`. Le client C#
+(`desktop/src/DeepBridge.Desktop/src/Infrastructure/Api/StenosisApiClient.Generated.cs`) en
+est généré (NSwag), jamais écrit à la main. Après toute modification du contrat :
+`cd contracts && nswag run nswag.json`.
 
 Règles non négociables :
 
@@ -376,20 +333,16 @@ Règles non négociables :
 - `warnings[]` remonte les dégradations non bloquantes (coupes ignorées, confiance basse).
 - Toute rupture de compatibilité ⇒ nouvelle version d'URL + entrée dans
   [`contracts/CHANGELOG.md`](contracts/CHANGELOG.md).
-- `pixel_spacing_mm` est obligatoire en entrée depuis la V2 (objectif O2) : absent ou non
-  positif ⇒ `422`, jamais de repli silencieux sur des pixels. Il décrit **les images
-  envoyées**, pas la grille d'acquisition : un client qui redimensionne ses coupes applique
-  le même rapport au spacing (#34).
+- `pixel_spacing_mm` est obligatoire en entrée depuis la V2 : absent ou non positif ⇒ `422`,
+  jamais de repli silencieux sur des pixels. Il décrit **les images envoyées**, pas la grille
+  d'acquisition : un client qui redimensionne ses coupes applique le même rapport au spacing (#34).
 
-Deux garde-fous rendent ces règles vérifiables, parce qu'une source de vérité que rien ne
-vérifie n'en est pas une :
+Deux garde-fous rendent ces règles vérifiables :
 
 - **Contrat → client C#.** La CI régénère le client et échoue si le fichier committé diffère.
-  Après toute modification du contrat : `cd contracts && nswag run nswag.json`.
 - **Contrat ↔ service.** `backend/tests/test_contract.py` compare le schéma servi par
   FastAPI au `openapi.yaml` : chemins, méthodes, codes de statut, noms de propriétés, et
-  garantie de présence des champs promis en sortie. Comparaison ciblée, pas égalité stricte —
-  descriptions et exemples ont le droit de diverger.
+  garantie de présence des champs promis en sortie.
 
 ## Sécurité du service `ai-api`
 
