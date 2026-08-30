@@ -456,6 +456,25 @@ Cette méthode reste une approximation pour une vue parallèle au plan des coupe
 points internes à une même coupe ne sont pas triés. Elle cible directement l’inversion
 haut/bas observée tout en conservant la luminosité historique du modèle.
 
+Le curseur à 100 % nécessitait cependant une sémantique distincte. Dans le shader historique,
+l’alpha valait encore (t × opacité × bord), où (t) dépend des HU. Même avec une opacité
+globale égale à un, la majorité des points restait donc translucide et sensible au
+changement d’ordre à l’horizon.
+
+Au point terminal du curseur, le moteur active maintenant un chemin de surface opaque :
+
+1. les fragments dont la rampe HU est inférieure à 0,01 sont écartés ;
+2. les fragments restants reçoivent une opacité centrale égale à un, avec seulement un bord
+   adouci ;
+3. l’écriture dans le Z-buffer est activée ;
+4. le nuage est dessiné en un seul appel, sans branche de tri croissant ou décroissant ;
+5. le fragment le plus proche de la caméra détermine la surface visible ;
+6. la profondeur est vidée avant les carotides et le plan pour préserver les surcouches.
+
+Ce chemin supprime par construction toute discontinuité liée à la ligne d’horizon lorsque
+l’utilisateur demande 100 % d’opacité. Entre 2 et 99 %, le rendu reste volontairement
+volumique et utilise le tri global par coupes.
+
 ### 9.4. Tampons distincts
 
 L’anatomie, la segmentation carotidienne et l’indicateur du plan utilisent des tampons

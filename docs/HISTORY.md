@@ -11,6 +11,26 @@ L'état d'origine du dépôt, avant la refonte, reste accessible via le tag Git
 
 ---
 
+## 2026-08-30 — Cent pour cent signifie désormais une surface réellement opaque
+
+L’effet persistant à la ligne d’horizon a révélé une ambiguïté du curseur. L’alpha du shader
+était calculé par la valeur HU, l’opacité globale et le bord du sprite. À 100 %, les voxels
+restaient donc majoritairement translucides ; ils continuaient à dépendre du tri croissant
+ou décroissant des coupes et pouvaient changer brutalement d’apparence au passage
+haut/bas.
+
+Le point terminal du curseur utilise maintenant un chemin de rendu distinct. Les fragments
+hors de la rampe HU sont éliminés, les autres forment une surface opaque adoucie et écrivent
+dans le Z-buffer. Le nuage est dessiné en un appel sans décision liée à l’horizon : seul le
+fragment le plus proche de la caméra reste visible. La profondeur est ensuite effacée avant
+les carotides et le plan afin de conserver ces aides comme surcouches.
+
+Sous 100 %, le rendu reste un volume translucide trié globalement par coupes. La compilation
+Release reste sans avertissement ; le seuil exact et l’apparence extérieure doivent être
+contrôlés sur la série de référence avec le pilote OpenGL concerné.
+
+---
+
 ## 2026-08-27 — Les coupes suivent le sens arrière-vers-avant de la caméra
 
 Le nuage est stocké dans un ordre DICOM fixe. Avec une fusion alpha unique, passer du haut

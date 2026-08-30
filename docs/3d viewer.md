@@ -34,7 +34,8 @@ au toucher.
 - **Palette** : Os, Niveaux de gris, Angiographie ou Thermique.
 - **Centre HU** et **Largeur HU** : définir la rampe qui transforme la densité en couleur
   et en opacité.
-- **Opacité** : multiplier l’opacité de tous les voxels anatomiques.
+- **Opacité** : de 2 à 99 %, multiplier la transparence volumique fondée sur les HU ; à
+  100 %, activer une véritable surface extérieure opaque avec Z-buffer.
 - **Lissage / taille** : modifier le diamètre projeté des sprites.
 - **Réinitialiser la 3D** : restaurer les valeurs d’affichage, la plage locale complète,
   l’affichage carotidien, l’absence de plan et la caméra initiale.
@@ -158,8 +159,13 @@ la dernière coupe est comparé à la caméra à chaque image. Les coupes sont a
 dans le sens croissant ou décroissant afin de rester globalement arrière-vers-avant.
 
 Cette méthode ne duplique pas les positions et ne trie pas individuellement plusieurs
-millions de points. Elle ajoute au plus un appel de dessin par coupe. Les carotides et
-l’indicateur du plan sont dessinés ensuite comme des surcouches.
+millions de points. Elle ajoute au plus un appel de dessin par coupe.
+
+À **100 % d’opacité**, un chemin distinct désactive ce tri translucide. Tout point dont la
+rampe HU est pratiquement nulle est écarté ; les autres deviennent opaques au centre de leur
+sprite et écrivent dans le Z-buffer. Le fragment le plus proche gagne alors indépendamment
+de l’ordre DICOM et du franchissement de la ligne d’horizon. La profondeur est effacée avant
+les carotides et l’indicateur du plan afin qu’ils restent visibles comme des surcouches.
 
 Avalonia n’expose directement que les appels OpenGL essentiels. `glBlendFunc` est donc
 résolu depuis le contexte actif avec `GlInterface.GetProcAddress`, sans ajouter de
