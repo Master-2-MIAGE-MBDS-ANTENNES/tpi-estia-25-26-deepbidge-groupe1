@@ -459,9 +459,11 @@ public partial class DicomViewerViewModel : ObservableObject
 
     public void ApplyNeckDetectionResult(NeckDetectionResult result)
     {
+        // NeckDetectionResult indices are 0-based (they address Dicoms[] directly), but
+        // MinSlice/MaxSlice are 1-based everywhere else in this view model (see AnalyzeAsync).
         CurrentSlice = result.BestSlice;
-        MinSlice = result.NeckTop;
-        MaxSlice = result.NeckBottom;
+        MinSlice = result.NeckTop + 1;
+        MaxSlice = result.NeckBottom + 1;
         Volume.InitializeRange(Dicoms.Length, MinSlice, MaxSlice);
     }
 

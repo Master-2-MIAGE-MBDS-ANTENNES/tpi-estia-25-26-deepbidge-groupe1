@@ -149,8 +149,8 @@ public class DicomViewerViewModelTests
         vm.ApplyNeckDetectionResult(new NeckDetectionResult { BestSlice = 4, NeckTop = 2, NeckBottom = 7 });
 
         Assert.Equal(4, vm.CurrentSlice);
-        Assert.Equal(2, vm.MinSlice);
-        Assert.Equal(7, vm.MaxSlice);
+        Assert.Equal(3, vm.MinSlice);
+        Assert.Equal(8, vm.MaxSlice);
     }
 
     [Fact]
