@@ -1,0 +1,116 @@
+name: CI
+
+# Pull requests only. A `push` trigger on main/dev would fire *after* the merge, too late to
+# block anything; what keeps a direct push out is branch protection on those branches, not a
+# workflow trigger.
+on:
+  pull_request:
+    branches: [main, dev]
+
+permissions:
+  contents: read
+
+# A new push to the same PR cancels the run still in flight.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python ${{ matrix.python-version }} (backend)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Both ends of the range declared in pyproject.toml (>=3.12,<3.14), so the
+    # supported versions are the tested ones.
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true # tests load the real U-Net model
+
+      # Before setup-python, which needs poetry on PATH to resolve the cache.
+      - name: Install Poetry
+        run: pipx install poetry
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: poetry
+          cache-dependency-path: backend/poetry.lock
+
+      - name: Install dependencies
+        run: poetry install
+
+      - name: Ruff check
+        run: poetry run ruff check .
+
+      - name: Ruff format check
+        run: poetry run ruff format --check .
+
+      - name: mypy
+        run: poetry run mypy
+
+      - name: pytest
+        run: poetry run pytest
+
+  dotnet:
+    name: .NET (DeepBridge.slnx)
+    # windows-latest is the only platform validated so far. Revisit if Avalonia
+    # needs cross-platform CI.
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore
+        run: dotnet restore DeepBridge.slnx
+
+      - name: Format check
+        run: dotnet format DeepBridge.slnx --verify-no-changes
+
+      - name: Build (warnings as errors)
+        run: dotnet build DeepBridge.slnx --no-restore -warnaserror
+
+      - name: Test
+        run: dotnet test DeepBridge.slnx --no-build
+
+  contract:
+    name: Contrat -> client C# genere
+    # The contract is the source of truth: a client that was not regenerated must fail the PR
+    # rather than sleep in the repo. The NSwag version is pinned, otherwise the generated
+    # file's header changes and the diff becomes a false positive.
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Install NSwag
+        run: dotnet tool install --global NSwag.ConsoleCore --version 14.7.1
+
+      - name: Regenerate the client from openapi.yaml
+        working-directory: contracts
+        run: nswag run nswag.json
+
+      - name: Fail if the committed client is stale
+        run: git diff --exit-code desktop/src/DeepBridge.Desktop/src/Infrastructure/Api/StenosisApiClient.Generated.cs

@@ -1,0 +1,4 @@
+# The environment lives in backend/.venv, not in Poetry's global cache: VS Code finds it on
+# its own, and moving the folder does not orphan it.
+[virtualenvs]
+in-project = true

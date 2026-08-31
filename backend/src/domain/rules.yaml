@@ -1,0 +1,86 @@
+# Table de decision : degre de stenose NASCET -> conduite a tenir.
+#
+# SQUELETTE DE TRAVAIL, NON VALIDE CLINIQUEMENT. A relire et amender par un referent
+# medical avant tout usage. Les references citees justifient le seuil, elles ne valident
+# pas cette table.
+#
+# Ordre = priorite : la premiere regle dont TOUTES les conditions sont vraies gagne, donc
+# les regles vont du plus specifique au plus general. Une condition absente ne contraint
+# rien. Une entree inconnue (symptomatique, age ou sexe absent) ne peut satisfaire aucune
+# regle qui la contraint : jamais de valeur par defaut supposee.
+#
+# Conditions disponibles : nascet_min (inclus), nascet_max (exclu), symptomatic (bool),
+# sex (M/F/O, PatientSex 0010,0040), age_min (inclus), age_max (exclu).
+
+version: "1.0.0"
+
+rules:
+  - id: nascet-lt-50
+    nascet_max: 50
+    recommendation: "Traitement medical et surveillance."
+    rationale: >-
+      Sous 50 % (NASCET), aucun essai n'a montre de benefice de la revascularisation sur
+      le traitement medical seul (NASCET, N Engl J Med 1991;325:445-453).
+
+  - id: nascet-50-69-symptomatic-female
+    nascet_min: 50
+    nascet_max: 70
+    symptomatic: true
+    sex: F
+    recommendation: "Discussion pluridisciplinaire ; traitement medical optimise a privilegier."
+    rationale: >-
+      Entre 50 et 69 %, le benefice de l'endarteriectomie n'est pas demontre chez la femme
+      (analyse poolee NASCET/ECST, Rothwell, Lancet 2004;363:915-924).
+
+  - id: nascet-50-69-symptomatic-male
+    nascet_min: 50
+    nascet_max: 70
+    symptomatic: true
+    sex: M
+    recommendation: "Discussion pluridisciplinaire ; revascularisation envisageable."
+    rationale: >-
+      Entre 50 et 69 %, le benefice absolu de l'endarteriectomie est modere et concentre
+      chez l'homme (Rothwell, Lancet 2004;363:915-924).
+
+  - id: nascet-50-69-symptomatic-unknown-sex
+    nascet_min: 50
+    nascet_max: 70
+    symptomatic: true
+    recommendation: "Discussion pluridisciplinaire."
+    rationale: >-
+      Sexe non renseigne : la modulation homme/femme du benefice ne peut pas etre
+      appliquee, la decision revient a la reunion pluridisciplinaire.
+
+  - id: nascet-50-69-asymptomatic
+    nascet_min: 50
+    nascet_max: 70
+    symptomatic: false
+    recommendation: "Traitement medical, controle a 6 mois."
+    rationale: >-
+      Stenose moderee non symptomatique : surveillance de la progression, le geste n'est
+      pas indique a ce degre.
+
+  - id: nascet-ge-70-symptomatic
+    nascet_min: 70
+    symptomatic: true
+    recommendation: "Revascularisation a envisager, avis chirurgical."
+    rationale: >-
+      Benefice le plus net de l'endarteriectomie (NASCET, N Engl J Med 1991;325:445-453),
+      d'autant plus que le geste est precoce apres l'evenement neurologique.
+
+  - id: nascet-ge-70-asymptomatic-elderly
+    nascet_min: 70
+    symptomatic: false
+    age_min: 80
+    recommendation: "Traitement medical ; benefice de la revascularisation non etabli a cet age."
+    rationale: >-
+      Chez l'asymptomatique, le benefice du geste suppose une esperance de vie suffisante
+      et n'est pas demontre au-dela de 75-80 ans (ACST-1, Lancet 2010;376:1074-1084).
+
+  - id: nascet-ge-70-asymptomatic
+    nascet_min: 70
+    symptomatic: false
+    recommendation: "Avis specialise."
+    rationale: >-
+      Stenose serree non symptomatique : la balance benefice/risque depend du terrain et
+      du risque operatoire local, elle ne se tranche pas sur le seul pourcentage.

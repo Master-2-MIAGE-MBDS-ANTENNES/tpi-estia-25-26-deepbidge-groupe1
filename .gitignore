@@ -1,8 +1,42 @@
+# macOS
 .DS_Store
-
-# Spotlight files
 .Spotlight-V100
 .Trashes
 
-# Jupyter Notebook checkpoints
-.ipynb_checkpoints/
+# .NET
+bin/
+obj/
+.vs/
+*.user
+*.userosscache
+*.suo
+*.userprefs
+
+# JetBrains (Rider / IntelliJ)
+.idea/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.env
+.coverage
+htmlcov/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Manual backups
+*.bak
+*.bak.*
+*.orig
+
+# Dataset
+data/*
+
+!/data/sample
+
+# Claude Code (local, machine-specific)
+.claude/settings.local.json
+.vscode/settings.json

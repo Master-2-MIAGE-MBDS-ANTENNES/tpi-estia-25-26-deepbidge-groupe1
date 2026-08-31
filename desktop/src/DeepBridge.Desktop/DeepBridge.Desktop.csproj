@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <OutputType>WinExe</OutputType>
+        <TargetFramework>net10.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <!-- Needed by Rendering/Volume3DControl.cs for pointer-based GL interop.
+             MSBuild only scopes this per project, not per file. -->
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+        <ApplicationManifest>src\app.manifest</ApplicationManifest>
+        <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+        <!-- EvilDICOM ships a .NET Framework binary only. NU1701 is known and accepted. -->
+        <NoWarn>NU1701</NoWarn>
+    </PropertyGroup>
+
+    <PropertyGroup Condition="'$(Configuration)'=='Release'">
+        <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Avalonia" Version="12.1.1" />
+        <PackageReference Include="Avalonia.Controls.DataGrid" Version="12.1.1" />
+        <PackageReference Include="Avalonia.Desktop" Version="12.1.1" />
+        <PackageReference Include="Avalonia.Fonts.Inter" Version="12.1.1" />
+        <!--Condition below is needed to remove Avalonia.Diagnostics package from build output in Release configuration.-->
+        <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+        <PackageReference Include="ShadUI" Version="0.2.4" />
+        <!-- Avalonia pulls 0.21.2, vulnerable (GHSA-xrw6-gwf8-vvr9). Pinned up.
+             Drop once Avalonia ships >= 0.21.3. -->
+        <!-- src/Infrastructure/Reading/ est le seul endroit qui parle a EvilDICOM. -->
+        <PackageReference Include="EvilDICOM" Version="3.0.8998.340" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <ProjectReference Include="..\DeepBridge.Dicom\DeepBridge.Dicom.csproj" />
+    </ItemGroup>
+</Project>

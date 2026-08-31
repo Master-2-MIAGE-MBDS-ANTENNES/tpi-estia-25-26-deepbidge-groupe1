@@ -1,0 +1,47 @@
+exclude: |
+  (?x)^(
+    .*/\.venv/.*|
+    .*/(bin|obj)/.*|
+    .*\.h5
+  )$
+
+repos:
+  # General hygiene
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: mixed-line-ending
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: [--maxkb=1000]
+        # *.h5 goes through Git LFS; this catches any large binary that did not.
+
+  # Python (backend/): lint + format
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.12.10
+    hooks:
+      - id: ruff
+        name: ruff check (backend)
+        files: ^backend/
+        args: [--fix]
+      - id: ruff-format
+        name: ruff format (backend)
+        files: ^backend/
+
+  # Secrets
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.21.2
+    hooks:
+      - id: gitleaks
+
+  # C# (desktop/): format via the root solution
+  - repo: local
+    hooks:
+      - id: dotnet-format
+        name: dotnet format (DeepBridge.slnx)
+        entry: dotnet format DeepBridge.slnx --verify-no-changes
+        language: system
+        files: ^(desktop/(src|tests)/|DeepBridge\.slnx)
+        pass_filenames: false

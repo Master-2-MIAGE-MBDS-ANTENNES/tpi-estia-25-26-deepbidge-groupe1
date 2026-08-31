@@ -1,0 +1,195 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:shad="clr-namespace:ShadUI;assembly=ShadUI"
+             xmlns:vm="using:DeepBridge.Desktop.Presentation.ViewModels"
+             xmlns:dicom="using:DeepBridge.Dicom.Models"
+             xmlns:prefs="using:DeepBridge.Desktop.Infrastructure.Preferences"
+             x:Class="DeepBridge.Desktop.Presentation.Views.SeriesPickerView"
+             x:Name="Root"
+             x:DataType="vm:MainWindowViewModel">
+
+    <DockPanel>
+
+        <!-- Source of the series. Secondary by design: in a hospital this whole block is replaced
+             by a worklist. One compact row, no caption of its own: "Séries disponibles" below
+             is the one heading that matters here. One flyout, not two boxed buttons: a recent
+             folder and a recent study stay two labelled sections inside it, not two more borders
+             fighting for attention next to the path field. -->
+        <Grid DockPanel.Dock="Top" Margin="0,0,0,12"
+              ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+            <TextBox Text="{Binding DefaultDirectory}" ToolTip.Tip="{Binding DefaultDirectory}"/>
+            <Button Grid.Column="1" Classes="Outline" Content="…"
+                    Command="{Binding BrowseCommand}" ToolTip.Tip="Changer de dossier"/>
+
+            <Button Grid.Column="2" Classes="Ghost" Content="Récents ▾" Padding="6,4"
+                    IsVisible="{Binding !!RecentFolders.Count}">
+                <!-- Studies alone would also earn this button, but folders never appear without
+                     at least the last one used: no separate visibility check needed for them. -->
+                <Button.Flyout>
+                    <Flyout Placement="BottomEdgeAlignedRight">
+                        <StackPanel Width="300" Spacing="8">
+                            <TextBlock Classes="Caption" Text="DOSSIERS RÉCENTS"/>
+                            <ItemsControl ItemsSource="{Binding RecentFolders}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                        <Button Classes="Ghost"
+                                                HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Left"
+                                                Content="{Binding}"
+                                                ToolTip.Tip="{Binding}"
+                                                Command="{Binding #Root.((vm:MainWindowViewModel)DataContext).OpenRootFolderCommand}"
+                                                CommandParameter="{Binding}"/>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <StackPanel Spacing="8" IsVisible="{Binding !!RecentStudies.Count}">
+                                <Separator/>
+                                <TextBlock Classes="Caption" Text="ÉTUDES RÉCENTES"/>
+                                <ItemsControl ItemsSource="{Binding RecentStudies}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="prefs:RecentStudy">
+                                            <Button Classes="Ghost"
+                                                    HorizontalAlignment="Stretch"
+                                                    HorizontalContentAlignment="Left"
+                                                    ToolTip.Tip="{Binding Path}"
+                                                    Command="{Binding #Root.((vm:MainWindowViewModel)DataContext).OpenStudyCommand}"
+                                                    CommandParameter="{Binding Path}">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding PatientPseudonym}"/>
+                                                    <TextBlock Text="{Binding StudyDate}" Classes="Small Muted"/>
+                                                </StackPanel>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </StackPanel>
+                    </Flyout>
+                </Button.Flyout>
+            </Button>
+        </Grid>
+
+        <!-- Selected series and the one action for it, pinned right under the list: no jump to a
+             separate panel to confirm what was just picked. A fixed height either way, so
+             clicking a row does not resize this card and shove the list around underneath it. -->
+        <shad:Card DockPanel.Dock="Bottom" Margin="0,10,0,0" MinHeight="300"
+                   BorderBrush="{DynamicResource BorderColor}" BorderThickness="1">
+            <Panel>
+                <!-- A silhouette of the filled-in card, not just a sentence, and the same shape
+                     line for line: the thumbnail box is the same fixed 120px the real image
+                     locks to below, so nothing resizes when a selection actually lands here. -->
+                <StackPanel Spacing="6"
+                            IsVisible="{Binding SelectedFolderSummary, Converter={x:Static ObjectConverters.IsNull}}">
+                    <Border Height="120" BorderBrush="{DynamicResource BorderColor}"
+                            BorderThickness="1" CornerRadius="4">
+                        <TextBlock Classes="Small Muted" Text="Aperçu" HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"/>
+                    </Border>
+                    <shad:Skeleton Height="24" Width="140" Margin="0,4,0,0" HorizontalAlignment="Left"/>
+                    <shad:Skeleton Height="12" Width="160" HorizontalAlignment="Left"/>
+                    <shad:Skeleton Height="12" Width="100" HorizontalAlignment="Left"/>
+                    <shad:Skeleton Height="12" Width="180" Margin="0,6,0,0" HorizontalAlignment="Left"/>
+                    <shad:Skeleton Height="12" Width="180" HorizontalAlignment="Left"/>
+                    <shad:Skeleton Height="12" Width="180" HorizontalAlignment="Left"/>
+                    <shad:Skeleton Height="32" Margin="0,4,0,0"/>
+                    <TextBlock Classes="Small Muted" TextAlignment="Center" TextWrapping="Wrap"
+                               Margin="0,10,0,0"
+                               Text="Sélectionnez une série à gauche pour la prévisualiser."/>
+                </StackPanel>
+
+                <StackPanel Spacing="6"
+                            IsVisible="{Binding SelectedFolderSummary, Converter={x:Static ObjectConverters.IsNotNull}}">
+                    <StackPanel Spacing="6"
+                                DataContext="{Binding SelectedFolderSummary}"
+                                x:DataType="dicom:DicomFolderSummary">
+                        <!-- UniformToFill, not Uniform: a square slice under Uniform stretch
+                             letterboxes inside this full-width box, leaving empty margins on the
+                             sides that made the real thumbnail read as smaller than the solid
+                             placeholder box above. Filling the box (cropping the overflow) keeps
+                             both the same visual weight. -->
+                        <Image Source="{Binding #Root.((vm:MainWindowViewModel)DataContext).PreviewImage}"
+                               Stretch="UniformToFill" Height="120" HorizontalAlignment="Stretch"
+                               ClipToBounds="True"
+                               IsVisible="{Binding #Root.((vm:MainWindowViewModel)DataContext).PreviewImage, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+
+                        <!-- "Pseudonyme", not "Patient Name": the tag holds CT_<id>, and the same
+                             slot carries a real name once this reads a PACS. -->
+                        <TextBlock Text="{Binding PatientID}" Classes="Large" FontFeatures="+tnum"/>
+                        <TextBlock Classes="Small Muted" Text="{Binding PatientName, StringFormat='Pseudonyme : {0}'}"/>
+                        <TextBlock Classes="Small Muted" Text="{Binding PatientSex, StringFormat='Sexe : {0}'}"/>
+                        <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="2">
+                            <TextBlock Classes="Small Muted" Text="Coupes"/>
+                            <TextBlock Grid.Column="1" Classes="Small" Text="{Binding DicomFilesCount}"/>
+                            <TextBlock Grid.Row="1" Classes="Small Muted" Text="Modalité"/>
+                            <TextBlock Grid.Row="1" Grid.Column="1" Classes="Small" Text="{Binding Modality}"/>
+                            <TextBlock Grid.Row="2" Classes="Small Muted" Text="Taille"/>
+                            <TextBlock Grid.Row="2" Grid.Column="1" Classes="Small"
+                                       Text="{Binding FolderSizeMB, StringFormat='{}{0:F1} Mo'}"/>
+                        </Grid>
+                        <Button Classes="Primary" Content="Ouvrir la série"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                Margin="0,4,0,0"
+                                Command="{Binding #Root.((vm:MainWindowViewModel)DataContext).OpenSelectedCommand}"/>
+                    </StackPanel>
+                </StackPanel>
+            </Panel>
+        </shad:Card>
+
+        <!-- The series themselves, filling whatever space is left. -->
+        <DockPanel>
+            <StackPanel DockPanel.Dock="Top" Spacing="2" Margin="0,0,0,8">
+                <TextBlock Text="Séries disponibles" Classes="h4"/>
+                <TextBlock Classes="Small Muted"
+                           Text="{Binding Folders.Count, StringFormat='{}{0} série(s) dans ce dossier'}"
+                           IsVisible="{Binding !!Folders.Count}"/>
+            </StackPanel>
+
+            <!-- The empty state carries the fix, not just the fact. -->
+            <shad:Card IsVisible="{Binding !Folders.Count}" VerticalAlignment="Top"
+                       BorderBrush="{DynamicResource BorderColor}" BorderThickness="1">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="Aucune série ici" Classes="h4"/>
+                    <TextBlock Classes="Small Muted" TextWrapping="Wrap"
+                               Text="{Binding FolderHint}"
+                               IsVisible="{Binding FolderHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                    <TextBlock Classes="Small Muted" TextWrapping="Wrap"
+                               Text="Choisissez le dossier PARENT des séries : celui qui contient un sous-dossier par série."
+                               IsVisible="{Binding !FolderHint.Length}"/>
+                </StackPanel>
+            </shad:Card>
+
+            <!-- Stretch is what makes the star column below an actual bound: without it, a raw
+                 DICOM UID with no break characters sizes the row to its own full length instead
+                 of the list's width, and the file count on the right gets pushed off the edge. -->
+            <!-- Double-tap opens the series directly, same as the button below: a click alone
+                 only previews, for whoever wants to check before committing to a load. -->
+            <ListBox ItemsSource="{Binding Folders}"
+                     SelectedItem="{Binding SelectedItem}"
+                     DoubleTapped="OnSeriesDoubleTapped"
+                     IsVisible="{Binding !!Folders.Count}">
+                <ListBox.Styles>
+                    <Style Selector="ListBoxItem">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                    </Style>
+                </ListBox.Styles>
+                <ListBox.ItemTemplate>
+                    <!-- Patient ID and modality, not the raw series UID: a technical identifier
+                         told a non-technical user nothing and matched nothing on the preview
+                         card below. The UID stays one tooltip away, for debugging. -->
+                    <DataTemplate x:DataType="dicom:DicomItem">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" ToolTip.Tip="{Binding Name}">
+                            <StackPanel Spacing="2" MinWidth="0">
+                                <TextBlock Text="{Binding DisplayLabel}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Classes="Small Muted" Text="{Binding Type}"/>
+                            </StackPanel>
+                            <TextBlock Grid.Column="1" VerticalAlignment="Center"
+                                       Text="{Binding FileCount, StringFormat='{}{0} coupes'}"
+                                       Classes="Small Muted"/>
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </DockPanel>
+    </DockPanel>
+</UserControl>

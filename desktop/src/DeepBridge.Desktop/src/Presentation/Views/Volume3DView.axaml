@@ -1,0 +1,31 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:rendering="using:DeepBridge.Desktop.Infrastructure.Rendering"
+             xmlns:vm="using:DeepBridge.Desktop.Presentation.ViewModels"
+             x:Class="DeepBridge.Desktop.Presentation.Views.Volume3DView"
+             x:DataType="vm:Volume3DViewModel">
+    <UserControl.Resources>
+        <SolidColorBrush x:Key="ImageSurround" Color="#07080C"/>
+        <SolidColorBrush x:Key="OnImage" Color="#E6E6E6"/>
+    </UserControl.Resources>
+
+    <Border Background="{StaticResource ImageSurround}" CornerRadius="4">
+        <Grid>
+            <rendering:Volume3DControl PointCloud="{Binding PointCloud}"
+                HuCenter="{Binding HuCenter}" HuWidth="{Binding HuWidth}"
+                VoxelOpacity="{Binding VoxelOpacity}" PointSize="{Binding PointSize}"
+                Palette="{Binding PaletteIndex}"
+                MinimumSlice="{Binding MinimumSliceIndex}" MaximumSlice="{Binding MaximumSliceIndex}"
+                PlaneEnabled="{Binding PlaneEnabled}" PlaneAzimuth="{Binding PlaneAzimuth}"
+                PlaneElevation="{Binding PlaneElevation}" PlaneOffsetMm="{Binding PlaneOffsetMm}"
+                PlaneFlipped="{Binding PlaneFlipped}" CameraResetVersion="{Binding CameraResetVersion}"
+                ShowCarotidOverlay="{Binding ShowCarotidOverlay}"/>
+            <TextBlock VerticalAlignment="Top" HorizontalAlignment="Center" Margin="10"
+                       IsHitTestVisible="False" Foreground="{StaticResource OnImage}"
+                       Text="{Binding StatusText}" TextWrapping="Wrap"/>
+            <TextBlock VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="10"
+                       IsHitTestVisible="False" Foreground="{StaticResource OnImage}"
+                       Text="Glisser : rotation — Maj+glisser ou bouton central : déplacement — Molette : zoom"/>
+        </Grid>
+    </Border>
+</UserControl>
