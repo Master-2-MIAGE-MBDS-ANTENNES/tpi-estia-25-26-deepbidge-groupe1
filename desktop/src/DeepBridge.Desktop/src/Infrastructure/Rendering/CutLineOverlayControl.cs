@@ -90,9 +90,17 @@ public class CutLineOverlayControl : Control, ICustomHitTest
 
     private void OnPointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
         var point = ClampToImage(e.GetPosition(this));
-        if (point is null) return;
+        if (point is null)
+        {
+            return;
+        }
+
         _start = _end = point;
         _dragging = true;
         e.Pointer.Capture(this);
@@ -101,14 +109,22 @@ public class CutLineOverlayControl : Control, ICustomHitTest
 
     private void OnPointerMoved(object? sender, PointerEventArgs e)
     {
-        if (!_dragging) return;
+        if (!_dragging)
+        {
+            return;
+        }
+
         _end = ClampToImage(e.GetPosition(this)) ?? _end;
         InvalidateVisual();
     }
 
     private void OnPointerReleased(object? sender, PointerReleasedEventArgs e)
     {
-        if (!_dragging || _start is not { } start || _end is not { } end) return;
+        if (!_dragging || _start is not { } start || _end is not { } end)
+        {
+            return;
+        }
+
         _dragging = false;
         e.Pointer.Capture(null);
         if (Math.Pow(end.X - start.X, 2) + Math.Pow(end.Y - start.Y, 2) < 25)
@@ -127,7 +143,11 @@ public class CutLineOverlayControl : Control, ICustomHitTest
     private Point? ClampToImage(Point point)
     {
         Rect image = ImageRect();
-        if (!image.Contains(point) && !_dragging) return null;
+        if (!image.Contains(point) && !_dragging)
+        {
+            return null;
+        }
+
         return new Point(
             Math.Clamp(point.X, image.Left, image.Right),
             Math.Clamp(point.Y, image.Top, image.Bottom));

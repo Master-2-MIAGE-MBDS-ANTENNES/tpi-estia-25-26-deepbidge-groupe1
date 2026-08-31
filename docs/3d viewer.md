@@ -3,7 +3,7 @@
 ## Objectif
 
 Pour une présentation académique complète de la problématique, de l’architecture, des
-méthodes et des limites, consulter le [rapport consacré au visualiseur 3D](./rapport3d.md).
+méthodes et des limites, consulter le [rapport consacré au visualiseur 3D](./presentation_3d.md).
 
 La vue 3D est un outil interactif de visualisation de la série DICOM chargée. Elle permet
 d’explorer l’anatomie selon sa densité en unités Hounsfield, d’inspecter la segmentation

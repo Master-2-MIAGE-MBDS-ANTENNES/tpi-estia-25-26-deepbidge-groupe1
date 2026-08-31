@@ -30,6 +30,7 @@ htmlcov/
 # Manual backups
 *.bak
 *.bak.*
+*.orig
 
 # Dataset
 data/*

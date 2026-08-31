@@ -22,8 +22,13 @@ public class HounsfieldValueTests
     private static DicomMetadata Slice(ushort stored, bool signed, int bitsStored, double slope, double intercept) =>
         new()
         {
-            Rows = 1, Columns = 1, BitsAllocated = 16, BitsStored = bitsStored,
-            PixelRepresentation = signed ? 1 : 0, RescaleSlope = slope, RescaleIntercept = intercept,
+            Rows = 1,
+            Columns = 1,
+            BitsAllocated = 16,
+            BitsStored = bitsStored,
+            PixelRepresentation = signed ? 1 : 0,
+            RescaleSlope = slope,
+            RescaleIntercept = intercept,
             PixelData = [(byte)stored, (byte)(stored >> 8)],
         };
 }

@@ -77,7 +77,7 @@ opérés, et laisse 121 cas exploitables pour 12 complications. Le raisonnement 
 chiffres sont dans `docs/HISTORY.md`, annexe *Dataset* ; la table de règles NASCET reste la
 réponse livrée pour O3.
 
-Le reste du travail en cours est suivi dans les [issues GitHub](../../issues) du dépôt
+Le reste du travail en cours est suivi dans les [issues GitHub](https://github.com/Master-2-MIAGE-MBDS-ANTENNES/tpi-estia-25-26-deepbidge-groupe1/issues) du dépôt
 plutôt que dans ce README.
 
 ## Structure du dépôt
@@ -102,21 +102,65 @@ deepbridge/
 │   ├── tools/                     # Harnais de calibration + annotations de référence
 │   └── tests/
 ├── contracts/                     # openapi.yaml (source de vérité) + CHANGELOG.md des ruptures
-├── docs/                          # HISTORY.md — journal + annexes (architecture, dataset, modèle, conformité)
-├── data/                          # Dataset local, jamais commité (voir ci-dessous)
+├── docs/                          # Guides 3D, historique
+├── data/                          # Échantillon versionné + dataset complet local ignoré
 ├── DeepBridge.slnx                # Solution .NET (les quatre projets de desktop/)
+├── rapport_DeepBridge_Texier_Cabanel_Brion.pdf  # Rapport académique final
 └── README.md
 ```
 
-Quatre dossiers versionnés à la racine (plus `data/`, ignoré), et chacun a un propriétaire
-évident : le back, le front, ce qui est **entre** les deux (`contracts/`), et ce qui parle
-des deux (`docs/`). Tout le reste — poids du modèle, scripts, annotations — vit chez celui
-qui s'en sert.
+Cinq dossiers structurent la racine et chacun a un propriétaire évident : le back, le
+front, ce qui est **entre** les deux (`contracts/`), ce qui parle des deux (`docs/`), et les
+données (`data/`). Seul l'échantillon `data/sample` est versionné ; le dataset complet reste
+ignoré. Tout le reste — poids du modèle, scripts, annotations — vit chez celui qui s'en sert.
 
 Le découpage interne est décrit dans `docs/HISTORY.md`, annexe *Architecture* : trois
 couches, une seule direction de dépendance, et les deux tests qui l'empêchent de dériver.
 
 ## Démarrage rapide
+
+Le dépôt contient dans `data/sample` une série de **603 coupes DICOM** suffisante pour une
+démonstration locale. Le dataset CHU Nice complet n'est pas nécessaire.
+
+### Démonstration locale en deux terminaux
+
+Prérequis : Git LFS, Python 3.12 ou 3.13, Poetry, .NET SDK 10 et un environnement graphique.
+
+Après le clone, récupérer les poids du modèle puis démarrer l'API :
+
+```bash
+git lfs install
+git lfs pull
+cd backend
+poetry install
+poetry run uvicorn infrastructure.http.app:create_app --factory --app-dir src
+```
+
+Garder ce terminal ouvert. Quand le démarrage est terminé, vérifier le service :
+
+```bash
+curl http://127.0.0.1:8000/api/v2/health
+```
+
+Dans un second terminal, depuis la racine du dépôt :
+
+```bash
+dotnet run --project desktop/src/DeepBridge.Desktop/DeepBridge.Desktop.csproj
+```
+
+Dans l'application, sélectionner **`data/sample`**, choisir l'unique série puis l'ouvrir.
+La vue 2D apparaît immédiatement ; l'analyse carotidienne se remplit lorsque l'API a terminé.
+Le bouton 3D construit ensuite le volume. Les premiers chargements peuvent prendre quelques
+secondes.
+
+Si l'API ne charge pas le modèle, vérifier que `backend/models/*.h5` contient les vrais
+objets LFS et non des pointeurs de quelques octets :
+
+```bash
+git lfs ls-files
+```
+
+La procédure complète avant remise est dans [`docs/REMISE.md`](docs/REMISE.md).
 
 ### Visualiseur desktop (`desktop/src/DeepBridge.Desktop`)
 
@@ -138,11 +182,18 @@ DICOM (`*.dcm`), choisir une série, ouvrir le visualiseur. L'analyse démarre s
 coupes se parcourent et le fenêtrage se règle pendant qu'elle tourne. Le rendu 3D reste un
 bouton.
 
-Pour l'analyse des carotides, le service IA ci-dessous doit tourner. Si son URL n'est pas
-`http://localhost:8000` :
+Pour l'analyse des carotides, le service IA ci-dessous doit tourner. L'URL locale par défaut
+est `http://localhost:8000`. Pour la définir explicitement :
 
 ```bash
-DEEPBRIDGE_API_URL=http://mon-hote:8000 dotnet run --project desktop/src/DeepBridge.Desktop/DeepBridge.Desktop.csproj
+# Bash
+DEEPBRIDGE_API_URL=http://localhost:8000 dotnet run --project desktop/src/DeepBridge.Desktop/DeepBridge.Desktop.csproj
+```
+
+```powershell
+# PowerShell
+$env:DEEPBRIDGE_API_URL = "http://localhost:8000"
+dotnet run --project desktop/src/DeepBridge.Desktop/DeepBridge.Desktop.csproj
 ```
 
 ### Service IA (`backend`)
@@ -410,9 +461,14 @@ vérifie n'en est pas une :
   *Architecture* (découpage en couches), *Dataset* (ce que contient le dataset CHU Nice et
   ce qu'on peut en tirer), *Cadre réglementaire* (RGPD / HDS / MDR sur deux régimes) et
   *Modèle* (fiabilité mesurée du U-Net, v2 → v3).
+- [`docs/3d viewer.md`](docs/3d%20viewer.md) — guide fonctionnel et technique du
+  visualiseur 3D.
+- [`docs/presentation_3d.md`](docs/presentation_3d.md) — rapport académique du rendu 3D.
+- [`rapport_DeepBridge_Texier_Cabanel_Brion.pdf`](rapport_DeepBridge_Texier_Cabanel_Brion.pdf)
+  — rapport académique final.
 - [`contracts/CHANGELOG.md`](contracts/CHANGELOG.md) — historique des
   ruptures de compatibilité du contrat HTTP.
-- [Issues GitHub](../../issues) — travail restant et dette technique connue.
+- [Issues GitHub](https://github.com/Master-2-MIAGE-MBDS-ANTENNES/tpi-estia-25-26-deepbidge-groupe1/issues) — travail restant et dette technique connue.
 
 ## Avertissement
 

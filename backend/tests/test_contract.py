@@ -45,9 +45,7 @@ def schema_of(document: dict[str, Any], name: str) -> dict[str, Any]:
 
 class TestDocumentation:
     @pytest.mark.parametrize("path", ["/docs", "/redoc"])
-    def test_interactive_documentation_is_exposed(
-        self, client: TestClient, path: str
-    ) -> None:
+    def test_interactive_documentation_is_exposed(self, client: TestClient, path: str) -> None:
         response = client.get(path)
 
         assert response.status_code == 200
@@ -112,4 +110,6 @@ class TestPayloadShapes:
             field for field, spec in properties.items() if "default" in spec
         }
         promised = set(schema_of(contract, name).get("required", []))
-        assert promised <= guaranteed, f"{name}: {promised - guaranteed} promised by the contract, not guaranteed"
+        assert promised <= guaranteed, (
+            f"{name}: {promised - guaranteed} promised by the contract, not guaranteed"
+        )

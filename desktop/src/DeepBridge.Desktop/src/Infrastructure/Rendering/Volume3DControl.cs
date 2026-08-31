@@ -214,12 +214,18 @@ public class Volume3DControl : OpenGlControlBase, ICustomHitTest
         gl.BindAttribLocationString(_program, 1, "aHu");
         gl.BindAttribLocationString(_program, 2, "aSlice");
         var linkError = gl.LinkProgramAndGetError(_program);
-        if (linkError is not null) throw new InvalidOperationException($"3D shader link failed: {linkError}");
+        if (linkError is not null)
+        {
+            throw new InvalidOperationException($"3D shader link failed: {linkError}");
+        }
 
         string[] names = ["uModel", "uView", "uProjection", "uPointSize", "uMinSlice", "uMaxSlice",
             "uPlaneEnabled", "uPlaneX", "uPlaneY", "uPlaneZ", "uPlaneOffset", "uHuCenter",
             "uHuWidth", "uOpacity", "uPalette", "uOverlay"];
-        for (int i = 0; i < names.Length; i++) _uniforms[i] = gl.GetUniformLocationString(_program, names[i]);
+        for (int i = 0; i < names.Length; i++)
+        {
+            _uniforms[i] = gl.GetUniformLocationString(_program, names[i]);
+        }
 
         _positionBuffer = gl.GenBuffer();
         _huBuffer = gl.GenBuffer();
@@ -250,7 +256,10 @@ public class Volume3DControl : OpenGlControlBase, ICustomHitTest
             _uploadedCloud = _pendingUpload;
             _pendingUpload = null;
         }
-        if (_pointCount == 0) return;
+        if (_pointCount == 0)
+        {
+            return;
+        }
 
         gl.UseProgram(_program);
         var orbit = new Vector3(
@@ -439,7 +448,11 @@ public class Volume3DControl : OpenGlControlBase, ICustomHitTest
     {
         int shader = gl.CreateShader(type);
         var error = gl.CompileShaderAndGetError(shader, source);
-        if (error is not null) throw new InvalidOperationException($"3D {label} shader compilation failed: {error}");
+        if (error is not null)
+        {
+            throw new InvalidOperationException($"3D {label} shader compilation failed: {error}");
+        }
+
         return shader;
     }
 
@@ -471,7 +484,11 @@ public class Volume3DControl : OpenGlControlBase, ICustomHitTest
 
     private static unsafe void UploadBuffer(GlInterface gl, int buffer, float[] values)
     {
-        if (values.Length == 0) return;
+        if (values.Length == 0)
+        {
+            return;
+        }
+
         fixed (float* pointer = values)
         {
             gl.BindBuffer(GlConsts.GL_ARRAY_BUFFER, buffer);
@@ -483,8 +500,18 @@ public class Volume3DControl : OpenGlControlBase, ICustomHitTest
     {
         foreach (int buffer in new[] { _positionBuffer, _huBuffer, _sliceBuffer, _carotidPositionBuffer, _carotidHuBuffer, _carotidSliceBuffer,
             _planePositionBuffer, _planeHuBuffer, _planeSliceBuffer })
-            if (buffer != 0) gl.DeleteBuffer(buffer);
-        if (_program != 0) gl.DeleteProgram(_program);
+        {
+            if (buffer != 0)
+            {
+                gl.DeleteBuffer(buffer);
+            }
+        }
+
+        if (_program != 0)
+        {
+            gl.DeleteProgram(_program);
+        }
+
         base.OnOpenGlDeinit(gl);
     }
 
@@ -508,7 +535,11 @@ public class Volume3DControl : OpenGlControlBase, ICustomHitTest
 
     private void OnPointerMoved(object? sender, PointerEventArgs e)
     {
-        if (_lastPointerPosition is not { } last) return;
+        if (_lastPointerPosition is not { } last)
+        {
+            return;
+        }
+
         var current = e.GetPosition(this);
         var delta = current - last;
         _lastPointerPosition = current;

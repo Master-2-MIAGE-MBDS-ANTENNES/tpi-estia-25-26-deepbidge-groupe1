@@ -74,7 +74,11 @@ public partial class Volume3DViewModel : ObservableObject
     public void InitializeRange(int totalSlices, int analysisMinimum, int analysisMaximum)
     {
         UpdateAnalysisRange(totalSlices, analysisMinimum, analysisMaximum);
-        if (_rangeInitialized) return;
+        if (_rangeInitialized)
+        {
+            return;
+        }
+
         MinimumSlice = _analysisMinimum;
         MaximumSlice = _analysisMaximum;
         _rangeInitialized = true;
@@ -85,7 +89,10 @@ public partial class Volume3DViewModel : ObservableObject
         IReadOnlyList<VolumeMask>? masks = null,
         CancellationToken cancellationToken = default)
     {
-        if (dicoms.Length == 0) return;
+        if (dicoms.Length == 0)
+        {
+            return;
+        }
 
         _lastDicoms = dicoms;
         _lastMasks = masks;
@@ -113,7 +120,11 @@ public partial class Volume3DViewModel : ObservableObject
                 return result;
             }, token);
 
-            if (version != _buildVersion) return;
+            if (version != _buildVersion)
+            {
+                return;
+            }
+
             PointCloud = cloud;
             OnPropertyChanged(nameof(HasCarotidOverlay));
             string sampling = $"{graphicsProfile.Label}, pas {cloud.SamplingStride}";
@@ -140,10 +151,18 @@ public partial class Volume3DViewModel : ObservableObject
         Vector2 start,
         Vector2 end)
     {
-        if (PointCloud is null) return false;
+        if (PointCloud is null)
+        {
+            return false;
+        }
+
         var parameters = VolumePlaneFactory.FromSliceLine(
             slice, sliceIndex, sliceCount, start, end, PointCloud.Transform);
-        if (parameters is not { } plane) return false;
+        if (parameters is not { } plane)
+        {
+            return false;
+        }
+
         PlaneAzimuth = plane.AzimuthDegrees;
         PlaneElevation = plane.ElevationDegrees;
         PlaneOffsetMm = plane.OffsetMillimetres;

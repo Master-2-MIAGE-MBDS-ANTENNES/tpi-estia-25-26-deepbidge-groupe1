@@ -67,10 +67,19 @@ public class VolumeEnhancedTests
 
         return new DicomMetadata
         {
-            Rows = 1, Columns = stored.Length, BitsAllocated = 16, BitsStored = 16,
-            PixelRepresentation = 0, RescaleSlope = 1, RescaleIntercept = -1024,
-            WindowCenter = 40, WindowWidth = 400, PixelSpacingRow = 1,
-            PixelSpacingColumn = 1, SliceThickness = 1, PixelData = bytes,
+            Rows = 1,
+            Columns = stored.Length,
+            BitsAllocated = 16,
+            BitsStored = 16,
+            PixelRepresentation = 0,
+            RescaleSlope = 1,
+            RescaleIntercept = -1024,
+            WindowCenter = 40,
+            WindowWidth = 400,
+            PixelSpacingRow = 1,
+            PixelSpacingColumn = 1,
+            SliceThickness = 1,
+            PixelData = bytes,
         };
     }
 }

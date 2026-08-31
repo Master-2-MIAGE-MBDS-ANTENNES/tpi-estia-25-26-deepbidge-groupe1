@@ -383,7 +383,11 @@ public partial class DicomViewerViewModel : ObservableObject
     [RelayCommand]
     private void DefineCutLine()
     {
-        if (Dicoms.Length == 0) return;
+        if (Dicoms.Length == 0)
+        {
+            return;
+        }
+
         Volume.InitializeRange(Dicoms.Length, MinSlice, MaxSlice);
 
         // Le dessin doit être disponible immédiatement. Construire un volume cervical peut prendre
@@ -395,14 +399,25 @@ public partial class DicomViewerViewModel : ObservableObject
 
     public async Task ApplyCutLineAsync(double startX, double startY, double endX, double endY)
     {
-        if (Dicoms.Length == 0) return;
-        if (Volume.PointCloud is null) await BuildVolumeAsync();
+        if (Dicoms.Length == 0)
+        {
+            return;
+        }
+
+        if (Volume.PointCloud is null)
+        {
+            await BuildVolumeAsync();
+        }
+
         bool applied = Volume.ApplyCutLine(
             Dicoms[CurrentSlice], CurrentSlice, Dicoms.Length,
             new Vector2((float)startX, (float)startY),
             new Vector2((float)endX, (float)endY));
         IsDrawingCutLine = false;
-        if (applied) ShowVolume = true;
+        if (applied)
+        {
+            ShowVolume = true;
+        }
     }
 
     [RelayCommand]

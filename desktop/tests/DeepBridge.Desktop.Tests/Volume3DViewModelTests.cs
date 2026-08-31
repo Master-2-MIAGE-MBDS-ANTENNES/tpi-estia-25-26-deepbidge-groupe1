@@ -79,8 +79,13 @@ public class Volume3DViewModelTests
     {
         var viewModel = new Volume3DViewModel
         {
-            HuCenter = -500, HuWidth = 200, VoxelOpacity = 0.2f,
-            PointSize = 10, PaletteIndex = 3, PlaneEnabled = true, ShowCarotidOverlay = false,
+            HuCenter = -500,
+            HuWidth = 200,
+            VoxelOpacity = 0.2f,
+            PointSize = 10,
+            PaletteIndex = 3,
+            PlaneEnabled = true,
+            ShowCarotidOverlay = false,
             GraphicsQualityIndex = 2,
         };
         viewModel.InitializeRange(50, 5, 40);
